@@ -63,7 +63,7 @@ calendar, never the link.
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /analytics/config` | The public PostHog key and host a page loads PostHog with, after the visitor accepts tracking. The website may read it from `wusoolcapital.com`; no other origin may |
+| `GET /analytics/config` | The public PostHog key and host a page loads PostHog with, after the visitor accepts tracking. The website may read it from `wusoolcapital.com`. The website's staging and preview addresses may read it too, and their events are marked as test events. No other origin may |
 | `GET /analytics/consent` | Counts a consent banner click anonymously |
 | `GET /go/book-call/{tool}` | Redirects to the tool's calendar and counts the click |
 
