@@ -8,6 +8,12 @@ The project has no version tags: merges to `dev` and `prod` deploy their
  respective environments. See [Delivery status](gitbook/operations-and-handover/delivery-status.md)
 for current production evidence and open handover items.
 
+## 2026-11-29
+
+### Changed
+
+- The website's staging and pull-request preview addresses can now load PostHog from the Toolkit. Their events carry `is_test`, so they stay out of the real dashboards. Other origins are still refused.
+
 ## 2026-11-26
 
 ### Fixed
