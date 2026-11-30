@@ -12,7 +12,7 @@ for current production evidence and open handover items.
 
 ### Changed
 
-- The report tools now read the website's Sanity project (Wusool Website) instead of Insights and Reports. Reports published there open for readers and download as a PDF once the Toolkit's `LEAD_MAGNET_SANITY_PROJECT_ID` points at it. The report page reads the website's `featuredImage` and `ctaText` / `ctaUrl` fields.
+- The report tools now read the website's Sanity project (Wusool Website) instead of Insights and Reports. Reports published there open for readers and download as a PDF once the Toolkit's `LEAD_MAGNET_SANITY_PROJECT_ID` points at it.
 - A report publish now only renders the page and prints the PDF. The Toolkit no longer writes Webflow cards, pins or Insights articles, because the new website reads Sanity directly. The webhook ignores Insights, and the `LEAD_MAGNET_WEBFLOW_*` settings are gone. Reports are rendered again once, so their pictures move into the new project. Deploy to prod with the website's DNS cutover.
 - The `wusool-content` Claude skill now publishes to the Wusool Website project. Reports and insights need an SEO title, SEO description and, for insights, an H1, or the website's update stops. Rich-text reports are plain paragraphs and lists, and insights are rich text only.
 

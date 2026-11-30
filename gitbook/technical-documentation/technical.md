@@ -19,8 +19,8 @@ instance. Its modules follow inward-only `domain → application → persistence
   security groups.
 - **Amazon Bedrock** provides the AI models, and **Amazon SES** sends lead
   emails and report codes. Both are reached through the instance's IAM role.
-- **Sanity** holds report and article content; the Toolkit publishes it to
-  **Webflow**, which hosts wusoolcapital.com.
+- **Sanity** holds report and article content. The website reads it directly, and the
+  Toolkit prepares each report's gated page and PDF.
 - **WusoolScribe** is a separately distributed Mac app, updated from an S3
   and CloudFront feed.
 

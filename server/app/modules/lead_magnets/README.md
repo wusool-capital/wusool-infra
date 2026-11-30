@@ -232,9 +232,8 @@ its free part open and the rest behind one short form. There are three parts:
   they can't leak into the preview.
 - **Rich text reports.** Editors can write a report in the Studio instead of
   pasting HTML. `providers/sanity/portable_text.py::rich_report` turns it into
-  a styled page (title, DM Sans, A4 print margins) and marks the gate at the
-  editor's `lockedPercent` of the text (75% locked by default), since it has
-  no pages, and never after the last block; the serializer keeps a mark it finds. From there it follows the pasted path: render, gate, save, PDF.
+  a styled page (title, DM Sans, A4 print margins) and marks the gate at
+  25% of the text (75% locked), since it has no pages, and never after the last block; the serializer keeps a mark it finds. From there it follows the pasted path: render, gate, save, PDF.
 - **Gate.** `domain/insights_report/split.py` cuts between block elements,
   never at an inline tag. A paged export is cut after the editor's `freePages`
   (1 by default, never the last page), an export without pages after its
@@ -659,10 +658,8 @@ WHERE status = 'succeeded' AND person_attio_id IS NULL
 
 ## Not built yet
 
-- Gated reports verified live. Not yet checked:
-  - that a live-API Webflow item shows on `/reports` without a site
-    publish;
-  - the first-page cut against the real "Buyouts in the GCC" playbook.
+- Gated reports verified live. Not yet checked: the first-page cut against the real
+  "Buyouts in the GCC" playbook.
 
 - `POST /buyer/apply` and `POST /submit-lead` verified against a real
   Attio/Postgres pair — both built and unit-tested, but never exercised

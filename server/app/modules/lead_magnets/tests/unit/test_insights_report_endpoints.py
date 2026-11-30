@@ -472,6 +472,7 @@ def test_the_webhook_syncs_reports_and_ignores_every_other_type(client, world) -
     """The website reads Insights from Sanity itself, so only a report needs work here."""
     for payload in (
         {"type": "insights", "slug": "exit-guide", "previousSlug": None},
+        {"type": "teamMember", "slug": "someone", "previousSlug": None},
         {"type": "report", "slug": "buyouts", "previousSlug": None, "featuredChanged": True},
     ):
         body = json.dumps(payload).encode()

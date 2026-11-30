@@ -203,8 +203,9 @@ report cards. A short outage of the report pages is fine.
      API, Tokens). The old project's token does not work.
    - Remove every `LEAD_MAGNET_WEBFLOW_*` key. Settings load at startup, so restart the server.
 2. **Webhook.** In the new project, API, Webhooks, create one reports-only webhook per
-   environment. The Free plan allows two, and the website's build webhook already uses one, so
-   only one more fits.
+   environment. The Free plan allows two, and the website already uses both: "Deploy site on publish" (GitHub) and
+   an older "Cloudflare Webhook" deploy hook that the website repo does not use. Delete the
+   Cloudflare one first, so one slot is free.
 
    | Setting | Value |
    |---|---|
