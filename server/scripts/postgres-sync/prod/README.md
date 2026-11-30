@@ -31,6 +31,8 @@ Run in this order (each step depends on the ones before it):
 | `sync-meetings-from-source.ps1` | One-time backfill of `meetings` from SOURCE's native Granola-classified Company/Person notes (summary + who logged it + a link to the full transcript -- SOURCE has no raw transcript, participant list, duration, or audio file, so those stay NULL). Run after organizations/person above. |
 | `backfill-activities.ps1` | One-off historical backfill of the `activities` table's boundary-interaction timestamps (not part of routine sync). |
 | `validate-postgres.ps1` | Independently compare SOURCE counts and validate key relationships. Read-only. |
+| `backfill-notes-attio-id.py` | One-off backfill of `notes.attio_id` (migration `f2b8d1c47e93`). Sets it only for notes Attio actually returns. |
+| `purge-soft-deleted.sql` | Manual hard delete of soft-deleted (`removed_at IS NOT NULL`) rows in the six mirrored tables. No workflow or script calls it. |
 
 ## Prerequisites
 

@@ -46,7 +46,7 @@ The Bedrock calls run through Pydantic AI agents
 output type is a schema, so Bedrock must answer through that tool and the
 agent validates the result. A final summary whose gist runs over 75 words,
 or with a note point over 35, gets one retry; after that it is accepted.
-Transient AWS errors are retried up to three times. Logs and stored failure
+Transient AWS errors get up to three attempts in total. Logs and stored failure
 reasons hold error codes only, never model output.
 
 A push for the same install and recording always returns 409, so pushing

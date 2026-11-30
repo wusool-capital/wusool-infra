@@ -191,17 +191,20 @@ wrong one gets 401, and 503 comes back while neither is configured:
 
 | Route | Does |
 | --- | --- |
-| `GET /buyers?q=` | Buyer search, the same lookup as `/find-match`. |
-| `POST /buyers/{id}/preflight` | Discrepancy check against the advisor's note. A POST because conflicts depend on the note. |
-| `POST /match-runs` | Starts a run: 202 with `run_id`. |
-| `GET /match-runs/{id}` | Run state, candidates with reasoning, and discovery progress. |
-| `POST /match-runs/{id}/discovery` | Starts discovery by hand ("Find more sellers"); a repeat is a no-op. |
-| `POST /match-runs/{id}/candidates/{cid}/approve` | Approve. Takes the promote or create choice. |
-| `POST /match-runs/{id}/candidates/{cid}/reject` | Reject. |
-| `GET /match-runs/{id}/export.csv` | The candidates as CSV; repeat `fields` to choose and order columns. |
+| `GET /api/buyers?q=` | Buyer search, the same lookup as `/find-match`. |
+| `POST /api/buyers/{id}/preflight` | Discrepancy check against the advisor's note. A POST because conflicts depend on the note. |
+| `POST /api/match-runs` | Starts a run: 202 with `run_id`. |
+| `GET /api/match-runs/{id}` | Run state, candidates with reasoning, and discovery progress. |
+| `POST /api/match-runs/{id}/discovery` | Starts discovery by hand ("Find more sellers"); a repeat is a no-op. |
+| `POST /api/match-runs/{id}/candidates/{cid}/approve` | Approve. Takes the promote or create choice. |
+| `POST /api/match-runs/{id}/candidates/{cid}/research` | Starts or retries the candidate's research. 202; a repeat is a no-op. |
+| `POST /api/match-runs/{id}/candidates/{cid}/research/save` | Saves the reviewed research to Attio. Needs a Slack sign-in (403 otherwise). |
+| `POST /api/match-runs/{id}/candidates/{cid}/research/skip` | Skips the research. 409 if it is not ready or already reviewed. |
+| `POST /api/match-runs/{id}/candidates/{cid}/reject` | Reject. |
+| `GET /api/match-runs/{id}/export.csv` | The candidates as CSV; repeat `fields` to choose and order columns. |
 
-- **Who.** There is no login yet: decisions are recorded with
-  `approved_by="web"` and runs with `requested_by` NULL.
+- **Who.** Runs and decisions record the signed-in Slack user
+  (`requested_by`, `approved_by`).
 - **Running a match.** `run_match` is split into `start_run` (commits the
   header row, returns the run id) and `execute_run` (the matching and its
   writes). Slack still calls `run_match`, which calls both. The web route

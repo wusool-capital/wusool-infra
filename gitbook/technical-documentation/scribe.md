@@ -9,8 +9,9 @@ Toolkit server, which files it in Attio as a note.
 ## Components
 
 - **Desktop app:** a Next.js interface inside Tauri, with a Rust core. The
-  core handles audio capture, Whisper transcription, summary-provider calls,
-  local SQLite storage, and the server client.
+  core handles audio capture, local transcription (Parakeet by default, or
+  Whisper), local SQLite storage, and the server client. Summaries come from
+  the server.
 - **Server side:** the `meetings` module in the Toolkit, behind `/desktop/*`.
 - **Update feed:** a private, versioned S3 bucket behind CloudFront, in the
   `scribe-updates` stack.
@@ -54,7 +55,7 @@ currently reaches nobody.
 ```text
 microphone and system audio, or an imported file
   → local recording (mixed track, plus a meeting-audio-only track)
-  → local Whisper transcription, tagged "me" (mic) or "others" (system)
+  → local Parakeet transcription (or Whisper), tagged "me" (mic) or "others" (system)
   → local speaker diarization of the meeting audio after saving
   → user edits the transcript and names speakers, and types notes
   → local SQLite meeting and its notes
@@ -84,8 +85,8 @@ on request. See [speaker separation](scribe-speakers.md).
 1. `POST /desktop/meetings` stores the transcript and the user's notes, then
    returns at once with status `summarizing`.
 2. In the background, Bedrock writes a structured summary.
-3. The server **always** creates an Attio note, with or without an
-   organization. The note links to the organization and, when the role has
+3. Unless the install has **Don't Store to Attio** turned on (`skip_attio`),
+   the server creates an Attio note, with or without an organization. The note links to the organization and, when the role has
    an Attio entry, to its buyer or seller role. The server never creates
    organizations.
 4. An Attio failure is logged; the meeting still completes on the server.

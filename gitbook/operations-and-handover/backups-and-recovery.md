@@ -8,8 +8,8 @@ or completed restore test is recorded for any system.
 | Data | Protection | Gaps |
 | --- | --- | --- |
 | PostgreSQL (RDS) | Encrypted; deletion protection; 7 days of automated backups with point-in-time restore; a final snapshot kept on deletion | Single availability zone; no AWS Backup plan, cross-region copy, or manual snapshot schedule |
-| Report and article content | Held in Sanity, including each report's rendered HTML | No export or backup in the repository; Sanity's Free plan keeps limited history |
-| Webflow site and CMS items | Webflow's own features only | No export in the repository; report cards can be rebuilt by republishing in Sanity |
+| Website content, reports and articles | Held in Sanity, including each report's rendered HTML and PDF | No export or backup in the repository; Sanity's Free plan keeps limited history |
+| Website pages | Rebuilt from Sanity on every deploy; code in the `wusool-website` repository | None |
 | Attio | Attio's own features only | No export in the repository |
 | OpenTofu state | Versioned, encrypted S3 bucket that can't be destroyed by OpenTofu | None |
 | Scribe update feed | Versioned S3 bucket; old versions kept 90 days | None |
@@ -54,8 +54,8 @@ procedure.
 
 ## Recover other systems
 
-- **Reports:** republishing a report in Sanity re-renders it and rebuilds its
-  Webflow card. If the Sanity content itself is lost, there is **no recovery
+- **Reports:** republishing a report in Sanity re-renders it and its PDF, and
+  redeploys the website. If the Sanity content itself is lost, there is **no recovery
   path**: the rendered reports live in Sanity too. Exporting the Sanity
   dataset regularly is an open handover item.
 

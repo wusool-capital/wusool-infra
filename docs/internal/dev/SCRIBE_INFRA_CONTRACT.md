@@ -201,8 +201,8 @@ migrations**. Keep it that way:
 - **If scribe needs a schema change to `meetings`, request it in wusool-infra**
   — it lands as an Alembic revision there. Treat the schema as an API owned by
   another team.
-- wusool-infra carries the `scribe_pub` role and its GRANTs (currently
-  `database/sql/005_meetings.sql`) into a hand-written Alembic revision, since
+- wusool-infra carries the `scribe_pub` role and its GRANTs (now
+  `server/alembic/versions/eec9dde1cfbb_grant_scribe_pub_privileges.py`), since
   autogenerate cannot see roles or grants.
 - Scribe should keep a **read-only** drift check (reflect the live schema,
   assert the columns it depends on still exist) so a wusool-infra migration that

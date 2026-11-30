@@ -11,7 +11,7 @@
 | Browser → web app API | Every `/api/*` call needs the shared web key as a bearer token, compared in constant time; 503 while it is unset. |
 | Attio → Toolkit | Webhook signature check (401 on failure); events from another workspace are dropped. |
 | Sanity → Toolkit | HMAC-SHA256 signature with a timestamp (401 on failure); signatures older than 10 minutes are rejected as replays. The endpoint returns 503 until it is configured. |
-| Website → lead tools | An allowlist of website origins (403 otherwise) and per-IP rate limits (429). There is no CORS middleware. The allowlist is off if left empty. |
+| Website → lead tools | An allowlist of website origins (403 otherwise) and per-IP rate limits (429). CORS answers allowlisted origins only. The allowlist is off if left empty. |
 | Readers → gated reports | A 6-digit emailed code, then an HTTP-only reader cookie that lasts a year. Report and PDF reads have per-IP limits but no origin check. |
 | Toolkit → Sanity, Attio, research APIs | API tokens held only in Secrets Manager. |
 | Toolkit → Bedrock, SES | The instance's IAM role; no static keys. |
@@ -65,8 +65,8 @@ may only use `http`, `https`, or `mailto`.
   topic.
 - **AWS Chatbot** posts infrastructure alarms to Slack. Security findings go
   by email only.
-- **IAM Identity Center** signs people in with MFA and seven-day sessions. The
-  Developer role is denied the production secret.
+- **IAM Identity Center** signs people in for 8-hour sessions; MFA is a
+  console setting. The Developer role is denied the production secret.
 - One multi-region **CloudTrail** trail with log-file validation.
 - RDS and EC2 volumes are encrypted. OpenTofu state is in an encrypted,
   versioned S3 bucket.

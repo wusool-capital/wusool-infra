@@ -75,8 +75,10 @@ the details and the order they run in.
 | `sync-all-to-prod.ps1` | The entry point: `sync-source-to-prod.ps1` then `sync-notes-from-source.ps1`, in that order. |
 | `sync-source-to-prod.ps1` | Read SOURCE Attio's custom objects and role lists, drop `is_test` records, then dry-run or transactionally upsert. Reconciles: anything not fetched is removed. |
 | `sync-notes-from-source.ps1` | Populates `notes` from SOURCE's `note` object. Pure upsert, no reconciliation pass. |
-| `sync-meetings-from-source.ps1` | Meeting/interaction history. Runs on its own schedule, not part of the wrapper. |
+| `sync-meetings-from-source.ps1` | Meeting/interaction history. One-time backfill, run by hand; not part of the wrapper. |
 | `validate-postgres.ps1` | Compare SOURCE/PostgreSQL counts and validate key relationships. Read-only, and `is_test`-aware so its counts agree with the sync's. |
+| `backfill-notes-attio-id.py` | One-off backfill of `notes.attio_id` (migration `f2b8d1c47e93`). Sets it only for notes Attio actually returns. |
+| `purge-soft-deleted.sql` | Manual hard delete of soft-deleted (`removed_at IS NOT NULL`) rows in the six mirrored tables. No workflow or script calls it. |
 | `backfill-activities.ps1` | One-off `activities` backfill. Reads SOURCE's *native* `companies`/`people`/`valuation_tool_leads`, which are the only place the boundary-interaction timestamps survive, and crosswalks them to V2 ids via `legacy_attio_id`. |
 
 A nightly safety net also runs the server's own
@@ -103,7 +105,7 @@ plural `buyer_roles`/`seller_roles` relationships in
 `app/models/organization.py` to match. **Any consumer that assumed a
 single buyer/seller role per organization must now filter to
 `is_active=True` explicitly** -- this includes
-`server/app/modules/matching_engine` and `.../ddl-commands` (Slack
+`server/app/modules/matching_engine` and `server/app/modules/ddl_commands` (Slack
 `/edit-buyer`/`/edit-seller` and related), which have not been updated as
 part of this change and should be checked before relying on this behavior
 there.
@@ -135,14 +137,14 @@ truth for **future** schema changes:
 
 | Path | What it is |
 | --- | --- |
-| `app/models/` | One SQLAlchemy model per table, all registered on the one shared `Base` in `app/models/base.py`. Both `matching-engine` and `ddl-commands` import models from here — this is the *only* place any table is defined in Python. |
+| `app/models/` | One SQLAlchemy model per table, all registered on the one shared `Base` in `app/models/base.py`. Both `matching_engine` and `ddl_commands` import models from here — this is the *only* place any table is defined in Python. |
 | `alembic/env.py` | Reads `DATABASE_URL` from the environment (the same secret the toolkit app itself already reads — never a new credential), imports every model so `--autogenerate` can see the full schema. |
 | `alembic/versions/` | The actual migration files. `d982478fc6e3` → `87320bb9dc8d` → `eec9dde1cfbb` recreate everything `001`-`007` below produce, as the current baseline. |
 
 ### To make a schema change
 
 1. Edit the relevant model(s) in `app/models/`. This is the single
-   source of truth — `matching-engine` and `ddl-commands` only ever import
+   source of truth — `matching_engine` and `ddl_commands` only ever import
    models from here, never define their own.
 2. From this directory: `uv sync --extra dev && uv run alembic revision
    --autogenerate -m "describe the change"`.
@@ -156,8 +158,8 @@ truth for **future** schema changes:
      normal new enum, leave `create_type` at its default (`True`) and let
      autogenerate emit the `CREATE TYPE` for you. Setting `create_type=False`
      without a matching hand-written `CREATE TYPE` makes `alembic upgrade
-     head` fail outright against an empty database — `ci.yml`'s
-     `alembic-check` job will catch this on the PR, but the fix is to not
+     head` fail outright against an empty database — the
+     `schema` job in `database-schema.yml` will catch this on the PR, but the fix is to not
      copy that pattern unless you need it, not to debug the CI failure after
      the fact.
    - **Extensions, role grants, and non-default constraint names** —
@@ -169,7 +171,7 @@ truth for **future** schema changes:
    - **Destructive or locking changes against real data** — adding
      `NOT NULL` to a populated column, a new unique index where duplicates
      may already exist, or any change that takes a long lock on a large
-     table (`organizations` has 3000+ rows) will pass `alembic-check` (which
+     table (`organizations` has 3000+ rows) will pass the `schema` job (which
      only tests against an empty database) and still fail or lock in
      production. Prefer an expand/contract approach (add nullable → backfill
      → tighten in a later migration) for anything in this category.
@@ -177,7 +179,7 @@ truth for **future** schema changes:
 
 ### What happens automatically after that
 
-- Any PR touching `server/**` runs `ci.yml`'s `alembic-check` job — applies
+- Any PR touching `server/**` runs the `schema` job in `database-schema.yml`, which applies
   every migration to a fresh throwaway Postgres and runs `alembic check` to
   catch drift between the models and the migrations, before merge. This
   proves the chain works **from empty** — it does not prove a migration is

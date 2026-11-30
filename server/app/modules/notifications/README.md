@@ -52,8 +52,8 @@ notifications/
 
 Consumers (`matching_engine`, `ddl_commands`, `enrichment`, `discovery`,
 `meetings`, `lead_magnets`) import only from `app.modules.notifications` — the module's
-`__all__`: `SlackNotifierPort`, `SlackWebClientNotifier`, `build_bolt_app`,
-`get_slack_client`, `sanitize_mrkdwn`, `SlackCommandPayload`,
+`__all__`: `SlackNotifierPort`, `SlackWebClientNotifier`, `build_bolt_app`, `build_loading_modal`,
+`build_notice_modal`, `open_loading_modal`, `get_slack_client`, `sanitize_mrkdwn`, `SlackCommandPayload`,
 `SlackInteractionBody`, `SlackViewSubmissionPayload`, `EmailSenderPort`,
 `SesMailer`, `get_ses_client`. Nobody reaches into `.providers`/
 `.application`/`.domain` directly.

@@ -62,23 +62,22 @@ Commit `openapi.json` and `src/gen/` whenever a route or schema changes.
 ## Design system
 
 `src/styles/tokens.css` is the source of truth. It holds the Wusool Capital
-palette taken from wusoolcapital.com: a near-black ground tinted toward its
-midnight blue (`#000523`), gold-white ink (`#f7f5f0`), and gulf blue
-(`#c6e1ee`) as the one accent. The tokens are mapped to Tailwind utilities in
+palette taken from wusoolcapital.com: a near-black ground (`#0b0c10`), warm
+white ink (`#f4f2ec`), and gulf blue (`#c6e1ee`) as the one accent. The tokens are mapped to Tailwind utilities in
 the `@theme` block of `src/styles/index.css` and onto shadcn's variable names,
 so components never hold a hex value. Tailwind's own colour palette and shadows
 are cleared. `DESIGN.md` (Linear's design system) is kept for reference only.
 
 The rules the components follow:
 
-- **Type.** Instrument Sans for everything, with tabular figures on. Instrument
-  Serif, after the firm's wordmark, is used for page titles only. Six sizes:
+- **Type.** Geist for everything, with tabular figures on. Libre Baskerville,
+  after the firm's wordmark, is used for page titles only. Six sizes:
   `title`, `figure`, `section`, `lead`, `body`, `small`.
 - **Accent.** Gulf blue marks the current selection as a 1px line (rail item,
   current step, selected row, focused field), the scores above the discovery
   line, and the screen's one primary action.
-- **Surfaces.** Cards sit one step darker than the ground, with 1px borders
-  and no shadows. Corners are square (2px controls, 4px panels), like the
+- **Surfaces.** Surfaces step lighter than the ground (`surface-1` to `surface-4`),
+  and cards use `surface-1`. Cards have 1px borders and no shadows. Corners are square (2px controls, 4px panels), like the
   site's buttons.
 - **Status.** Pills are a dark tint of the hue with the hue as text. Notices
   carry their colour only on the icon and a 2px leading edge.

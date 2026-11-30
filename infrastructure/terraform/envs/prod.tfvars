@@ -16,9 +16,8 @@ slack_channel_id = "C0C0E16U0HH"
 
 # stacks/toolkit — prod (shared network/bedrock settings)
 key_name = ""
-# No prod toolkit instance exists yet (create_instance = false). This value is
-# inert until that flips to true — review and set it deliberately at that point
-# rather than trusting this placeholder.
+# The prod instance is live (create_instance below), so this AMI is in use.
+# Review any change to it deliberately.
 toolkit_ami_id  = "ami-0ae7d073c75a47c24"
 ssh_cidr_blocks = []
 web_cidr_blocks = ["0.0.0.0/0"]

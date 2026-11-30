@@ -65,7 +65,7 @@ CRM workflows; otherwise P2.
    owner; do not rotate credentials or alter webhook subscriptions without
    explicit human approval.
 2. After understanding the failure, rerun the nightly workflow (Actions → Nightly
-   Attio full resync → Run workflow, on `dev` or `prod`) or its verified
+   Attio full resync → Run workflow; it always runs against production) or its verified
    resync script. The script has bounded runtime/resources, prevents concurrent
    resyncs, streams output to the Toolkit CloudWatch log group, and cancels a
    timed-out SSM command.

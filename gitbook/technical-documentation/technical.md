@@ -52,10 +52,11 @@ repository. The diagram's source is
 ## Shared deployment model
 
 Infrastructure is split into OpenTofu stacks: `account`, `base`, `toolkit`,
-`postgres`, `peering`, and `scribe-updates`. Environment stacks keep
-separate remote state for development and production. `account`, `peering`,
-and `scribe-updates` span environments, so they are applied separately from
-the normal deploy. Runtime
+`postgres`, `peering`, `scribe-updates`, `skills-feed`, `assets`, and
+`engine-frontend`. Environment stacks keep separate remote state for
+development and production. `account`, `peering`, `scribe-updates`,
+`skills-feed`, `assets`, and `engine-frontend` span environments, so they are
+applied separately from the normal deploy. Runtime
 secrets live in AWS Secrets Manager; committed `tfvars` files hold only
 non-secret settings.
 

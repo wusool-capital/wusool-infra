@@ -167,39 +167,13 @@ grant). Verify with a `tofu plan` at each step that nothing outside what's
 described here changes — in particular, `stacks/base`'s plan for both envs
 should show **outputs only**, no resource changes.
 
-### 5. The `scribe_pub` role itself
+### 5. The `scribe_pub` role (superseded)
 
-Not a Terraform concern, but don't forget it: `scribe_pub` currently exists
-only on dev's `wusool_crm` (created manually per `database/sql/005_meetings.sql`'s
-commented-out block). The identical role + grants need to exist on
-**prod**'s `wusool_crm` before the DSN is worth anything:
-
-```sql
-CREATE ROLE scribe_pub LOGIN PASSWORD '<generate-a-strong-one>';
-GRANT CONNECT ON DATABASE wusool_crm TO scribe_pub;
-GRANT SELECT, INSERT, UPDATE ON meetings      TO scribe_pub;
-GRANT SELECT                 ON organizations TO scribe_pub;
-```
-
-Run against `wusool-prod-postgres` (endpoint
-`wusool-prod-postgres.cpuwqesq4v8p.eu-central-1.rds.amazonaws.com:5432`,
-database `wusool_crm`) once the peering is live and reachable from wherever
-you run this from.
-
-## Handing the result back to scribe
-
-Once all of the above is applied, the DSN to hand back is:
-
-```
-postgresql+asyncpg://scribe_pub:<password>@wusool-prod-postgres.cpuwqesq4v8p.eu-central-1.rds.amazonaws.com:5432/wusool_crm?ssl=require
-```
-
-That value becomes the `WUSOOL_DATABASE_URL_PROD` GitHub Actions secret on
-`wusool-scribe` (`gh secret set WUSOOL_DATABASE_URL_PROD --repo
-wusool-capital/wusool-scribe`) — the app and CI side are already wired to
-pick it up with no further code change, and publishing for `SlackTarget.PROD`
-meetings turns on the moment that secret is set and `terraform.yml` next
-applies.
+This path is superseded. `wusool-infra` now writes `meetings` directly, so
+Scribe must not get a new write path. Migrations still create `scribe_pub` as
+a NOLOGIN role and grant it `meetings` access (`eec9dde1cfbb`). Do not give it
+a password or hand a DSN to Scribe. See
+`docs/internal/dev/SCRIBE_INFRA_CONTRACT.md`.
 
 ## Verification
 

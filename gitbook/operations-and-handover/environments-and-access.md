@@ -7,9 +7,9 @@ deployment roles. Attio's test flag separates development records from
 production ones.
 
 | Environment | Change path | Toolkit and lead tools |
-| --- | --- | --- | --- |
+| --- | --- | --- |
 | Development | Merge to `dev`, or run `Deploy dev` | A fixed `sslip.io` hostname set in the development `tfvars`; no tools hostname |
-| Production | Merge to `prod`, or run `Deploy prod` | `https://tools.wusoolcapital.com/` |
+| Production | Merge to `prod`, or run `Deploy prod` | `https://tools.wusoolcapital.com/`, and the derived `https://toolkit-3-69-122-231.sslip.io/`, which the Claude connector uses |
 
 DNS is managed in Cloudflare, outside the repository.
 
@@ -28,12 +28,11 @@ Give each operator the minimum role for the task.
 | System | Needed for |
 | --- | --- |
 | GitHub repository and Actions | Review changes, inspect checks, deploy, and rerun workflows. Environments: `dev`, `prod`, and `scribe-release`. |
-| AWS, through the approved sign-in | Logs, alarms, Systems Manager, RDS, Secrets Manager, and OpenTofu. Includes Bedrock model access and SES sending. Developers sign in with IAM Identity Center, MFA, and a seven-day session. They can read the dev secret only. |
+| AWS, through the approved sign-in | Logs, alarms, Systems Manager, RDS, Secrets Manager, and OpenTofu. Includes Bedrock model access and SES sending. Developers sign in with IAM Identity Center and get an 8-hour AWS session. They can read the dev secret only. |
 | Slack administration | The Toolkit app, and the AWS Chatbot alerts channel |
 | Attio administration | CRM attributes, lists, webhooks, and users |
 | Sanity | The Wusool Website project (`qjvm6ww8`): member invites, API tokens, and webhooks |
-| Webflow | The site, and a CMS read/write API token |
-| Cloudflare | Service DNS records |
+| Cloudflare | Service DNS records, and the website's Worker |
 | Google Cloud | The Places and Geocoding API key used by seller discovery |
 | Firecrawl, Diffbot, People Data Labs | API keys for enrichment and the lead tools |
 
@@ -53,10 +52,10 @@ in these pages.
 
 1. Create the user in IAM Identity Center and add them to the
    `wusool-developers` group.
-2. They sign in with MFA and a seven-day session. The Developer role reads the
+2. They sign in and get an 8-hour AWS session. The Developer role reads the
    dev secret only.
 3. To remove someone, delete their Identity Center user. Also remove them from
-   GitHub, Slack, Attio, Sanity, Webflow, and Cloudflare.
+   GitHub, Slack, Attio, Sanity, and Cloudflare.
 4. While legacy IAM users exist, delete the person's IAM user as well.
 
 ## Verify access before a change
