@@ -73,8 +73,19 @@
       document.documentElement.style.setProperty("overflow", "hidden", "important");
       document.body.style.setProperty("margin", "0", "important");
     }
-    // Content wider than the frame shrinks to fit it; content that already fits stays 1:1.
-    // A transform, not CSS zoom: iOS Safari mis-sizes images under zoom. It lays out as on desktop, then shrinks.
+    // A whole report fills the frame like the static copy (`fit()` in report/10-main.js): fixed-width
+    // pages (A4 is 794px, plus the viewer's own padding) scale up or down; reflowing HTML stays 1:1.
+    function reportWidth(body, room) {
+      body.style.width = "max-content";
+      var widest = body.scrollWidth;
+      body.style.width = "min-content";
+      var narrowest = body.scrollWidth;
+      body.style.removeProperty("width");
+      if (widest > 0 && widest <= room) return widest;
+      return narrowest > room ? narrowest : room;
+    }
+    // A chart or a whole page (`site`) only shrinks to fit; content that already fits stays 1:1.
+    // A transform, not CSS zoom: iOS Safari mis-sizes images under zoom. It lays out as on desktop, then scales.
     var scale = 1;
     function fitWidth() {
       var root = document.documentElement;
@@ -85,9 +96,15 @@
       scale = 1;
       var style = getComputedStyle(body);
       var sides = parseFloat(style.marginLeft) + parseFloat(style.marginRight);
-      var natural = root.scrollWidth - sides;
       var room = root.clientWidth - sides;
-      if (natural <= room) return;
+      var natural;
+      if (exhibit || site) {
+        natural = root.scrollWidth - sides;
+        if (natural <= room) return;
+      } else {
+        natural = reportWidth(body, room);
+        if (natural === room) return;
+      }
       scale = room / natural;
       body.style.boxSizing = "border-box";
       body.style.width = natural + "px";
@@ -101,6 +118,22 @@
       requestAnimationFrame(function () {
         if (document.body) fitWidth();
       });
+    }
+    // The bundle swaps its page in later, so this runs on every poll. Its wrappers' own "min-height:100vh" is the
+    // frame's height here, which scaling up would multiply: each report would grow the frame again.
+    function releaseHeights() {
+      var level = [document.body];
+      for (var depth = 0; depth < 3; depth++) {
+        var next = [];
+        level.forEach(function (node) {
+          Array.prototype.forEach.call(node.children, function (child) {
+            if (child.tagName === "SCRIPT" || child.tagName === "STYLE") return;
+            if (getComputedStyle(child).minHeight !== "0px") child.style.setProperty("min-height", "0", "important");
+            next.push(child);
+          });
+        });
+        level = next;
+      }
     }
     var fitted = null;
     var resized = new ResizeObserver(refit);
@@ -136,6 +169,7 @@
             });
           }
         }
+        if (!site) releaseHeights();
         height = Math.ceil(document.body.scrollHeight * scale);
       }
       if (!height || height === last) return;
