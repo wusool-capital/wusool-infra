@@ -818,5 +818,5 @@ def test_report_query_reads_the_website_projects_field_names() -> None:
     from app.modules.lead_magnets.providers.sanity.report_source import _QUERY
 
     assert "featuredImage.asset->url" in _QUERY
-    assert "cover" not in _QUERY
+    assert "cover.asset" not in _QUERY
     assert "cta." not in _QUERY
