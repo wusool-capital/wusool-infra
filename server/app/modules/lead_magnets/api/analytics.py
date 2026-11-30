@@ -7,7 +7,6 @@ ignores the visitor id and email unless the page says consent was given.
 """
 
 import logging
-import re
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -34,9 +33,6 @@ router = APIRouter(tags=["lead-magnets"])
 
 # Kept in step with PARENT_ORIGINS in static/shared/analytics.js.
 _SITE_ORIGINS = frozenset({"https://www.wusoolcapital.com", "https://wusoolcapital.com"})
-# The website's staging Worker and its per-PR previews. They may read the config, but
-# their traffic is flagged is_test so it never mixes with real visitors in PostHog.
-_PREVIEW_ORIGIN = re.compile(r"https://(pr-\d+-)?wusool-website\.jules-aa2\.workers\.dev")
 
 
 class AnalyticsConfig(BaseModel):
@@ -62,8 +58,7 @@ async def analytics_config(
     response.headers["Cache-Control"] = "public, max-age=300"
     # The marketing site reads this cross-origin; Vary keeps a cached copy from leaking the header.
     response.headers.append("Vary", "Origin")
-    preview = origin is not None and _PREVIEW_ORIGIN.fullmatch(origin) is not None
-    if origin in _SITE_ORIGINS or (origin is not None and preview):
+    if origin in _SITE_ORIGINS:
         response.headers["Access-Control-Allow-Origin"] = origin
     host = settings.lead_magnet_posthog_host
     return AnalyticsConfig(
@@ -71,7 +66,7 @@ async def analytics_config(
         key=settings.lead_magnet_posthog_api_key,
         host=host,
         assets_host=host.replace(".i.posthog.com", "-assets.i.posthog.com"),
-        is_test=build_analytics().is_test or preview,
+        is_test=build_analytics().is_test,
     )
 
 

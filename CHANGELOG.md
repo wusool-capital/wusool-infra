@@ -15,12 +15,6 @@ for current production evidence and open handover items.
 - The report tools now read the website's Sanity project (Wusool Website) instead of Insights and Reports. Reports published there open for readers and download as a PDF once the Toolkit's `LEAD_MAGNET_SANITY_PROJECT_ID` points at it. The report page reads the website's `featuredImage` and `ctaText` / `ctaUrl` fields.
 - The `wusool-content` Claude skill now publishes to the Wusool Website project. Reports and insights need an SEO title, SEO description and, for insights, an H1, or the website's update stops. Rich-text reports are plain paragraphs and lists, and insights are rich text only.
 
-## 2026-11-29
-
-### Changed
-
-- The website's staging and pull-request preview addresses can now load PostHog from the Toolkit. Their events carry `is_test`, so they stay out of the real dashboards. Other origins are still refused.
-
 ## 2026-11-26
 
 ### Fixed
