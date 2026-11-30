@@ -1,5 +1,14 @@
 # Wusool Reports Studio
 
+> **Moved.** The report tools now read the **Wusool Website** project (`qjvm6ww8`),
+> whose Studio is `studio/` in the website repository. This folder describes the older
+> Insights and Reports project (`itidwo8t`). For the new project, set the Toolkit's
+> `LEAD_MAGNET_SANITY_PROJECT_ID`, write token and webhook secret from it, create a
+> reports-only webhook with the URL, projection and settings below and this filter, and add
+> the CORS origins below. The Free plan allows two webhooks and the website already uses one.
+>
+> `_type == "report" && (delta::operation() != "update" || delta::changedAny((title, slug, bodyFormat, body, html, htmlFile, interactive, excerpt, featuredImage, silo, publishedAt, bannerPinned, bannerCtaText, ctaText, ctaUrl, seoTitle, seoDescription, ogTitle, freePages, lockedPercent)) || !defined(renderedHtml))`
+
 The dashboard where the business publishes gated reports (PRD 3) and
 Insights articles. Two document types:
 

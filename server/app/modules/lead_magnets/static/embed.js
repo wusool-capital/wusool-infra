@@ -140,7 +140,7 @@
 
   // Pinned to this dataset: a page's markup must not choose what runs in the frame.
   function ownBundle(url) {
-    return /^https:\/\/cdn\.sanity\.io\/files\/itidwo8t\/production\//.test(url || "");
+    return /^https:\/\/cdn\.sanity\.io\/files\/qjvm6ww8\/production\//.test(url || "");
   }
 
   // The site's fixed header, which the page must sit below.

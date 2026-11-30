@@ -61,16 +61,18 @@ leave it unset. Record the answer in `checks.md`.
 
 ## 3. Check rich text (`bodyFormat: "rich"`)
 
-- Convert the content to Portable Text as `reference.md` describes: allowed styles,
-  lists, marks and links only, every item with a `_key`.
-- Turn `h1` into the `title` (or `h2` if a title already exists). Turn tables into
-  lists. Ask the person to attach each image.
+- Convert the content to Portable Text as `reference.md` describes for a report body:
+  plain paragraphs, lists, marks and links only, every item with a `_key`.
+- Turn `h1` into the `title`. A heading becomes a bold paragraph, because a report body
+  has no headings. A table becomes a list. A picture can't go in a rich report: say so,
+  and offer an HTML report instead.
 - `lockedPercent` is a staff field (10–90, default 75).
 
 ## 4. Fields and slug
 
 Ask for the reports **staff fields** in `reference.md`, as that section describes.
-Limits: `seoTitle` ≤ 60, `seoDescription` ≤ 155.
+Limits: `seoTitle` 30 to 60 characters, `seoDescription` 70 to 160. Excerpt, SEO title
+and SEO description are required: the site's build stops without them.
 
 Check the slug is free:
 
@@ -90,7 +92,7 @@ If a draft with this slug already exists, **patch it; never create a second one*
 up in the raw perspective, upload the new file, then patch `htmlFile` (and `interactive`)
 on that draft. Show the person what changes first.
 
-1. Upload the cover (if given), any rich-text images and, for HTML, the report file as `file`.
+1. Upload the featured image (if given) and, for HTML, the report file as `file`.
 2. Create the draft with every field, including `bodyFormat`, `publishedAt`,
    `bannerPinned` and, for HTML, `htmlFile` and, if they said yes to "Keep it
    interactive?", `interactive: true`. Never set `html`.
@@ -108,22 +110,23 @@ Follow **Publish** in `reference.md`. Then confirm the render, using the publish
 (no `drafts.`):
 
 ```groq
-*[_id == $id][0]{renderedFrom, renderedPreviewEnd, "renderedLen": length(renderedHtml)}
+*[_id == $id][0]{renderedFrom, renderedPreviewEnd, "renderedLen": length(renderedHtml), "pdf": renderedPdf}
 ```
 
-The server renders after each publish, which can take a minute or two. Wait about 20
+The tools server renders after each publish, which can take a minute or two. Wait about 20
 seconds between checks (the code tool can `sleep`), for up to about 3 minutes, until
-`renderedFrom` is set (on a republish, until it changes). Then:
+`renderedFrom` and `pdf` are both set (on a republish, until `renderedFrom` changes). Then:
 
 - `renderedPreviewEnd` is where the free preview ends in `renderedHtml`. A very small
   share of `renderedLen` means the gate fell at the first block: tell the person the
   sign-up form appears almost at the top.
-- If it never renders, tell the person the report isn't showing on the site yet and
-  that publishing again retries it. Put the likely cause in `checks.md`: the server may
-  not be deployed with `htmlFile` support yet, or the sync failed.
+- If `renderedFrom` is set but `pdf` is not, the page works and the PDF download doesn't
+  yet. Publishing again retries it; say so in one line.
+- If it never renders, tell the person the report isn't opening on the site yet and
+  that publishing again retries it. Put the likely cause in `checks.md`: the tools server
+  may not be connected to this Sanity project yet, or the sync failed.
 - For an interactive report, open the live page, unlock it, and check the report is
   clickable. If the person can't, say so: readers still get the flat copy.
-- Check Webflow: the Reports collection's **list collection items** action filtered by
-  `slug` should return the item. Without the Webflow connector, say this check didn't run.
 
+The page itself appears once the site's update finishes, about 2 minutes after publishing.
 Give the person the live URL: `https://www.wusoolcapital.com/reports/<slug>`.

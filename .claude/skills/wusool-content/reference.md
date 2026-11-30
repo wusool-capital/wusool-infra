@@ -1,10 +1,11 @@
 # Reference: what Sanity stores and the site renders
 
-Source of truth: `sanity/schemaTypes/*.ts` and `server/app/modules/lead_magnets/` in
-`wusool-infra`. If a check here disagrees with the live schema (the Sanity connector's
+Source of truth: `studio/schemas/*.ts` in `wusool-website` (the Studio) and
+`server/app/modules/lead_magnets/` in `wusool-infra` (the report page and PDF). If a check here disagrees with the live schema (the Sanity connector's
 **get schema** tool), trust the schema and tell the person.
 
-Project `itidwo8t`, dataset `production`, Studio `https://wusool-reports.sanity.studio`.
+Project `qjvm6ww8` (Wusool Website), dataset `production`, Studio
+`https://www.sanity.io/@omfvvvyd1/studio/sifkoluqlhl4r47fuk464jpj/wusool`.
 
 ## Tools
 
@@ -15,7 +16,7 @@ In Claude Code, the code tool is the shell.
 |---|---|
 | Read | Sanity **query documents**. Responses cap near 64 KB: project only the fields you need, and use `length(field)` for large text |
 | Write fields | Sanity **create documents** / **patch documents**. Each call must be under 100 KB of JSON. Both save drafts only |
-| Files: cover, body images, report HTML | Sanity **upload from file**, then a POST from the code tool |
+| Files: featured image, body images, report HTML | Sanity **upload from file**, then a POST from the code tool |
 | Publish | Sanity **publish documents**, only with the person's approval (see Publish) |
 | Checks on an attached file | The code tool (shell or Python). Never paste a large file into the conversation |
 
@@ -25,8 +26,8 @@ Never delete or unpublish anything.
 
 One upload per file; the file never goes into the conversation.
 
-1. Call **upload from file**: `projectId: itidwo8t`, `dataset: production`, `assetType`
-   `image` (cover, body images) or `file` (report HTML), and the `filename`.
+1. Call **upload from file**: `projectId: qjvm6ww8`, `dataset: production`, `assetType`
+   `image` (featured image, body images) or `file` (report HTML), and the `filename`.
 2. In the code tool, POST the file's raw bytes to the returned `uploadUrl`, with its
    `Content-Type` and no auth header, JSON, base64 or multipart wrapping:
 
@@ -37,7 +38,7 @@ One upload per file; the file never goes into the conversation.
    print(urllib.request.urlopen(req).read().decode())
    ```
 
-3. The response's `reference` is the field value, as is: `cover`, a rich-text image
+3. The response's `reference` is the field value, as is: `featuredImage`, a rich-text image
    block (add `_key` and `alt`), or the `htmlFile` of a report or article.
 4. A `403` saying `blocked-by-allowlist` or `Host not in allowlist` means the code tool
    can't reach Sanity. Tell the person uploads are blocked: a Claude org owner must add `mcp.sanity.io` under
@@ -72,7 +73,7 @@ The Studio's `initialValue`s don't apply. Always set these yourself:
 
   | Type | Field | Value |
   |---|---|---|
-  | both | `bodyFormat` | `"rich"` or `"html"`; insights also `"page"`. Unset reads as HTML on the server. |
+  | report | `bodyFormat` | `"rich"` or `"html"`. Unset reads as HTML on the server. Never set on insights |
   | both | `publishedAt` | The person's date, else the current time in UTC, as ISO 8601, from the code tool (`date -u +%Y-%m-%dT%H:%M:%SZ`). Never a fixed or example time |
   | report | `bannerPinned` | `false`, unless the person asks to pin it |
   | insights | `contentType` | `"Article"` unless told otherwise |
@@ -84,7 +85,7 @@ The Studio's `initialValue`s don't apply. Always set these yourself:
 ## Staff fields
 
 The **content** comes from what the person gives: the attached HTML, document, Markdown
-or pasted text (`body` / `bodyHtml` / `htmlFile`, plus `keyTakeaways` and `faq` if the
+or pasted text (`body` / `htmlFile`, plus `keyTakeaways` and `faq` if the
 source has those sections). **Every other field is a staff field.**
 
 Rules for staff fields:
@@ -107,20 +108,21 @@ the flat copy after the form). Ask it as `reports.md` describes.
 |---|---|---|
 | Title | Yes | — |
 | Slug | Yes | — (suggest from the title) |
-| Content type | Yes | — (Article, Playbook, Case Study or Press) |
+| Content type | Yes | — (Article, Playbook, Case Study, Press or Report) |
 | Excerpt | Yes | — (the /insights card and search results) |
-| Cover image | No | The card keeps the site's default picture |
+| H1 | Yes | — (the page heading; suggest the title) |
+| SEO title | Yes | — (30 to 60 characters) |
+| SEO description | Yes | — (70 to 160 characters) |
+| Featured image | No | The card has no picture |
+| Hero image | No | The page has no hero picture |
 | Author | No | No author on the article |
 | Primary silo | No | No silo tag |
 | Published date | No | Now |
-| Pin to top of /insights | No | Not pinned |
-| H1 | No | The title |
-| SEO title | No | The title |
-| SEO description | No | The excerpt |
-| Share title | No | The title |
+| Featured (pin to top of /insights) | No | Not pinned |
+| OG title (share title) | No | The title |
 | Target keyword | No | None |
-| End-of-page button (text + link) | No | No button. Insight + report fills it automatically |
-| Hide header and author details (whole page only) | No | The title and author row show above the page |
+| End-of-page button (text + link) | No | The page's default button |
+| Press outlet and Press URL (Press only) | No | None shown |
 | Insight + report? | Ask always | Not linked to a report |
 
 ### Reports staff fields (Studio order)
@@ -129,16 +131,20 @@ the flat copy after the form). Ask it as `reports.md` describes.
 |---|---|---|
 | Title | Yes | — |
 | Slug | Yes | — (suggest from the title) |
-| Excerpt | No | The /reports card has no description |
-| SEO title | No | The title |
-| SEO description | No | The excerpt, else the title |
-| Share title | No | The title |
+| Excerpt | Yes | — (the /reports card and search results) |
+| SEO title | Yes | — (30 to 60 characters) |
+| SEO description | Yes | — (70 to 160 characters) |
+| OG title (share title) | No | The title |
 | Free pages (HTML) / Locked share % (rich) | No | 1 page / 75% locked |
-| Cover image | No | The card keeps the site's default picture |
+| Featured image | No | The card has no picture |
+| OG image (share picture) | No | The featured image |
 | Primary silo | No | No silo tag |
+| What's inside (short bullets) | No | None shown |
+| Reading time | No | None shown |
 | Published date | No | Now |
-| Pin to home page banner | No | Not pinned |
-| End-of-page button (text + link) | No | No button |
+| Pin to banner | No | Not pinned |
+| Banner button text | No | "Get the report" |
+| End-of-page button (CTA text + CTA URL) | No | No button |
 
 ## Fields
 
@@ -146,59 +152,64 @@ the flat copy after the form). Ask it as `reports.md` describes.
 
 | Field | Type | Rule |
 |---|---|---|
-| `title` | string | Required, max 256 |
-| `slug` | `{_type:"slug", current}` | Required, `^[a-z0-9-]+$`, max 96, unique among reports |
-| `excerpt` | text | Optional, 2–3 sentences |
-| `seoTitle` | string | Max 60 |
-| `seoDescription` | text | Max 155 |
+| `title` | string | Required |
+| `slug` | `{_type:"slug", current}` | Required, `^[a-z0-9-]+$`, unique among reports |
+| `excerpt` | text | Required, 2–3 sentences. The site's build fails without it |
+| `seoTitle` | string | Required, 30–60 characters. The build fails without it |
+| `seoDescription` | text | Required, 70–160 characters. The build fails without it |
 | `ogTitle` | string | Optional |
+| `ogImage` | image | Optional, uploaded |
 | `bodyFormat` | `"rich"` \| `"html"` | Always set |
-| `body` | rich text | Required when `rich` |
+| `body` | rich text | Required when `rich`. Plain paragraphs only: style `normal`, bullet and numbered lists, `strong`, `em`, `underline`, `strike-through`, `code` and links. No headings, no images: turn a heading into a bold paragraph |
 | `htmlFile` | file | The exported page as an uploaded `.html` file. Use this for HTML reports |
 | `html` | text | The same page pasted as text. Exactly one of `html` and `htmlFile`; leave `html` unset |
 | `interactive` | boolean | HTML only, needs `htmlFile`. `true` gives unlocked readers the live report; the free preview stays flat. Blank = flat |
 | `freePages` | integer ≥ 1 | HTML only. Blank = 1; the last page always stays locked |
 | `lockedPercent` | integer 10–90 | Rich only. Blank = 75 |
-| `cover` | image | Uploaded (see Upload a file). Without one, the Webflow card and share image are blank |
+| `featuredImage` | image | Uploaded (see Upload a file), with `alt` |
 | `silo` | enum | See below |
+| `inside` | array of strings | Short bullets shown on the report page |
+| `readingTime` | string | Optional, such as `"12 min"` |
 | `publishedAt` | datetime | Always set |
 | `bannerPinned` | boolean | Pinning moves the home banner from the current report |
 | `bannerCtaText` | string ≤ 30 | Banner link wording. Blank = "Get the report"; the site adds the arrow |
-| `cta` | `{text, url}` | Both or neither. `text` max 80; `url` is full or a site path like `/sell` |
+| `ctaText`, `ctaUrl` | string | Both or neither. `ctaUrl` is a full address or a site path like `/sell` |
+| `companionInsight` | reference to `insights` | Only when the person asks, and only to a published insight |
+| `gateId`, `featured`, `lastUpdated` | | Leave unset |
+| `preview` | image | Never set: a developer script makes it |
+| `renderedHtml`, `renderedPreviewEnd`, `renderedFrom`, `renderedPdf` | | Never set: the tools server writes them |
 
 ### `insights`
 
 | Field | Type | Rule |
 |---|---|---|
-| `title` | string | Required, max 256 |
-| `slug` | `{_type:"slug", current}` | Required, `^[a-z0-9-]+$`, max 96, unique in Sanity insights **and** Webflow Insights |
-| `contentType` | enum | Required: `Article`, `Playbook`, `Case Study`, `Press` |
+| `title` | string | Required |
+| `slug` | `{_type:"slug", current}` | Required, `^[a-z0-9-]+$`, unique among insights |
+| `contentType` | enum | Required: `Article`, `Playbook`, `Case Study`, `Press`, `Report` |
 | `excerpt` | text | Required, 2–3 sentences |
-| `bodyFormat` | `"rich"` \| `"html"` \| `"page"` | Always set; applies to body, key takeaways and FAQ. `"page"` shows `htmlFile` as the whole article page |
-| `body` / `bodyHtml` | rich text / text | Required for `"rich"` / `"html"`. Leave unset for `"page"` |
-| `htmlFile` | file | The exported article. Rich: its live charts, used with `exhibit` blocks in `body`. Page: required, it is the page |
-| `hideHeader` | boolean | Page only. `true` shows just the site navbar above the page; blank keeps the title and author row |
-| `exhibitImages` | array | Written by the server. Never set it |
-| `keyTakeaways` / `keyTakeawaysHtml` | rich text / text | Optional |
-| `faq` / `faqHtml` | rich text / text | Optional |
-| `cover` | image | Uploaded (see Upload a file). Without one, the Webflow card and share image are blank |
-| `author` | enum | `Jules Chasles`, `Hugo Cugnet`, `Ramzy Osman`, `Maria Najjar`, `Wusool Capital` |
+| `body` | rich text | Required. See **Rich text** |
+| `keyTakeaways` | array of strings | Optional, one string per takeaway |
+| `faq` | array of `faqItem` | Optional. Each item: `{_type:"faqItem", _key, question, answer}`; both required, plain text |
+| `ctaText`, `ctaUrl` | string | Both or neither |
+| `featuredImage`, `heroImage` | image | Uploaded (see Upload a file), with `alt` |
+| `author` | reference to `teamMember` | `{_type:"reference", _ref:"<id>"}`. Look the people up: `*[_type == "teamMember"]{_id, name}` (published) and offer their names, never ids |
 | `silo` | enum | See below |
 | `publishedAt` | datetime | Always set |
-| `featured` | boolean | Pins to the top of /insights, unpinning the current one (hand-written included) |
-| `h1` | string | Optional keyword heading; blank uses the title |
-| `seoTitle` | string | Max 60 |
-| `seoDescription` | text | Max 155 |
+| `featured` | boolean | Pins to the top of /insights, unpinning the current one |
+| `h1` | string | Required. The build fails without it |
+| `seoTitle` | string | Required, 30–60 characters. The build fails without it |
+| `seoDescription` | text | Required, 70–160 characters. The build fails without it |
 | `ogTitle` | string | Optional |
+| `ogImage` | image | Optional |
 | `targetKeyword` | string | Optional |
-| `cta` | `{text, url}` | Both or neither. `text` max 80 |
+| `pressOutlet`, `pressUrl` | string, url | Press only |
+| `gated`, `hideFromListings`, `lastUpdated`, `readingTime`, `wordCount` | | Leave unset unless the person asks |
+| `bodyFormat`, `hideHeader`, `htmlFile` | | Never set: the site does not read them for insights |
 
 ### `silo` values (exact spelling)
 
 `Sell Your Business`, `Business Valuation`, `Exit Strategy`, `Buy a Business`,
 `GCC M&A Market`, `General`, `Entrepreneurship Through Acquisition (ETA) GCC`.
-
-There are no author, category or link document types.
 
 ## Decode an exported bundle
 
@@ -234,38 +245,27 @@ open("decoded.html", "w", encoding="utf-8").write(text)
 
 Run the checks on `decoded.html`. Only the size check uses the original file.
 
-To list an article's charts, run this on `decoded.html`. A chart's id is the id of the
-section it sits in, then `#`, then its number in that section, counting from 0:
-
-```python
-import re
-
-text = open("decoded.html", encoding="utf-8").read()
-for section in re.split(r'(?=<section\b)', text):
-    name = re.match(r'<section\b[^>]*\bid="([^"]+)"', section)
-    if not name:
-        continue
-    for number, figure in enumerate(re.findall(r'<figure\b.*?</figure>', section, re.S)):
-        caption = re.search(r'<figcaption[^>]*>(.*?)</figcaption>', figure, re.S)
-        label = re.sub(r'<[^>]+>', '', caption.group(1)).strip()[:80] if caption else ""
-        print(f"{name.group(1)}#{number}  {label}")
-```
-
 ## Rich text (Portable Text)
 
-Allowed, and nothing else:
+**Insight `body`.** Allowed, and nothing else:
 
-- **Styles:** `normal`, `h2`, `h3`, `h4`, `h5`, `h6`, `blockquote`. No `h1`.
+- **Styles:** `normal`, `h2`, `h3`, `h4`, `blockquote`. No `h1`. Headings start at `h2` and
+  never skip a level.
 - **Lists:** `listItem: "bullet"` or `"number"`, with `level` (1 = top).
-- **Decorators:** `strong`, `em`, `underline`, `strike-through`, `code`, `sup`, `sub`.
-- **Annotation:** `link` with `href` (full URL, site path, or `mailto:`) and optional `blank`.
+- **Decorators:** `strong`, `em`, `underline`, `strike-through`, `code`.
+- **Annotation:** `link` with `href` (full URL, site path, or `mailto:`).
 - **Image block:** `{_type:"image", _key, asset:{_type:"reference", _ref:"image-…"}, alt}`.
   Ask the person to attach each image, upload it, and always set `alt`.
-- **Chart block (insights only):** `{_type:"exhibit", _key, exhibitId, alt, live}`. It
-  needs `htmlFile` on the article. `exhibitId` is `<section id>#<number>` from the chart
-  list; `alt` is required; `live: false` keeps the still image for a chart that doesn't react.
-- **Not possible:** tables, embeds, iframes, code blocks, colours, fonts. Turn tables into
-  lists or short paragraphs, and say so in `checks.md`.
+- **Table block:** `{_type:"table", _key, title, headerRow, rows:[{_type:"row", _key,
+  cells:["…","…"]}]}`. Use it for a table in the source; cells are plain text.
+- **Other blocks:** `stat` `{value, label}`, `quote` `{text, attribution}`, `cta`
+  `{text, url}`. Use them only when the person asks for one.
+- **Not possible from here:** chart (`exhibit`) blocks, embeds, iframes, code blocks,
+  colours, fonts. A chart needs a developer's conversion script; say so in `checks.md`
+  and keep the chart's data as a table or a sentence.
+
+**Report `body`** (rich reports) is narrower: `normal` paragraphs, bullet and numbered
+lists, the decorators above and `link`. No headings, no images, no blocks.
 
 Every array item needs a unique `_key` (8–12 random lowercase letters and digits).
 Shape:
@@ -279,13 +279,6 @@ Shape:
 ```
 
 A list item is the same block plus `"listItem":"bullet","level":1`.
-
-## Pasted HTML (insights `*Html` fields)
-
-On publish the server keeps only these tags: `p h2 h3 h4 h5 h6 blockquote strong em u s
-code sup sub ul ol li a br figure img figcaption`. Only `a[href,target]` and
-`img[src,alt]` keep attributes. Tables, `div`/`span` wrappers, `script`, `style`, `class`,
-and inline styles are all removed.
 
 ## Report HTML (the `html` field)
 
@@ -316,17 +309,22 @@ From `server/app/modules/lead_magnets/static/*/00-styles.css`:
 
 `#336a85` (darkened Gulf Blue) is the docs-diagram accent, not a site colour.
 
-## Sync to Webflow
+## How the site publishes
 
-- Only **published** documents sync; drafts never do.
-- Clearing a field in Sanity doesn't clear it in Webflow; clear it there too.
-- An insight whose slug a hand-written Webflow article already uses is **silently
-  skipped**.
-- Webflow collections: Reports `6ac64c92647fc1acb46497de`, Insights
-  `69aaa645fa60624091050e8e`.
+- Only **published** documents go live; drafts never do.
+- A publish starts the website's build and deploy through a Sanity webhook. It takes about
+  2 minutes, longer when the full checks run. The page is not live until it finishes.
+- The build stops for every page if a published document lacks its SEO title, SEO
+  description, H1 (insights) or excerpt (reports). A Slack alert names the document.
+  Never publish one of those without them.
+- A report's page and PDF come from the tools server, which renders each report after it is
+  published (`renderedHtml`, `renderedPdf`).
+- Pinning a report to the banner, or an insight to the top of /insights, unticks the
+  other one. The site does this itself; the newest publish wins.
+- Clearing a field here clears it on the site.
 
 ## Studio link (optional)
 
-For a person who wants to look before publishing:
-`https://wusool-reports.sanity.studio/intent/edit/id=<id>;type=<report|insights>`, where
-`<id>` is the document id **without** the `drafts.` prefix.
+For a person who wants to look before publishing, give the Studio address:
+`https://www.sanity.io/@omfvvvyd1/studio/sifkoluqlhl4r47fuk464jpj/wusool`. They find the
+document by its title.

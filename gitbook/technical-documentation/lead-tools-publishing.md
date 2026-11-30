@@ -1,5 +1,15 @@
 # Sanity and Webflow publishing
 
+{% hint style="warning" %}
+The report tools read the **Wusool Website** Sanity project (`qjvm6ww8`, dataset
+`production`), whose Studio lives in the website repository. The Toolkit's
+`LEAD_MAGNET_SANITY_PROJECT_ID`, write token and webhook secret must come from that
+project, and its webhook filter covers reports only. The report page reads `featuredImage`
+and `ctaText` / `ctaUrl`, falling back to `cover` and `cta`. The Studio's report type must
+carry `lockedPercent`, `bannerCtaText` and `renderedPdf`. The Webflow card step below still
+runs after the page and PDF are saved.
+{% endhint %}
+
 ## What it does
 
 Editors write gated reports and Insights articles in the Wusool Reports

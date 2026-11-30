@@ -1,8 +1,7 @@
 # Publish reports and articles in Sanity
 
-Gated reports and Insights articles are written in the Wusool Reports & Insights Studio
-(Sanity), not in Webflow. Publishing in the Studio creates or updates the
-page on wusoolcapital.com within a few moments.
+Gated reports and Insights articles are written in the Wusool Website Studio (Sanity), not in Webflow.
+SEO title and description are required. Publishing creates or updates the page on wusoolcapital.com.
 
 ## Publish a gated report
 
@@ -79,7 +78,7 @@ needed.
 
 ### One-time setup (about 5 minutes)
 
-1. Make sure you have a **Sanity account** in the **Insights and Reports**
+1. Make sure you have a **Sanity account** in the **Wusool Website**
    project. If you don't, ask the tech team (tech@wusoolcapital.com).
 2. In Claude, open **Settings → Connectors (Select Discover)**, connect
    **Sanity** and sign in with that account.

@@ -812,3 +812,11 @@ async def test_webflow_unpin_others_reads_every_live_page_and_spares_the_winner(
         ("/v2/collections/insights/items/hand/live", {"fieldData": {"featured": False}}),
         ("/v2/collections/insights/items/gone/live", {"fieldData": {"featured": False}}),
     ], "a hand-written pin is cleared too; an item gone from the live site is no error"
+
+
+def test_report_query_reads_the_website_projects_field_names() -> None:
+    from app.modules.lead_magnets.providers.sanity.report_source import _QUERY
+
+    assert "coalesce(featuredImage, cover)" in _QUERY
+    assert "coalesce(ctaText, cta.text)" in _QUERY
+    assert "coalesce(ctaUrl, cta.url)" in _QUERY

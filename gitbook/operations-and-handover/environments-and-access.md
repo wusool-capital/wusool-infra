@@ -31,7 +31,7 @@ Give each operator the minimum role for the task.
 | AWS, through the approved sign-in | Logs, alarms, Systems Manager, RDS, Secrets Manager, and OpenTofu. Includes Bedrock model access and SES sending. Developers sign in with IAM Identity Center, MFA, and a seven-day session. They can read the dev secret only. |
 | Slack administration | The Toolkit app, and the AWS Chatbot alerts channel |
 | Attio administration | CRM attributes, lists, webhooks, and users |
-| Sanity | The Reports & Insights Studio project: member invites, API tokens, and webhooks |
+| Sanity | The Wusool Website project (`qjvm6ww8`): member invites, API tokens, and webhooks |
 | Webflow | The site, and a CMS read/write API token |
 | Cloudflare | Service DNS records |
 | Google Cloud | The Places and Geocoding API key used by seller discovery |
