@@ -35,7 +35,7 @@ class _FakeSessionCtx:
 async def test_loop_survives_a_failed_pass_and_stops_on_cancel(monkeypatch) -> None:
     calls: list[int] = []
 
-    async def fake_sweep_once(tool_runs, submissions, *, stale_after_s):
+    async def fake_sweep_once(tool_runs, submissions, report_jobs, report_sync, *, stale_after_s):
         calls.append(stale_after_s)
         if len(calls) == 1:
             raise RuntimeError("boom")
@@ -45,6 +45,8 @@ async def test_loop_survives_a_failed_pass_and_stops_on_cancel(monkeypatch) -> N
     monkeypatch.setattr(bootstrap, "get_sessionmaker", lambda: _FakeSessionCtx)
     monkeypatch.setattr(bootstrap, "build_tool_runs", lambda session: object())
     monkeypatch.setattr(bootstrap, "build_submission_service", lambda session: object())
+    monkeypatch.setattr(bootstrap, "build_report_sync_jobs", lambda: object())
+    monkeypatch.setattr(bootstrap, "build_report_sync", lambda: object())
     monkeypatch.setattr(bootstrap, "sweep_once", fake_sweep_once)
 
     task = asyncio.create_task(bootstrap.run_sweeper_forever())

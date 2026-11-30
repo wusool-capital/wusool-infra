@@ -31,6 +31,16 @@ from app.modules.utilities.domain.json_types import JsonObject
 from app.modules.utilities.domain.provider_errors import BedrockInvocationError
 
 
+class _NoReportSyncs:
+    """These tests are about leads; report renders have their own repository tests."""
+
+    async def claim_stale(self, *, cutoff):
+        return []
+
+    async def abandon_past_ceiling(self, *, cutoff):
+        return []
+
+
 class _FakeAttio:
     """Counts per company, not globally.
 
@@ -220,7 +230,7 @@ async def test_attio_outage_is_drained_by_the_sweeper_without_re_billing(db_sess
     # Not the returned count: `sweep_once` sweeps the whole table, so any
     # other stale row in the database would make a count assertion flaky.
     # What matters is what happened to *this* run.
-    await sweep_once(repo, service, stale_after_s=0)
+    await sweep_once(repo, service, _NoReportSyncs(), None, stale_after_s=0)
 
     drained = await _row(db_session, run_id)
     assert drained.status == "succeeded"
@@ -251,7 +261,11 @@ async def test_readiness_ai_failure_is_never_resumed_by_the_sweeper(db_session) 
     # A sweeper whose model call would succeed must still not touch it.
     working = _Spy()
     await sweep_once(
-        repo, _service(db_session, attio, working, fallback=lambda t, p: None), stale_after_s=0
+        repo,
+        _service(db_session, attio, working, fallback=lambda t, p: None),
+        _NoReportSyncs(),
+        None,
+        stale_after_s=0,
     )
 
     row = await _row(db_session, run_id)
@@ -286,6 +300,8 @@ async def test_a_valuation_ai_failure_does_resume_from_its_fallback(db_session) 
     await sweep_once(
         repo,
         _service(db_session, attio, _Spy(), fallback=lambda t, p: {"comps": []}),
+        _NoReportSyncs(),
+        None,
         stale_after_s=0,
     )
     resumed_row = await _row(db_session, run_id)

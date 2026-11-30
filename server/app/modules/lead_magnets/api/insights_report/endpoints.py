@@ -42,6 +42,7 @@ from app.modules.lead_magnets.api.schemas import (
     ReportVerifyRequest,
     SanityWebhookBody,
 )
+from app.modules.lead_magnets.application.insights_report.sync import run_sync_job
 from app.modules.lead_magnets.application.insights_report.unlock import (
     ChallengeGone,
     CodeNotSent,
@@ -53,6 +54,7 @@ from app.modules.lead_magnets.bootstrap import (
     build_analytics,
     build_report_source,
     build_report_sync,
+    build_report_sync_jobs,
     build_report_unlock,
     build_submission_service,
     build_tool_runs,
@@ -329,9 +331,10 @@ async def _open_report(
 @router.post("/reports/webhooks/sanity", status_code=status.HTTP_202_ACCEPTED)
 async def sanity_webhook(request: Request, background: BackgroundTasks) -> None:
     """Sanity's publish webhook. Only reports need work here: the website reads
-    Insights from Sanity itself, so any other type is accepted and ignored. Accepted at
-    once and synced in the background: a render and a PDF print can approach Sanity's
-    30 s timeout. A failed sync is logged, and the next publish of that report repairs it."""
+    Insights from Sanity itself, so any other type is accepted and ignored. The job is
+    saved before the 202, then synced in the background: a render and a PDF print can
+    approach Sanity's 30 s timeout. A sync that fails or is lost to a restart stays
+    pending, and the sweeper retries it."""
     settings = get_settings()
     if not (
         settings.lead_magnet_sanity_project_id
@@ -348,14 +351,10 @@ async def sanity_webhook(request: Request, background: BackgroundTasks) -> None:
 
     event = SanityWebhookBody.model_validate_json(body)
     if event.type == "report":
-        background.add_task(_sync, event)
-
-
-async def _sync(event: SanityWebhookBody) -> None:
-    try:
-        await build_report_sync().sync(slug=event.slug, previous_slug=event.previous_slug)
-    except Exception:
-        logger.exception("insights_report_sync_failed slug=%s", event.slug)
+        sync, jobs = build_report_sync(), build_report_sync_jobs()
+        # Saved before the 202: if this fails, Sanity sees a 5xx and retries.
+        job = await jobs.add(slug=event.slug, previous_slug=event.previous_slug)
+        background.add_task(run_sync_job, sync, jobs, job)
 
 
 def _track(

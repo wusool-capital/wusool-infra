@@ -9,6 +9,7 @@ one to `BackgroundTasks` would use it after close.
 import asyncio
 import dataclasses
 import logging
+from datetime import datetime
 from functools import lru_cache
 from uuid import UUID
 
@@ -21,6 +22,7 @@ from app.modules.lead_magnets.application.shared.service import LeadMagnetServic
 from app.modules.lead_magnets.application.shared.sweeper import sweep_once
 from app.modules.lead_magnets.application.valuation.valuation_ai import ValuationAi
 from app.modules.lead_magnets.config import get_settings
+from app.modules.lead_magnets.domain.insights_report.sync_job import ReportSyncJob
 from app.modules.lead_magnets.domain.shared.attio_values import DealType, lead_source_detail_label
 from app.modules.lead_magnets.domain.shared.dedup import (
     domain_matches,
@@ -33,6 +35,7 @@ from app.modules.lead_magnets.domain.shared.schemas import (
 )
 from app.modules.lead_magnets.domain.shared.tool_run import SubjectRefs
 from app.modules.lead_magnets.persistence.database import get_sessionmaker
+from app.modules.lead_magnets.persistence.report_sync_jobs import ReportSyncJobsRepository
 from app.modules.lead_magnets.persistence.tool_runs_repository import ToolRunsRepository
 from app.modules.lead_magnets.persistence.unlock_challenges import InMemoryUnlockChallenges
 from app.modules.lead_magnets.providers.attio.deal_writer import AttioDealWriter
@@ -318,6 +321,40 @@ def build_report_sync() -> ReportSync:
     return ReportSync(source=build_report_source(), renderer=build_report_renderer())
 
 
+class _ReportSyncJobs:
+    """`ReportSyncJobsPort`, one committed session per call: a job or claim is
+    durable before its render."""
+
+    async def add(self, *, slug: str | None, previous_slug: str | None) -> ReportSyncJob:
+        async with get_sessionmaker()() as session:
+            job = await ReportSyncJobsRepository(session).add(
+                slug=slug, previous_slug=previous_slug
+            )
+            await session.commit()
+        return job
+
+    async def finish(self, job_id: UUID) -> None:
+        async with get_sessionmaker()() as session:
+            await ReportSyncJobsRepository(session).finish(job_id)
+            await session.commit()
+
+    async def claim_stale(self, *, cutoff: datetime) -> list[ReportSyncJob]:
+        async with get_sessionmaker()() as session:
+            jobs = await ReportSyncJobsRepository(session).claim_stale(cutoff=cutoff)
+            await session.commit()
+        return jobs
+
+    async def abandon_past_ceiling(self, *, cutoff: datetime) -> list[ReportSyncJob]:
+        async with get_sessionmaker()() as session:
+            jobs = await ReportSyncJobsRepository(session).abandon_past_ceiling(cutoff=cutoff)
+            await session.commit()
+        return jobs
+
+
+def build_report_sync_jobs() -> _ReportSyncJobs:
+    return _ReportSyncJobs()
+
+
 def build_valuation_ai() -> ValuationAi:
     return ValuationAi(build_llm(), build_search(), HttpPageFetcher())
 
@@ -381,7 +418,11 @@ async def run_sweeper_forever() -> None:
                 tool_runs = build_tool_runs(session)
                 service = build_submission_service(session)
                 resumed = await sweep_once(
-                    tool_runs, service, stale_after_s=settings.lead_magnet_sweeper_stale_after_s
+                    tool_runs,
+                    service,
+                    build_report_sync_jobs(),
+                    build_report_sync(),
+                    stale_after_s=settings.lead_magnet_sweeper_stale_after_s,
                 )
                 await session.commit()
             if resumed:
