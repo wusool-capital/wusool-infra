@@ -16,6 +16,10 @@ for current production evidence and open handover items.
 - A report publish now only renders the page and prints the PDF. The Toolkit no longer writes Webflow cards, pins or Insights articles, because the new website reads Sanity directly. The webhook ignores Insights, and the `LEAD_MAGNET_WEBFLOW_*` settings are gone. Reports are rendered again once, so their pictures move into the new project. Deploy to prod with the website's DNS cutover.
 - The `wusool-content` Claude skill now publishes to the Wusool Website project. Reports and insights need an SEO title, SEO description and, for insights, an H1, or the website's update stops. Rich-text reports are plain paragraphs and lists, and insights are rich text only.
 
+### Fixed
+
+- An interactive report no longer changes size when its live copy loads. The live copy now scales to fill the frame, like the static copy. Before, pages shrank from about 1146 px to 794 px on a laptop.
+
 ## 2026-11-26
 
 ### Fixed
