@@ -66,7 +66,7 @@ leave it unset. Record the answer in `checks.md`.
 - Turn `h1` into the `title`. A heading becomes a bold paragraph, because a report body
   has no headings. A table becomes a list. A picture can't go in a rich report: say so,
   and offer an HTML report instead.
-- `lockedPercent` is a staff field (10–90, default 75).
+- A rich report always locks 75% of its text; there is no setting for it.
 
 ## 4. Fields and slug
 

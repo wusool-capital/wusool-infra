@@ -135,7 +135,7 @@ the flat copy after the form). Ask it as `reports.md` describes.
 | SEO title | Yes | — (30 to 60 characters) |
 | SEO description | Yes | — (70 to 160 characters) |
 | OG title (share title) | No | The title |
-| Free pages (HTML) / Locked share % (rich) | No | 1 page / 75% locked |
+| Free pages (HTML) | No | 1 page |
 | Featured image | No | The card has no picture |
 | OG image (share picture) | No | The featured image |
 | Primary silo | No | No silo tag |
@@ -143,7 +143,6 @@ the flat copy after the form). Ask it as `reports.md` describes.
 | Reading time | No | None shown |
 | Published date | No | Now |
 | Pin to banner | No | Not pinned |
-| Banner button text | No | "Get the report" |
 | End-of-page button (CTA text + CTA URL) | No | No button |
 
 ## Fields
@@ -165,19 +164,17 @@ the flat copy after the form). Ask it as `reports.md` describes.
 | `html` | text | The same page pasted as text. Exactly one of `html` and `htmlFile`; leave `html` unset |
 | `interactive` | boolean | HTML only, needs `htmlFile`. `true` gives unlocked readers the live report; the free preview stays flat. Blank = flat |
 | `freePages` | integer ≥ 1 | HTML only. Blank = 1; the last page always stays locked |
-| `lockedPercent` | integer 10–90 | Rich only. Blank = 75 |
 | `featuredImage` | image | Uploaded (see Upload a file), with `alt` |
 | `silo` | enum | See below |
 | `inside` | array of strings | Short bullets shown on the report page |
 | `readingTime` | string | Optional, such as `"12 min"` |
 | `publishedAt` | datetime | Always set |
 | `bannerPinned` | boolean | Pinning moves the home banner from the current report |
-| `bannerCtaText` | string ≤ 30 | Banner link wording. Blank = "Get the report"; the site adds the arrow |
 | `ctaText`, `ctaUrl` | string | Both or neither. `ctaUrl` is a full address or a site path like `/sell` |
 | `companionInsight` | reference to `insights` | Only when the person asks, and only to a published insight |
 | `gateId`, `featured`, `lastUpdated` | | Leave unset |
 | `preview` | image | Never set: a developer script makes it |
-| `renderedHtml`, `renderedPreviewEnd`, `renderedFrom`, `renderedPdf` | | Never set: the tools server writes them |
+| `renderedHtml`, `renderedPreviewEnd`, `renderedFrom`, `renderedPdf` | | Never set: the tools server writes them (`renderedPdf` is not in the Studio, which lists it as an unknown field) |
 
 ### `insights`
 

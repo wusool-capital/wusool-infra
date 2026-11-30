@@ -7,7 +7,7 @@
 > reports-only webhook with the URL, projection and settings below and this filter, and add
 > the CORS origins below. The Free plan allows two webhooks and the website already uses one.
 >
-> `_type == "report" && (delta::operation() != "update" || delta::changedAny((title, slug, bodyFormat, body, html, htmlFile, interactive, excerpt, featuredImage, silo, publishedAt, bannerPinned, bannerCtaText, ctaText, ctaUrl, seoTitle, seoDescription, ogTitle, freePages, lockedPercent)) || !defined(renderedHtml))`
+> `_type == "report" && (delta::operation() != "update" || delta::changedAny((title, slug, bodyFormat, body, html, htmlFile, interactive, excerpt, featuredImage, silo, publishedAt, bannerPinned, ctaText, ctaUrl, seoTitle, seoDescription, ogTitle, freePages)) || !defined(renderedHtml))`
 
 The dashboard where the business publishes gated reports (PRD 3) and
 Insights articles. Two document types:
