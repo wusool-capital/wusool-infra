@@ -86,10 +86,10 @@ or `wusoolcapital.com/insights/<slug>`.
   team.
 
 {% hint style="info" %}
-**For the tech team:** uploads need `mcp.sanity.io`, and loading the skill's
-instructions needs the skills feed domain (`distribution_domain_name` from the
-`skills-feed` stack), under **Organization settings → Capabilities → Code
-execution → Additional allowed domains**, with network egress on. Skill
-changes reach staff when they are promoted to `prod`. See
+**For the tech team:** allow two domains under **Organization settings →
+Capabilities → Code execution → Additional allowed domains**, with network
+egress on. Uploads need `mcp.sanity.io`. Loading the skill's instructions needs
+the skills feed domain (`distribution_domain_name` from the `skills-feed`
+stack). Skill changes reach staff when they are promoted to `prod`. See
 [Skills feed](https://github.com/wusool-capital/wusool-infra/blob/dev/docs/internal/dev/SKILLS_FEED.md).
 {% endhint %}
