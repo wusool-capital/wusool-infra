@@ -1,76 +1,48 @@
 # Publish reports and articles in Sanity
 
-Gated reports and Insights articles are written in the Wusool Reports & Insights Studio
-(Sanity), not in Webflow. Publishing in the Studio creates or updates the
-page on wusoolcapital.com within a few moments.
+Gated reports and Insights articles are written in the Wusool Capital Studio of the Wusool Website
+Sanity project. Publishing starts the website's update, which takes about two minutes. The SEO
+title (30 to 60 characters) and SEO description (70 to 160) are required. A report also needs an
+excerpt, and an article needs an H1.
 
 ## Publish a gated report
 
-1. Create a **Report**, fill in the title, then click **Generate** for the
-   slug or type your own.
-2. Pick **Write with**: the exported report HTML, or the rich text editor.
-   Paste the HTML, or upload it as a file in **Report HTML file**.
-3. Choose how much is free. For pasted HTML, **Free pages** is how many
-   pages readers see before the form (1 if blank; the last page always
-   stays locked). For rich text, **Locked share (%)** is how much sits behind
-   the form, by text length (75 if blank).
-4. For an uploaded HTML file, optionally tick **Keep it interactive**.
-   After the form, readers get the live report, with its charts and
-   clicks. The free preview stays flat, and the PDF is always flat.
-5. Optionally fill in the excerpt, cover image, primary silo, date, and the
-   end-of-page button (text and link). The **SEO** tab sets the search and
-   share titles; blank ones use the title and excerpt.
-6. Optionally tick **Pin to home page banner** to show "Just released:
-   {title}. Get the report →" across the top of the home page. Change the
-   link wording in **Banner button text** (blank means "Get the report"; the
-   site adds the arrow). It moves from whichever report held it before. Visitors can close the bar; it
-   returns when a different report is pinned. The top of `/reports` always
-   shows the newest report.
+1. Create a **Report**. Fill in the title, slug and excerpt.
+2. In the **Tools app** tab, upload the exported report as **HTML bundle**, or write it in
+   **Body**. Set **Body Format** to `html` or `rich` to match.
+3. For an HTML bundle, **Free Pages** is how many pages readers see before the form (1 if
+   blank; the last page always stays locked). A written report is 75% locked.
+4. Optionally tick **Interactive**. After the form, readers get the live report, with its charts
+   and clicks. The free preview and the PDF stay flat.
+5. Optionally fill in the featured image, primary silo, published date, What's inside, and the
+   CTA text and URL for a button after the report. The **SEO** tab sets the share title and image.
+6. Optionally tick **Pin to banner** to show the report in the home page bar. It replaces the
+   report pinned now.
 7. Publish.
 
-**Expected result:** the report has a card on `wusoolcapital.com/reports`
-and its own page at `wusoolcapital.com/reports/<slug>`. See
-[Website lead tools](lead-tools.md#read-a-gated-report) for what readers
-see.
+**Expected result:** the report's page is at `wusoolcapital.com/reports/<slug>` about two minutes
+later. Its gated copy and PDF are ready a minute or two after publishing. See
+[Website lead tools](lead-tools.md#read-a-gated-report) for what readers see.
 
 ## Change or remove a report
 
-- **Edit and republish** to update the live page. Layout improvements to
-  the report page also reach a published report only once it is
-  republished.
-- **Changing the slug** moves the report to the new URL, and the old URL
-  stops working.
-- **Unpublishing** removes its card from `/reports`. If it held the
-  banner, the banner is hidden until another report is pinned.
+- **Edit and publish again** to update the live page. Layout improvements to the report page
+  reach a published report only once it is published again.
+- **Changing the slug** moves the report to the new URL, and the old URL stops working.
+- **Unpublishing** removes it from `/reports`.
 
 ## Publish an Insights article
 
-1. Create an **Insights article** and fill in the title, slug, content type
-   and excerpt.
-2. Pick **Write with**: the rich text editor, pasted HTML, or **HTML file
-   as the whole page**. Then write the body. Optionally add the key takeaways
-   and FAQ. For the whole page, upload the exported file in
-   **Charts HTML file** instead. The article page then shows that file as it
-   looks in a browser, sidebar and charts included. Its links open in a new
-   tab. Tick **Hide header and author details** to show only the site navbar
-   above it.
-3. Optionally fill in the cover image, author, silo, SEO fields and the
-   end-of-page button. Blank SEO fields use the title and excerpt.
-4. For an article with live charts, upload the exported file in
-   **Charts HTML file**. Then add a **Chart from the HTML file** block in the
-   body where each chart goes. Turn **Interactive** off for charts that
-   don't react to clicks. Charts show as pictures first and turn live as
-   the reader scrolls to them.
-5. Optionally tick **Pin to top of /insights** to make it the featured
-   article. It replaces whichever article is pinned now, hand-written ones
-   included.
+1. Create an **Insight**. Fill in the title, slug, content type and excerpt.
+2. Write the **Body** in the rich text editor. Optionally add key takeaways and an FAQ.
+3. In the **SEO** tab, fill in the H1, SEO title and SEO description.
+4. Optionally add the featured and hero images, author, primary silo, published date, and a CTA
+   text and URL.
+5. Optionally tick **Featured** to pin it to the top of `/insights`. It replaces the pinned one.
 6. Publish.
 
-**Expected result:** the article appears on `wusoolcapital.com/insights`.
-Articles are not gated. Unticking the pin, or unpublishing the pinned
-article, leaves nothing pinned, and the newest article shows at the top
-instead. An existing
-hand-written Webflow article with the same slug is never overwritten.
+**Expected result:** the article appears on `wusoolcapital.com/insights` about two minutes later.
+Articles are not gated.
 
 ## Publish with Claude
 
@@ -79,7 +51,7 @@ needed.
 
 ### One-time setup (about 5 minutes)
 
-1. Make sure you have a **Sanity account** in the **Insights and Reports**
+1. Make sure you have a **Sanity account** in the **Wusool Website**
    project. If you don't, ask the tech team (tech@wusoolcapital.com).
 2. In Claude, open **Settings → Connectors (Select Discover)**, connect
    **Sanity** and sign in with that account.

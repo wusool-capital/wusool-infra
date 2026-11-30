@@ -22,17 +22,11 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.modules.lead_magnets.domain.insights_report.report import (
-    LostPins,
-    Pin,
-    ReportDocument,
-    ReportSource,
-)
+from app.modules.lead_magnets.domain.insights_report.report import ReportDocument, ReportSource
 from app.modules.lead_magnets.providers.sanity.assets import upload_image
-from app.modules.lead_magnets.providers.sanity.images import resized
 from app.modules.lead_magnets.providers.sanity.portable_text import Block, rich_report
 
-# Shared with `article_source.py`; the webhook is pinned to the same version.
+# The webhook is pinned to the same version.
 API_VERSION = "v2025-02-19"
 _CACHE_TTL_S = 300
 # Unknown slugs are cached too, so the cache must be bounded against slug-scanning.
@@ -42,25 +36,14 @@ _HTML_FILE_MAX_BYTES = 20_000_000
 _QUERY = (
     '*[_type == "report" && slug.current == $slug][0]{'
     '_id, "slug": slug.current, title, "html": renderedHtml, "previewEnd": renderedPreviewEnd, '
-    'excerpt, publishedAt, "updatedAt": _updatedAt, "coverUrl": cover.asset->url, '
-    'bannerPinned, bannerCtaText, silo, "ctaText": cta.text, "ctaUrl": cta.url, '
-    "seoTitle, seoDescription, ogTitle, "
     '"interactiveUrl": select(interactive == true => htmlFile.asset->url), '
     '"pdfUrl": renderedPdf}'
-)
-# Raw perspective so open drafts are unticked too; publishing one must not re-pin it.
-# Release versions are left alone: they are the editor's staged content, not live state.
-_PINNED_QUERY = (
-    '*[_type == "report" && bannerPinned == true'
-    ' && !(_id in [$id, "drafts." + $id]) && !(_id in path("versions.**"))'
-    " && ($pinnedAt == null || dateTime(_updatedAt) <= dateTime($pinnedAt))]"
-    '{_id, "slug": slug.current, bannerPinned}'
 )
 _SOURCE_QUERY = (
     '*[_type == "report" && slug.current == $slug][0]{_id, _rev, title, bodyFormat, '
     '"body": body[]{..., _type == "image" => {"url": asset->url}}, html, '
     '"htmlFileUrl": htmlFile.asset->url, renderedFrom, renderedPdf, '
-    '"freePages": coalesce(freePages, 1), "lockedPercent": coalesce(lockedPercent, 75)}'
+    '"freePages": coalesce(freePages, 1)}'
 )
 
 
@@ -72,18 +55,6 @@ class _SanityReport(BaseModel):
     title: str
     html: str | None = None
     preview_end: int | None = Field(default=None, alias="previewEnd")
-    excerpt: str | None = None
-    published_at: str | None = Field(default=None, alias="publishedAt")
-    updated_at: str | None = Field(default=None, alias="updatedAt")
-    cover_url: str | None = Field(default=None, alias="coverUrl")
-    banner_pinned: bool | None = Field(default=None, alias="bannerPinned")
-    banner_cta_text: str | None = Field(default=None, alias="bannerCtaText")
-    silo: str | None = None
-    cta_text: str | None = Field(default=None, alias="ctaText")
-    cta_url: str | None = Field(default=None, alias="ctaUrl")
-    seo_title: str | None = Field(default=None, alias="seoTitle")
-    seo_description: str | None = Field(default=None, alias="seoDescription")
-    og_title: str | None = Field(default=None, alias="ogTitle")
     interactive_url: str | None = Field(default=None, alias="interactiveUrl")
     pdf_url: str | None = Field(default=None, alias="pdfUrl")
 
@@ -107,39 +78,10 @@ class _SanitySource(BaseModel):
     rendered_from: str | None = Field(default=None, alias="renderedFrom")
     rendered_pdf: str | None = Field(default=None, alias="renderedPdf")
     free_pages: int = Field(default=1, ge=1, alias="freePages")
-    locked_percent: int = Field(default=75, alias="lockedPercent")
 
 
 class _SourceResponse(BaseModel):
     result: _SanitySource | None = None
-
-
-class _Pinned(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    id: str = Field(alias="_id")
-    slug: str | None = None
-    banner_pinned: bool | None = Field(default=None, alias="bannerPinned")
-
-    def held(self, pins: list[Pin]) -> tuple[Pin, ...]:
-        on: dict[Pin, bool] = {"banner": bool(self.banner_pinned)}
-        return tuple(pin for pin in pins if on[pin])
-
-
-class _PinnedResponse(BaseModel):
-    result: list[_Pinned]
-
-
-class _Unpinned(BaseModel):
-    """Clears the given pins; the rest are omitted (`exclude_none`) so they are left alone."""
-
-    model_config = ConfigDict(populate_by_name=True)
-
-    banner_pinned: bool | None = Field(default=None, alias="bannerPinned")
-
-    @classmethod
-    def of(cls, pins: tuple[Pin, ...]) -> "_Unpinned":
-        return cls(banner_pinned=False if "banner" in pins else None)
 
 
 class _RenderedFields(BaseModel):
@@ -164,7 +106,7 @@ class _Patch(BaseModel):
     id: str
     # Sanity rejects the patch (409) if the document moved on since it was read.
     if_revision_id: str | None = Field(default=None, alias="ifRevisionID")
-    set_: _RenderedFields | _PdfField | _Unpinned = Field(alias="set")
+    set_: _RenderedFields | _PdfField = Field(alias="set")
 
 
 class _PatchMutation(BaseModel):
@@ -207,8 +149,7 @@ class SanityReportSource:
         if doc is None:
             return None
         if doc.body_format == "rich":
-            share = (100 - doc.locked_percent) / 100
-            html = rich_report(doc.title, doc.body or [], share=share)
+            html = rich_report(doc.title, doc.body or [])
         elif (doc.html and doc.html.strip()) or not doc.html_file_url:
             html = doc.html
         else:
@@ -264,33 +205,6 @@ class SanityReportSource:
             timeout_s=self._timeout_s,
         )
 
-    async def unpin_others(
-        self, pins: list[Pin], document_id: str, *, pinned_at: str | None
-    ) -> list[LostPins]:
-        found = await self._get(
-            self._api_url, _PINNED_QUERY, raw=True, id=document_id, pinnedAt=pinned_at
-        )
-        losers = [
-            (doc, lost)
-            for doc in _PinnedResponse.model_validate_json(found.content).result
-            if (lost := doc.held(pins))
-        ]
-        if not losers:
-            return []
-        patches = [
-            _PatchMutation(patch=_Patch(id=doc.id, set_=_Unpinned.of(lost))) for doc, lost in losers
-        ]
-        (await self._mutate(_Mutations(mutations=patches))).raise_for_status()
-        # A draft and its published report share a slug, hence a card: merge their pins.
-        by_slug: dict[str, set[Pin]] = {}
-        for doc, lost in losers:
-            if doc.slug:
-                by_slug.setdefault(doc.slug, set()).update(lost)
-        return [
-            LostPins(slug=slug, pins=tuple(p for p in pins if p in lost))
-            for slug, lost in sorted(by_slug.items())
-        ]
-
     def _own_file(self, url: str | None) -> str | None:
         # The browser loads this URL into a frame, so it must be this dataset's own file.
         return url if url and url.startswith(self._files_url) else None
@@ -325,17 +239,10 @@ class SanityReportSource:
         self._cache[slug] = (time.monotonic() + _CACHE_TTL_S, report)
         return report
 
-    async def _get(
-        self, url: str, query: str, *, raw: bool = False, **params: str | None
-    ) -> httpx.Response:
-        """`raw` reads drafts too, which needs the token."""
+    async def _get(self, url: str, query: str, **params: str) -> httpx.Response:
         query_params = {"query": query} | {f"${k}": json.dumps(v) for k, v in params.items()}
-        headers: dict[str, str] = {}
-        if raw:
-            query_params["perspective"] = "raw"
-            headers["Authorization"] = f"Bearer {self._write_token}"
         async with httpx.AsyncClient(timeout=self._timeout_s) as client:
-            response = await client.get(url, params=query_params, headers=headers)
+            response = await client.get(url, params=query_params)
         response.raise_for_status()
         return response
 
@@ -350,18 +257,6 @@ class SanityReportSource:
             html=doc.html,
             document_id=doc.id,
             preview_end=doc.preview_end,
-            excerpt=doc.excerpt,
-            published_at=doc.published_at,
-            updated_at=doc.updated_at,
-            cover_url=resized(doc.cover_url) if doc.cover_url else None,
-            banner_pinned=bool(doc.banner_pinned),
-            banner_cta_text=doc.banner_cta_text,
-            silo=doc.silo,
-            cta_text=doc.cta_text,
-            cta_url=doc.cta_url,
-            seo_title=doc.seo_title,
-            seo_description=doc.seo_description,
-            og_title=doc.og_title,
             interactive_url=self._own_file(doc.interactive_url),
             pdf_url=self._own_file(doc.pdf_url),
         )

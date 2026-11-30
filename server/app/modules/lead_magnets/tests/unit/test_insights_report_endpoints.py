@@ -36,7 +36,6 @@ _REPORT = ReportDocument(
     slug="buyouts-in-the-gcc",
     title="Buyouts in the GCC",
     html=_HTML,
-    excerpt="E",
     preview_end=len(split_report(_HTML, share=0.25)[0]),
     pdf_url=_PDF_URL,
 )
@@ -45,7 +44,6 @@ _OTHER = ReportDocument(
     slug="other-report",
     title="Other",
     html=_HTML,
-    excerpt="E",
     preview_end=_REPORT.preview_end,
     pdf_url=_PDF_URL,
 )
@@ -59,7 +57,6 @@ class _Settings:
     lead_magnet_sanity_project_id: str = "proj"
     lead_magnet_sanity_webhook_secret: str = _SECRET
     lead_magnet_sanity_write_token: str = "write-token"
-    lead_magnet_webflow_api_token: str = "token"
     lead_magnet_allowed_origins: str = ""
     lead_magnet_rate_per_hour: int = 20
     lead_magnet_report_reads_per_hour: int = 300
@@ -74,7 +71,6 @@ class _World:
     completed: list[UUID] = field(default_factory=list)
     runs: dict[UUID, ToolRunRecord] = field(default_factory=dict)
     synced: list[tuple[str | None, str | None]] = field(default_factory=list)
-    articles: list[tuple[str | None, str | None]] = field(default_factory=list)
     emails: list[tuple[list[str], str, str]] = field(default_factory=list)
     events: list[ReportEvent] = field(default_factory=list)
 
@@ -112,10 +108,6 @@ def world(monkeypatch) -> _World:
         async def sync(self, *, slug, previous_slug):
             world.synced.append((slug, previous_slug))
 
-    class _ArticleSync:
-        async def sync(self, *, slug, previous_slug):
-            world.articles.append((slug, previous_slug))
-
     class _Mailer:
         async def send(
             self, *, to, from_addr, subject, body, is_html=False, reply_to=None, text=None
@@ -142,7 +134,6 @@ def world(monkeypatch) -> _World:
     monkeypatch.setattr(deps, "get_settings", lambda: world.settings)
     monkeypatch.setattr(endpoints, "build_report_source", lambda: source)
     monkeypatch.setattr(endpoints, "build_report_sync", lambda: _Sync())
-    monkeypatch.setattr(endpoints, "build_article_sync", lambda: _ArticleSync())
     monkeypatch.setattr(endpoints, "build_submission_service", lambda session: _Service())
     monkeypatch.setattr(endpoints, "build_tool_runs", lambda session: _ToolRuns())
     monkeypatch.setattr(endpoints, "run_completion", fake_completion)
@@ -477,11 +468,11 @@ def test_the_sanity_webhook_syncs_only_when_signed(client, world) -> None:
     assert world.synced == [("new-slug", "old-slug")]
 
 
-def test_one_webhook_routes_reports_and_insights_articles_by_type(client, world) -> None:
-    """The Free plan allows two webhooks (dev and prod), so both types share one."""
+def test_the_webhook_syncs_reports_and_ignores_every_other_type(client, world) -> None:
+    """The website reads Insights from Sanity itself, so only a report needs work here."""
     for payload in (
         {"type": "insights", "slug": "exit-guide", "previousSlug": None},
-        # An old projection still sending `featuredChanged` is ignored.
+        {"type": "teamMember", "slug": "someone", "previousSlug": None},
         {"type": "report", "slug": "buyouts", "previousSlug": None, "featuredChanged": True},
     ):
         body = json.dumps(payload).encode()
@@ -490,12 +481,11 @@ def test_one_webhook_routes_reports_and_insights_articles_by_type(client, world)
             == 202
         )
 
-    assert world.articles == [("exit-guide", None)]
     assert world.synced == [("buyouts", None)]
 
 
 def test_the_sanity_webhook_is_off_until_configured(client, world) -> None:
-    world.settings.lead_magnet_webflow_api_token = ""
+    world.settings.lead_magnet_sanity_write_token = ""
     body = b"{}"
     assert (
         client.post("/reports/webhooks/sanity", content=body, headers=_signed(body)).status_code

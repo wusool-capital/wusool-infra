@@ -3,7 +3,7 @@
 Decides whether a piece is worth publishing as an Insights article, before any Sanity
 work. Insights only: reports are gated lead magnets and skip this check.
 
-It reads only, never writes to Sanity or Webflow. The verdict is advice: the person can
+It reads only, never writes to Sanity. The verdict is advice: the person can
 override it, and you note the override in `checks.md`.
 
 Work on `source.md` in the code tool. For HTML input, strip the tags first:
@@ -30,21 +30,14 @@ List each hit in `checks.md`; they're fixes to suggest, not a reason to reject.
 
 ## 2. Duplicate topic
 
-Pick the article's main topic keyword (two or three words). Then check both places:
+Pick the article's main topic keyword (two or three words), then check Sanity:
 
-1. Sanity:
-
-   ```groq
-   *[_type == "insights" && title match $kw]{title, "slug": slug.current}
-   ```
-
-2. Webflow: the Webflow connector's CMS **list collection items** action on collection
-   `69aaa645fa60624091050e8e`, filtering `name` by `contains` the keyword, with `limit: 5`.
-   Read only each item's name and slug: the items carry full article bodies.
+```groq
+*[_type == "insights" && title match $kw]{title, "slug": slug.current}
+```
 
 A close match isn't a rejection: say which article it overlaps and how this one differs,
-or suggest updating the existing one. Without the Webflow connector, write
-"Webflow duplicate check **not run**" in `checks.md`, and tell the person in one line.
+or suggest updating the existing one.
 
 ## 3. Rubric
 
@@ -56,7 +49,7 @@ Score each from 0 to 2, with one line of reasons quoting the text where possible
 | 2 | **Search intent** | Answers one question people search; title and h2s follow it | Topic clear, intent vague | No identifiable query |
 | 3 | **Substance** | GCC-specific facts, numbers, examples or first-hand deal experience | Some specifics, mostly general | Generic advice found anywhere |
 | 4 | **Actionable** | The reader knows what to do next | Partly | Opinion or news only |
-| 5 | **Credibility** | Fits one of the listed authors; claims are sourced or first-hand | Some unsourced claims | Unverifiable numbers or claims |
+| 5 | **Credibility** | Fits one of the team members; claims are sourced or first-hand | Some unsourced claims | Unverifiable numbers or claims |
 | 6 | **Path to a CTA** | Leads naturally to `/sell`, `/valuation-tool` or a report | A CTA would feel bolted on | No sensible CTA |
 
 ## 4. Verdict

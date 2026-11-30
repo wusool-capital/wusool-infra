@@ -1,6 +1,6 @@
 """The gated report's pure pieces: the text-share cut, reading time, org domain."""
 
-from app.modules.lead_magnets.domain.insights_report.report import org_domain, reading_time
+from app.modules.lead_magnets.domain.insights_report.report import org_domain
 from app.modules.lead_magnets.domain.insights_report.split import split_report as _split
 
 _WORDS = "word " * 100
@@ -63,13 +63,6 @@ def test_the_last_block_is_never_the_cut() -> None:
     _, rest = split_report(html)
 
     assert "tail" in rest
-
-
-def test_reading_time_ignores_markup_and_styles() -> None:
-    html = "<style>" + "x " * 5000 + "</style>" + "<p>" + "w " * 401 + "</p>"
-
-    assert reading_time(html) == "3 min read"
-    assert reading_time("") == "1 min read"
 
 
 def test_org_domain_comes_from_the_email_except_free_mail() -> None:

@@ -5,7 +5,7 @@ development and a push to `prod` deploys production; both can also be run by
 hand. **Production has no manual approval gate.**
 
 Only changes under `server/`, `infrastructure/terraform/`, or the workflows
-trigger a deploy. Changes to `sanity/`, `scribe-desktop/`, or `gitbook/` never
+trigger a deploy. Changes to `scribe-desktop/` or `gitbook/` never
 deploy anything; they have their own release steps below.
 
 ## What a deploy does
@@ -117,7 +117,7 @@ bucket, which keeps old versions for 90 days, then invalidating CloudFront.
 
 ## Release the Sanity Studio
 
-The Studio deploys from `sanity/` with `npx sanity deploy`. Each environment
-needs a Sanity webhook pointing at its `/reports/webhooks/sanity` endpoint,
-signed with the secret held in that environment's Toolkit secret. The Studio
-README has the full setup.
+The Studio lives in the website repository (`studio/`) and deploys from there with
+`npx sanity deploy`. Each environment needs a Sanity webhook pointing at its
+`/reports/webhooks/sanity` endpoint, signed with the secret held in that environment's
+Toolkit secret. The module's `DEPLOYMENT.md` has the full setup.

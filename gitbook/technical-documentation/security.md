@@ -13,7 +13,7 @@
 | Sanity → Toolkit | HMAC-SHA256 signature with a timestamp (401 on failure); signatures older than 10 minutes are rejected as replays. The endpoint returns 503 until it is configured. |
 | Website → lead tools | An allowlist of website origins (403 otherwise) and per-IP rate limits (429). There is no CORS middleware. The allowlist is off if left empty. |
 | Readers → gated reports | A 6-digit emailed code, then an HTTP-only reader cookie that lasts a year. Report and PDF reads have per-IP limits but no origin check. |
-| Toolkit → Sanity, Webflow, Attio, research APIs | API tokens held only in Secrets Manager. |
+| Toolkit → Sanity, Attio, research APIs | API tokens held only in Secrets Manager. |
 | Toolkit → Bedrock, SES | The instance's IAM role; no static keys. |
 | Internet → AWS | Security-group allowlists and HTTPS terminated by Caddy. |
 | Operators → instances | Systems Manager; SSH is closed. |
@@ -56,7 +56,7 @@ JavaScript. To contain that:
   server rather than the page;
 - each render runs alone, with a 30-second cap.
 
-Insights article bodies are sanitized with an allowlist of tags, and links
+Rich text report bodies are sanitized with an allowlist of tags, and links
 may only use `http`, `https`, or `mailto`.
 
 ## Account-level controls
