@@ -32,8 +32,7 @@ Give each operator the minimum role for the task.
 | Slack administration | The Toolkit app, and the AWS Chatbot alerts channel |
 | Attio administration | CRM attributes, lists, webhooks, and users |
 | Sanity | The Wusool Website project (`qjvm6ww8`): member invites, API tokens, and webhooks |
-| Webflow | The site, and a CMS read/write API token |
-| Cloudflare | Service DNS records |
+| Cloudflare | Service DNS records, and the website's Worker |
 | Google Cloud | The Places and Geocoding API key used by seller discovery |
 | Firecrawl, Diffbot, People Data Labs | API keys for enrichment and the lead tools |
 
@@ -56,7 +55,7 @@ in these pages.
 2. They sign in with MFA and a seven-day session. The Developer role reads the
    dev secret only.
 3. To remove someone, delete their Identity Center user. Also remove them from
-   GitHub, Slack, Attio, Sanity, Webflow, and Cloudflare.
+   GitHub, Slack, Attio, Sanity, and Cloudflare.
 4. While legacy IAM users exist, delete the person's IAM user as well.
 
 ## Verify access before a change

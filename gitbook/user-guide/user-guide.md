@@ -29,7 +29,7 @@ infrastructure.
 | **WusoolScribe** | Record, transcribe, summarize, and file meetings | Mac app |
 | **Attio** | View and manage the business CRM | Web browser or Attio app |
 | **Website lead tools** | Give website visitors useful reports and capture their details | Wusool Capital website |
-| **Sanity (Reports & Insights Studio)** | Write and publish gated reports and Insights articles | Web browser |
+| **Sanity (Wusool Capital Studio)** | Write and publish the website's content, including gated reports and Insights articles | Web browser |
 
 Attio is the source of record. Toolkit edits, website leads, report readers
 and meeting notes all land there, so look in Attio first.

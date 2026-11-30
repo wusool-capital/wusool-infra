@@ -32,5 +32,5 @@ migration failure, and deployment failure. After an incident, follow
   workflow, deployment run, alarms, and the relevant log window.
 
 This documentation describes what the repository defines. It can't prove the
-live state of AWS, GitHub, Slack, Attio, Sanity, Webflow, SES, or Cloudflare.
+live state of AWS, GitHub, Slack, Attio, Sanity, SES, or Cloudflare.
 Confirm live state before a production change.

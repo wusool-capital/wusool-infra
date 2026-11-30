@@ -24,7 +24,7 @@ This is Wusool Capital's handbook for the Wusool platform. It explains how to us
 * **Wusool Toolkit** finds buyer–seller matches and manages CRM profiles from Slack.
 * **WusoolScribe** records and transcribes meetings on your Mac and can send a finished meeting to Attio as a note.
 * **Website lead tools** collect valuation, readiness, benchmark, buyer network and Get Started submissions, and gate reports, on wusoolcapital.com.
-* **Sanity Studio** is where the team writes and publishes reports and Insights articles.
+* **Sanity Studio** is where the team writes and publishes the website's content, including reports and Insights articles.
 * **Attio** is the source of record. The Wusool database keeps a working copy for the products.
 
 Start with the [User Guide](user-guide/user-guide.md) for day-to-day work. The [Technical Documentation](technical-documentation/technical.md) is written for a CTO or engineer reviewing the design. The [Operations and Handover](operations-and-handover/operations.md) section is the runbook for whoever owns the platform.

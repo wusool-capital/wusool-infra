@@ -15,10 +15,10 @@ and keep them current in the client's operations register.
 | Attio | CRM structure, data quality, users, webhooks | Unassigned |
 | Google Workspace access | The service account, its delegation grant, the mailbox list, and the Google Cloud project | Unassigned |
 | Slack | Toolkit app, workspace access, alerts channel | Unassigned |
-| Sanity Reports & Insights Studio | Report and article content, editors, webhooks | Unassigned |
-| Webflow | The website and its CMS collections | Unassigned |
+| Sanity (Wusool Website project) | Website content, including reports and articles; editors; webhooks | Unassigned |
+| Website (`wusool-website`) | The website, its Studio, and its deploys to Cloudflare | Unassigned |
 | PostHog | Report access analytics, project access, the data processing agreement | Unassigned |
-| Cloudflare | Public DNS for service hostnames | Unassigned |
+| Cloudflare | Public DNS for service hostnames, and the website's hosting | Unassigned |
 | WusoolScribe | Desktop releases, update feed, signing key, CRM submission | Unassigned |
 
 ## Paid and external services
@@ -30,8 +30,7 @@ Billing owners and plans aren't recorded in the repository unless stated.
 | AWS (EC2, RDS, S3, CloudFront, SES, SNS, Chatbot, GuardDuty, Security Hub) | All hosting, email, alerts, and security monitoring | Unknown |
 | Amazon Bedrock | AI for matching, discrepancy checks, enrichment, summaries, and the lead tools | Billed through AWS |
 | Attio | CRM of record | Unknown |
-| Sanity | Report and article content | Free plan |
-| Webflow | Website and CMS | Unknown |
+| Sanity | Website content, including reports and articles | Free plan |
 | PostHog (EU Cloud) | Who requested, unlocked and read each report. Receives reader names and emails | Free tier, 1M events a month. Set a billing limit |
 | Google Cloud (Places, Geocoding) | Seller discovery | Unknown |
 | Google Workspace (Gmail and Calendar APIs) | Reading team mailbox and calendar metadata for the interactions engine | Unknown |
@@ -40,7 +39,7 @@ Billing owners and plans aren't recorded in the repository unless stated.
 | People Data Labs | Structured company data | Free tier, 100 lookups a month |
 | Apify (HarvestAPI actors) | LinkedIn company pages and posts for enrichment (profiles built, not used) | Pay per use. Free plan: $5 credit a month. Set a monthly spend cap |
 | Slack | Toolkit bot and alerts | Unknown |
-| Cloudflare | DNS | Unknown |
+| Cloudflare | DNS and website hosting (Workers) | Unknown |
 | GitHub | Source control and Actions | Unknown |
 
 ## Dependency map
@@ -55,8 +54,9 @@ An incident owner should follow the first failed boundary:
 - Toolkit database errors: start with RDS reachability and credentials.
 - Missing CRM updates: start with the webhook, the nightly run, and
   reconciliation.
-- A report not updating on the website: start with the Sanity webhook and the
-  Toolkit's sync logs.
+- A page not updating after a publish: start with the website's CI run on `main`.
+- A report's gated copy or PDF not updating: start with the Sanity webhook and
+  the Toolkit's sync logs.
 
 ## Handover checklist
 

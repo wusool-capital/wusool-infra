@@ -123,6 +123,7 @@ bucket, which keeps old versions for 90 days, then invalidating CloudFront.
 ## Release the Sanity Studio
 
 The Studio lives in the website repository (`studio/`) and deploys from there with
-`npx sanity deploy`. Each environment needs a Sanity webhook pointing at its
-`/reports/webhooks/sanity` endpoint, signed with the secret held in that environment's
-Toolkit secret. The module's `DEPLOYMENT.md` has the full setup.
+`npx sanity deploy`. Production needs a Sanity webhook pointing at its
+`/reports/webhooks/sanity` endpoint, signed with the secret held in its Toolkit secret.
+The Free plan has no webhook slot left for dev, so run `backfill_report_pdfs.py` there
+instead. The module's `DEPLOYMENT.md` has the full setup.

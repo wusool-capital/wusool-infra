@@ -39,7 +39,8 @@ These only appear in logs, so someone must look for them:
 
 - lead-tool runs abandoned by the sweeper (`lead_magnet_run_abandoned`);
 - report code emails that fail to send;
-- failed Sanity or Webflow syncs, and bad Sanity webhook signatures;
+- Sanity report syncs that fail all three attempts, and bad Sanity webhook
+  signatures;
 - failed Attio writes from the lead tools, including person and deal writes;
 - the RDS database: there are no RDS alarms at all.
 
