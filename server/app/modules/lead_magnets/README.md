@@ -271,9 +271,9 @@ its free part open and the rest behind one short form. There are three parts:
   webhook of the Wusool Website project, flattens the report and prints its
   PDF, then refreshes the cached copy. The webhook first saves a `report_sync`
   job in `tool_runs` and commits it, then replies 202 and syncs in the
-  background. If the save fails, Sanity gets a 5xx and retries. A failed attempt
-  stays pending (`insights_report_sync_failed`). The sweeper resumes it after
-  five minutes, up to three attempts in total. Then the job is `abandoned` and
+  background. If the save fails, Sanity gets a 5xx and retries twice, 30 s apart. A failed
+  attempt stays pending (`insights_report_sync_failed`). The sweeper resumes it
+  within 5 to 10 minutes, up to three attempts in total. Then the job is `abandoned` and
   logged at ERROR (`insights_report_sync_abandoned`). Signatures older than 10
   minutes are rejected as replays.
   A rename or an unpublish refreshes the old slug too, so the cache stops

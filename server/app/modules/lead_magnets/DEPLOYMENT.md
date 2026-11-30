@@ -289,12 +289,13 @@ cancellation) and `tests/unit/test_sweeper.py` (one pass's behaviour).
 
 Each pass also resumes pending Sanity report syncs (`report_sync` rows in
 `tool_runs`) before the lead work. A report publish that a restart interrupts
-is redone within one interval, with no re-publish. Each job gets three
+is redone within 5 to 10 minutes, with no re-publish. Each job gets three
 attempts in total. Then it is `abandoned` and logged at ERROR
 (`insights_report_sync_abandoned`), so check the logs after a deploy.
 
-**Rollback caveat.** Finish or abandon pending `report_sync` jobs before you
-roll back. The old code's sweeper cannot parse these rows and fails on them.
+**Rollback caveat.** Before you roll back, wait until no `report_sync` row is
+`running`. Each one succeeds or is abandoned within about 30 minutes. The old
+code's sweeper cannot parse these rows and fails on them.
 
 Nothing to configure for this beyond the two interval settings already in
 `.env.example` — no separate cron, Lambda, or endpoint needed.
