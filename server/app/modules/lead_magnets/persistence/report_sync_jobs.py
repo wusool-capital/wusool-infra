@@ -1,11 +1,5 @@
-"""Pending Sanity renders, as `tool_runs` rows with `tool = 'report_sync'`.
-
-`running` means not yet rendered, whether its attempt is in flight, failed or
-was lost to a restart. The lead claims in `tool_runs_repository.py` skip these
-rows; only the queries here touch them.
-
-Transaction boundaries belong to the caller: `execute` only, never `commit`.
-"""
+"""Pending Sanity renders as `report_sync` rows in `tool_runs`; lead claims
+skip them. The caller commits."""
 
 from datetime import datetime
 from uuid import UUID

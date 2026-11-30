@@ -290,12 +290,15 @@ cancellation) and `tests/unit/test_sweeper.py` (one pass's behaviour).
 Each pass also resumes pending Sanity report syncs (`report_sync` rows in
 `tool_runs`) before the lead work. A report publish that a restart interrupts
 is redone within 5 to 10 minutes, with no re-publish. Each job gets three
-attempts in total. Then it is `abandoned` and logged at ERROR
-(`insights_report_sync_abandoned`), so check the logs after a deploy.
+attempts in total, and a failed PDF print counts as unfinished. Then it is
+`abandoned` and logged at ERROR (`insights_report_sync_abandoned`), so check
+the logs after a deploy.
 
 **Rollback caveat.** Before you roll back, wait until no `report_sync` row is
 `running`. Each one succeeds or is abandoned within about 30 minutes. The old
-code's sweeper cannot parse these rows and fails on them.
+code's sweeper cannot parse these rows and fails on them. The same applies if
+the Toolkit ever runs old and new containers side by side for more than five
+minutes. Today's in-place deploy on one instance overlaps for seconds.
 
 Nothing to configure for this beyond the two interval settings already in
 `.env.example` — no separate cron, Lambda, or endpoint needed.

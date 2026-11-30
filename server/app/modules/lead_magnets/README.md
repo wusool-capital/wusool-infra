@@ -92,7 +92,7 @@ lead_magnets/
     database.py                    # sessionmaker bound to this module's DATABASE_URL
     mappers.py                      # tool_runs row -> ToolRunRecord / ReportSyncJob; where the ORM type stops
     tool_runs_repository.py         # the write-ahead ledger — one, for every tool
-    report_sync_jobs.py             # pending Sanity renders, `report_sync` rows in tool_runs
+    report_sync_jobs.py             # pending Sanity renders (`report_sync` rows); bootstrap commits each call
   providers/
     bedrock/ firecrawl/ attio/
     benchmark_data/peer_dataset.py  # the benchmark_data module as PeerDatasetPort, with the fallback
@@ -261,7 +261,7 @@ its free part open and the rest behind one short form. There are three parts:
   - `ReportSync` prints the stored `renderedHtml` to A4 once per version, under
     the same Chromium lock and network block as the render, with a 120 s cap, and
     stores the Sanity file URL in `renderedPdf`. A failed print leaves it empty and
-    is retried by the next sync (`insights_report_pdf_failed`).
+    its sync job pending, so the sweeper prints it again (`insights_report_pdf_failed`).
     `GET /reports/{slug}/pdf` only redirects to that file. Google Fonts
     are the one exception to the block: the server fetches them from a fixed
     host list and hands them to Chromium. It returns 403 without a reader

@@ -19,7 +19,7 @@ for current production evidence and open handover items.
 ### Fixed
 
 - An interactive report no longer changes size when its live copy loads. The live copy now scales to fill the frame, like the static copy. Before, pages shrank from about 1146 px to 794 px on a laptop.
-- A Sanity report publish is no longer lost when the server restarts mid-render, such as during a deploy. The webhook saves a sync job before it replies, and the sweeper retries it, up to three attempts.
+- A Sanity report publish is no longer lost when the server restarts mid-render, such as during a deploy. The webhook saves a sync job before it replies, and the sweeper retries it, up to three attempts. A failed PDF print is retried the same way.
 
 ## 2026-11-26
 

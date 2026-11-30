@@ -351,10 +351,10 @@ async def sanity_webhook(request: Request, background: BackgroundTasks) -> None:
 
     event = SanityWebhookBody.model_validate_json(body)
     if event.type == "report":
-        # Saved first: if this fails, Sanity sees a 5xx and retries the delivery.
-        jobs = build_report_sync_jobs()
+        sync, jobs = build_report_sync(), build_report_sync_jobs()
+        # Saved before the 202: if this fails, Sanity sees a 5xx and retries.
         job = await jobs.add(slug=event.slug, previous_slug=event.previous_slug)
-        background.add_task(run_sync_job, build_report_sync(), jobs, job)
+        background.add_task(run_sync_job, sync, jobs, job)
 
 
 def _track(

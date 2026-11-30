@@ -1,5 +1,5 @@
-"""The pending-render seam. Faked in tests, implemented by
-`persistence/report_sync_jobs.py`."""
+"""The pending-render seam. Faked in tests; `bootstrap._ReportSyncJobs`
+implements it, committing each call."""
 
 from datetime import datetime
 from typing import Protocol
@@ -18,8 +18,8 @@ class ReportSyncJobsPort(Protocol):
         ...
 
     async def claim_stale(self, *, cutoff: datetime) -> list[ReportSyncJob]:
-        """Pending jobs last tried before `cutoff` and under the retry cap, each
-        with its attempt counted. Two sweepers never claim the same job."""
+        """Pending jobs last tried before `cutoff`, under the cap, with the attempt
+        counted. Never claimed twice."""
         ...
 
     async def abandon_past_ceiling(self, *, cutoff: datetime) -> list[ReportSyncJob]:

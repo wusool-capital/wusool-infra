@@ -322,9 +322,8 @@ def build_report_sync() -> ReportSync:
 
 
 class _ReportSyncJobs:
-    """`ReportSyncJobsPort`, committing every call in its own session: a saved job
-    must be durable before the webhook answers, a claim before its render starts,
-    and no transaction may stay open across a render."""
+    """`ReportSyncJobsPort`, one committed session per call: a job or claim is
+    durable before its render."""
 
     async def add(self, *, slug: str | None, previous_slug: str | None) -> ReportSyncJob:
         async with get_sessionmaker()() as session:

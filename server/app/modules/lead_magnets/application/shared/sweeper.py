@@ -32,7 +32,11 @@ async def sweep_once(
 ) -> int:
     """One pass. Returns how many runs and report renders were resumed."""
     cutoff = datetime.now(UTC) - timedelta(seconds=stale_after_s)
-    renders = await _resume_report_syncs(report_jobs, report_sync, cutoff)
+    try:
+        renders = await _resume_report_syncs(report_jobs, report_sync, cutoff)
+    except Exception:  # noqa: BLE001 - a report-job error must not skip the lead resumes
+        logger.exception("insights_report_sync_sweep_failed")
+        renders = 0
 
     promoted = await tool_runs.promote_role_fks()
     if promoted:

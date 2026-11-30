@@ -1,16 +1,18 @@
 """`ReportSync`: what a Sanity publish does to the flattened report and its PDF."""
 
 from dataclasses import replace
+from uuid import UUID, uuid4
 
 import pytest
 
-from app.modules.lead_magnets.application.insights_report.sync import ReportSync
+from app.modules.lead_magnets.application.insights_report.sync import ReportSync, run_sync_job
 from app.modules.lead_magnets.domain.insights_report.report import (
     ReportDocument,
     ReportSource,
     fingerprint,
 )
 from app.modules.lead_magnets.domain.insights_report.split import split_report
+from app.modules.lead_magnets.domain.insights_report.sync_job import ReportSyncJob
 
 
 def _report(slug: str = "buyouts-in-the-gcc") -> ReportDocument:
@@ -215,10 +217,11 @@ async def test_a_failed_print_still_publishes_the_report_with_no_pdf() -> None:
 
     source = _FakeSource(_report(), stale=True)
 
-    await _sync(source=source, renderer=_Broken()).sync(
+    done = await _sync(source=source, renderer=_Broken()).sync(
         slug="buyouts-in-the-gcc", previous_slug=None
     )
 
+    assert done is False, "its saved job stays pending, so the sweeper prints it"
     assert source.pdfs == [""], "empty also clears the previous version's PDF"
     assert len(source.saved) == 1
 
@@ -243,3 +246,47 @@ async def test_a_report_that_already_has_its_pdf_is_not_printed_again() -> None:
     )
 
     assert renderer.printed == [] and source.pdfs == []
+
+
+class _FakeJobs:
+    def __init__(self) -> None:
+        self.finished: list[UUID] = []
+
+    async def finish(self, job_id: UUID) -> None:
+        self.finished.append(job_id)
+
+
+def _job(slug: str | None = "buyouts-in-the-gcc") -> ReportSyncJob:
+    return ReportSyncJob(id=uuid4(), slug=slug, previous_slug=None, attempt_count=2)
+
+
+async def test_a_publish_job_for_a_report_deleted_since_finishes_without_rendering() -> None:
+    """Published, the render lost, then deleted before the sweeper ran: nothing renders or saves."""
+    source, renderer, jobs, job = _FakeSource(), _FakeRenderer(), _FakeJobs(), _job()
+
+    await run_sync_job(_sync(source=source, renderer=renderer), jobs, job)
+
+    assert renderer.rendered == [] and renderer.printed == []
+    assert source.saved == [] and source.pdfs == []
+    assert source.refreshed == ["buyouts-in-the-gcc"], "the cache drops the gone report"
+    assert jobs.finished == [job.id]
+
+
+async def test_a_job_whose_pdf_failed_stays_pending_until_a_later_run_prints_it() -> None:
+    class _Broken(_FakeRenderer):
+        async def pdf(self, html: str) -> bytes:
+            raise TimeoutError
+
+    jobs, job = _FakeJobs(), _job()
+    stale = _FakeSource(_report(), stale=True)
+    await run_sync_job(_sync(source=stale, renderer=_Broken()), jobs, job)
+    assert jobs.finished == []
+
+    # The sweeper's retry: the report is flattened now, only its PDF is missing.
+    renderer = _FakeRenderer()
+    unprinted = _FakeSource(_report(), unprinted=True)
+    await run_sync_job(_sync(source=unprinted, renderer=renderer), jobs, job)
+
+    assert renderer.rendered == [], "the retry prints only"
+    assert unprinted.pdfs == ["https://cdn.sanity.io/files/p/d/1.pdf"]
+    assert jobs.finished == [job.id]

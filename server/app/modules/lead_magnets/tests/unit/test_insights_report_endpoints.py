@@ -110,6 +110,7 @@ def world(monkeypatch) -> _World:
     class _Sync:
         async def sync(self, *, slug, previous_slug):
             world.synced.append((slug, previous_slug))
+            return True
 
     class _ReportJobs:
         async def add(self, *, slug, previous_slug):
@@ -484,8 +485,8 @@ def test_the_sanity_webhook_syncs_only_when_signed(client, world) -> None:
 
 
 def test_a_webhook_whose_render_never_ran_leaves_a_pending_job(client, world, monkeypatch) -> None:
-    """A restart between the 202 and the background render: the saved job is what
-    the sweeper finds, since Sanity saw a 202 and never retries."""
+    """A restart killed the render after the 202; Sanity won't retry, so the
+    saved job must remain."""
 
     async def lost_to_a_restart(sync, jobs, job) -> None:
         pass

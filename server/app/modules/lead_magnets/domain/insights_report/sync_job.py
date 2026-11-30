@@ -1,8 +1,4 @@
-"""One Sanity publish waiting to be rendered.
-
-Saved before the webhook answers, so a render lost to a restart is still on
-disk for the sweeper. Kept in `tool_runs` under its own tool name.
-"""
+"""A saved Sanity publish, kept in `tool_runs` so the sweeper can redo a render a restart lost."""
 
 from dataclasses import dataclass
 from typing import Final, Literal

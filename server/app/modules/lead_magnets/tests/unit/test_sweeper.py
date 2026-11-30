@@ -2,8 +2,7 @@
 in `tests/integration/test_tool_runs_repository.py`; this covers what the
 pass does with what the repository hands back.
 
-Pending report renders get an in-memory store that honours the cutoff, the
-cap and done jobs as the SQL does, so the pass is tested against all three.
+Report jobs use an in-memory store honouring the cutoff, cap and done status, as the SQL does.
 """
 
 import logging
@@ -103,10 +102,11 @@ class _FakeReportSync:
         self._failing = failing
         self.synced: list[str | None] = []
 
-    async def sync(self, *, slug: str | None, previous_slug: str | None) -> None:
+    async def sync(self, *, slug: str | None, previous_slug: str | None) -> bool:
         self.synced.append(slug)
         if slug in self._failing:
             raise RuntimeError("chromium crashed")
+        return True
 
 
 async def _sweep(
@@ -207,3 +207,18 @@ async def test_a_render_past_its_cap_is_abandoned_for_a_human(
     assert sync.synced == []
     assert reports.status(job) == "abandoned"
     assert "insights_report_sync_abandoned slug=never-renders" in caplog.text
+
+
+async def test_a_report_job_query_error_does_not_skip_the_lead_resumes(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class _Down(_FakeReportJobs):
+        async def abandon_past_ceiling(self, *, cutoff: datetime) -> list[ReportSyncJob]:
+            raise ConnectionError("database restarting")
+
+    lead, submissions = _record(), _FakeSubmissions()
+
+    assert await _sweep(_FakePort(claimed=[lead]), submissions, reports=_Down()) == 1
+
+    assert submissions.completed == [lead.id]
+    assert "insights_report_sync_sweep_failed" in caplog.text
