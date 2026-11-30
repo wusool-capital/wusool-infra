@@ -1,4 +1,4 @@
-"""Keeps the Webflow Reports card in step with a report published in Sanity.
+"""Prepares a report published in Sanity for readers: its flattened page and its PDF.
 
 Triggered by Sanity's publish webhook. Every call re-reads the report rather
 than trusting the webhook body, so a retried or out-of-order delivery still
@@ -12,7 +12,6 @@ import logging
 
 from app.modules.lead_magnets.application.shared.ports import (
     ReportRendererPort,
-    ReportsCmsPort,
     ReportSourcePort,
 )
 from app.modules.lead_magnets.domain.insights_report.images import (
@@ -27,24 +26,17 @@ logger = logging.getLogger(__name__)
 
 
 class ReportSync:
-    def __init__(
-        self, *, source: ReportSourcePort, cms: ReportsCmsPort, renderer: ReportRendererPort
-    ) -> None:
+    def __init__(self, *, source: ReportSourcePort, renderer: ReportRendererPort) -> None:
         self._source = source
-        self._cms = cms
         self._renderer = renderer
 
     async def sync(self, *, slug: str | None, previous_slug: str | None) -> None:
         """`slug` is `None` when the report was deleted or unpublished;
-        `previous_slug` differs from it when an editor renamed the slug.
-
-        The banner pin is level-triggered: every sync writes the report's own
-        tick, and taking it unticks the other reports in Sanity and Webflow, so
-        the two always agree. With no pin, the home banner hides. The /reports
-        featured block is not pinned from here; it shows the newest card."""
+        `previous_slug` differs from it when an editor renamed the slug. Either way the
+        old slug is refreshed, so the cache stops serving a report that is gone. The
+        banner pin is the website's job: its own Sanity Function unticks the others."""
         if previous_slug and previous_slug != slug:
             await self._source.refresh(previous_slug)
-            await self._unpublish(previous_slug)
         if slug is None:
             return
 
@@ -75,27 +67,7 @@ class ReportSync:
                 logger.info("insights_report_sync_superseded slug=%s", slug)
                 return
 
-        report = await self._source.refresh(slug)
-        if report is None:
-            await self._unpublish(slug)
-            return
-
-        card_id = await self._cms.find(slug)
-        if card_id is None:
-            await self._cms.create(report)
-        else:
-            await self._cms.update(card_id, report)
-
-        if not report.pins:
-            return
-        # After this card is live, so a failed write never empties a pin. Sanity is
-        # unticked first: each loser's own webhook then repairs a failed Webflow unpin.
-        lost = await self._source.unpin_others(
-            report.pins, report.document_id, pinned_at=report.updated_at
-        )
-        for other in lost:
-            if other_id := await self._cms.find(other.slug):
-                await self._cms.unpin(other_id, other.pins)
+        await self._source.refresh(slug)
 
     async def _print(self, slug: str, html: str) -> str:
         """The PDF's CDN URL, or empty when printing failed. A failed print must not keep a
@@ -114,7 +86,3 @@ class ReportSync:
             for image in data_images(html)
         }
         return swap_images(html, urls)
-
-    async def _unpublish(self, slug: str) -> None:
-        if card_id := await self._cms.find(slug):
-            await self._cms.unpublish(card_id)

@@ -186,6 +186,14 @@ the old embed. Nothing server-side needs to change.
 
 ### Gated reports
 
+> **New website.** The Astro website reads reports and Insights from the Wusool
+> Website Sanity project (`qjvm6ww8`) and embeds this server's report page. This
+> server no longer writes Webflow cards, pins or Insights articles: on a report
+> publish it only renders the page and prints the PDF. The Webflow Designer steps
+> below and the Insights section apply only while the Webflow site is live. Deploy
+> this change to prod with the website's DNS cutover, not before, or the live
+> Webflow site stops getting report cards.
+
 Reports live in their own Webflow **Reports** collection
 (`6ac64c92647fc1acb46497de`, created 2026-10-07), at `/reports` and
 `/reports/<slug>`. Its fields mirror Insights minus `content-type`, `gated`,
@@ -223,9 +231,8 @@ needed per report:
    URL**, with the visibility condition **CTA URL is set**. The embed already
    carries the gate and the **Download PDF** button.
 3. Set `LEAD_MAGNET_SANITY_PROJECT_ID`, `LEAD_MAGNET_SANITY_WEBHOOK_SECRET`,
-   `LEAD_MAGNET_SANITY_WRITE_TOKEN` (a Sanity Editor token) and
-   `LEAD_MAGNET_WEBFLOW_API_TOKEN` (`CMS:read` + `CMS:write`) in the
-   Secrets Manager `env` map. Then add the Sanity webhook described in
+   and `LEAD_MAGNET_SANITY_WRITE_TOKEN` (a Sanity Editor token) in the
+   Secrets Manager `env` map. Remove any `LEAD_MAGNET_WEBFLOW_*` keys. Then add the Sanity webhook described in
    `sanity/README.md`, using its filter and projection exactly.
 4. **Home page banner.** The Reports collection (and `Reports (test)`) has a
    **Pin to banner** switch (`pin-to-banner`, added 2026-10-07), set only by
@@ -292,7 +299,9 @@ back into Insights.
    publish the site. Never a wildcard such as `/insights/(.*)`: Insights
    articles still live under `/insights`.
 
-#### Insights articles from Sanity
+#### Insights articles from Sanity (retired)
+
+The server no longer syncs Insights; the website reads them from Sanity. This section describes the old Webflow flow.
 
 The Insights collection has a hidden **Sanity managed** switch (added
 2026-10-07, off on every existing article). The sync sets it on items it

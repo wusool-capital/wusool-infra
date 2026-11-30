@@ -61,21 +61,6 @@ _PRINT_ASSET_HOSTS = (
 )
 _PRINT_ASSET_MAX_BYTES = 5_000_000
 
-# Staff-entered, so it is checked again before it reaches a selector.
-_EXHIBIT_ID = re.compile(r"^[A-Za-z0-9_-]+#\d+$")
-_STILL_WIDTH_PX = 800
-_VISIT_MS = 150
-_DRAW_MS = 1500
-_HIDE_PINNED = """() => {
-  for (const el of document.querySelectorAll('body *')) {
-    const position = getComputedStyle(el).position;
-    const inChart = el.closest('figure') || el.querySelector('figure');
-    if ((position === 'fixed' || position === 'sticky') && !inChart) {
-      el.style.setProperty('display', 'none', 'important');
-    }
-  }
-}"""
-
 _HERE = Path(__file__).parent
 _WAIT_FOR_QUIET = (_HERE / "wait_for_quiet.js").read_text()
 _SERIALIZE = (_HERE / "serialize.js").read_text()
@@ -115,17 +100,6 @@ class ChromiumReportRenderer:
         async with self._lock:
             return await asyncio.wait_for(self._render(html, free_pages), _RENDER_TIMEOUT_S)
 
-    async def text(self, html: str) -> str:
-        async with self._lock:
-            return await asyncio.wait_for(self._text(html), _RENDER_TIMEOUT_S)
-
-    async def exhibit_images(self, html: str, exhibit_ids: tuple[str, ...]) -> dict[str, bytes]:
-        # Queued outside the cap like `render`: a publish waits for a PDF print, it doesn't fail.
-        async with self._lock:
-            return await asyncio.wait_for(
-                self._exhibit_images(html, exhibit_ids), _RENDER_TIMEOUT_S
-            )
-
     async def pdf(self, html: str) -> bytes:
         async def locked() -> bytes:
             async with self._lock:
@@ -138,36 +112,6 @@ class ChromiumReportRenderer:
         async with _isolated_page() as page:
             await _settle(page, html)
             return await page.evaluate(_SERIALIZE, free_pages)
-
-    async def _text(self, html: str) -> str:
-        async with _isolated_page() as page:
-            await _settle(page, html)
-            return await page.evaluate("document.body.innerText")
-
-    async def _exhibit_images(self, html: str, exhibit_ids: tuple[str, ...]) -> dict[str, bytes]:
-        async with _isolated_page() as page:
-            await page.set_viewport_size({"width": _STILL_WIDTH_PX, "height": 900})
-            await page.set_content(_META_REFRESH.sub("", html), wait_until="load")
-            settle = {"quietMs": _QUIET_MS, "maxMs": _SETTLE_MAX_MS}
-            await page.evaluate(_WAIT_FOR_QUIET, settle)
-            await page.evaluate("document.fonts.ready.then(() => true)")
-            # A sticky bar or header would be painted over the chart in an element screenshot.
-            await page.evaluate(_HIDE_PINNED)
-            figures = {}
-            for exhibit_id in exhibit_ids:
-                if not _EXHIBIT_ID.match(exhibit_id):
-                    raise ValueError(f"not a chart id: {exhibit_id!r}")
-                section, index = exhibit_id.rsplit("#", 1)
-                found = page.locator(f'[id="{section}"] figure')
-                if await found.count() <= int(index):
-                    raise ValueError(f"no chart {exhibit_id} in the article's HTML file")
-                figures[exhibit_id] = found.nth(int(index))
-            # Charts draw when scrolled to, so visit them all, then wait once for the drawing.
-            for figure in figures.values():
-                await figure.scroll_into_view_if_needed()
-                await page.wait_for_timeout(_VISIT_MS)
-            await page.wait_for_timeout(_DRAW_MS)
-            return {i: await figure.screenshot() for i, figure in figures.items()}
 
     async def _pdf(self, html: str) -> bytes:
         # Flattened HTML has no scripts, so nothing to wait for beyond load and fonts.

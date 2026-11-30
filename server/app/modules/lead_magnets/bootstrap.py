@@ -15,7 +15,6 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.attio import attio_is_test, get_attio_client
-from app.modules.lead_magnets.application.insights_article.sync import ArticleSync
 from app.modules.lead_magnets.application.insights_report.sync import ReportSync
 from app.modules.lead_magnets.application.insights_report.unlock import ReportUnlock
 from app.modules.lead_magnets.application.shared.service import LeadMagnetService
@@ -46,11 +45,8 @@ from app.modules.lead_magnets.providers.benchmark_data.peer_dataset import (
 from app.modules.lead_magnets.providers.chromium.renderer import ChromiumReportRenderer
 from app.modules.lead_magnets.providers.firecrawl.client import FirecrawlSearchClient
 from app.modules.lead_magnets.providers.posthog.client import PostHogAnalytics
-from app.modules.lead_magnets.providers.sanity.article_source import SanityArticleSource
 from app.modules.lead_magnets.providers.sanity.report_source import SanityReportSource
 from app.modules.lead_magnets.providers.web.page_fetcher import HttpPageFetcher
-from app.modules.lead_magnets.providers.webflow.insights_cms import WebflowInsightsCms
-from app.modules.lead_magnets.providers.webflow.reports_cms import WebflowReportsCms
 from app.modules.notifications import EmailSenderPort, SesMailer, get_ses_client
 from app.modules.organizations import OrganizationRepository
 from app.modules.utilities.domain.json_types import JsonObject
@@ -319,31 +315,7 @@ async def shutdown_analytics() -> None:
 
 
 def build_report_sync() -> ReportSync:
-    settings = get_settings()
-    return ReportSync(
-        source=build_report_source(),
-        cms=WebflowReportsCms(
-            token=settings.lead_magnet_webflow_api_token,
-            collection_id=settings.lead_magnet_webflow_reports_collection_id,
-        ),
-        renderer=build_report_renderer(),
-    )
-
-
-def build_article_sync() -> ArticleSync:
-    settings = get_settings()
-    return ArticleSync(
-        source=SanityArticleSource(
-            project_id=settings.lead_magnet_sanity_project_id,
-            dataset=settings.lead_magnet_sanity_dataset,
-            write_token=settings.lead_magnet_sanity_write_token,
-        ),
-        cms=WebflowInsightsCms(
-            token=settings.lead_magnet_webflow_api_token,
-            collection_id=settings.lead_magnet_webflow_insights_collection_id,
-        ),
-        renderer=build_report_renderer(),
-    )
+    return ReportSync(source=build_report_source(), renderer=build_report_renderer())
 
 
 def build_valuation_ai() -> ValuationAi:

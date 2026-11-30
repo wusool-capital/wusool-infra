@@ -1,5 +1,5 @@
 """Gated insights reports (PRD 3): the preview, the emailed-code unlock, the
-PDF download, and the Sanity publish webhook that keeps the Webflow card in step.
+PDF download, and the Sanity publish webhook that renders each report and prints its PDF.
 
 The report page calls these from its iframe on this host, so they are
 same-origin. Only the unlock POSTs carry the origin check, because browsers
@@ -51,7 +51,6 @@ from app.modules.lead_magnets.application.insights_report.unlock import (
 from app.modules.lead_magnets.application.shared.ports import ReportSourcePort
 from app.modules.lead_magnets.bootstrap import (
     build_analytics,
-    build_article_sync,
     build_report_source,
     build_report_sync,
     build_report_unlock,
@@ -73,8 +72,6 @@ logger = logging.getLogger(__name__)
 READER_COOKIE = "wusool_reader"
 _READER_COOKIE_MAX_AGE_S = 365 * 24 * 3600
 _TOOL = "insights_report"
-# Kept as `insights_report_sync_failed` for reports, which existing log searches use.
-_SYNC_LOG = {"report": "insights_report", "insights": "insights_article"}
 
 router = APIRouter(tags=["lead-magnets"])
 
@@ -331,17 +328,15 @@ async def _open_report(
 
 @router.post("/reports/webhooks/sanity", status_code=status.HTTP_202_ACCEPTED)
 async def sanity_webhook(request: Request, background: BackgroundTasks) -> None:
-    """Sanity's publish webhook, for reports and Insights articles alike (the Free
-    plan allows only two webhooks: dev and prod). Accepted at once and synced in
-    the background: a render plus Webflow calls can approach Sanity's 30 s
-    timeout, and its retry would race the first sync to create the same item.
-    A failed sync is logged, and the next publish of that document repairs it."""
+    """Sanity's publish webhook. Only reports need work here: the website reads
+    Insights from Sanity itself, so any other type is accepted and ignored. Accepted at
+    once and synced in the background: a render and a PDF print can approach Sanity's
+    30 s timeout. A failed sync is logged, and the next publish of that report repairs it."""
     settings = get_settings()
     if not (
         settings.lead_magnet_sanity_project_id
         and settings.lead_magnet_sanity_webhook_secret
         and settings.lead_magnet_sanity_write_token
-        and settings.lead_magnet_webflow_api_token
     ):
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "report sync is not configured")
 
@@ -352,17 +347,15 @@ async def sanity_webhook(request: Request, background: BackgroundTasks) -> None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid signature")
 
     event = SanityWebhookBody.model_validate_json(body)
-    background.add_task(_sync, event)
+    if event.type == "report":
+        background.add_task(_sync, event)
 
 
 async def _sync(event: SanityWebhookBody) -> None:
     try:
-        if event.type == "insights":
-            await build_article_sync().sync(slug=event.slug, previous_slug=event.previous_slug)
-        else:
-            await build_report_sync().sync(slug=event.slug, previous_slug=event.previous_slug)
+        await build_report_sync().sync(slug=event.slug, previous_slug=event.previous_slug)
     except Exception:
-        logger.exception("%s_sync_failed slug=%s", _SYNC_LOG[event.type], event.slug)
+        logger.exception("insights_report_sync_failed slug=%s", event.slug)
 
 
 def _track(

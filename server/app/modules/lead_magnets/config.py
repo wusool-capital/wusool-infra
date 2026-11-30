@@ -109,10 +109,6 @@ class Settings(SecretsManagerSettings):
     lead_magnet_sanity_webhook_secret: str = ""
     # Secrets Manager only: an Editor token, used solely to save flattened reports back.
     lead_magnet_sanity_write_token: str = ""
-    lead_magnet_webflow_api_token: str = ""
-    # The live site's "Reports" and "Insights" collections; fixed infra facts, like the model ids.
-    lead_magnet_webflow_reports_collection_id: str = "6ac64c92647fc1acb46497de"
-    lead_magnet_webflow_insights_collection_id: str = "69aaa645fa60624091050e8e"
 
     # Public origin of the tools host. Blank keeps the direct calendar link in emails.
     lead_magnet_public_base_url: str = ""

@@ -184,7 +184,7 @@ posts to, so repointing it is a host change rather than a path change.
 | `POST /reports/{slug}/unlock` | serves | The report gate (name, email, optional organisation); emails a 6-digit code through SES and returns a `challenge_id`. Records nothing |
 | `POST /reports/{slug}/unlock/verify` | serves | Takes `{challenge_id, code}`. On a match it returns the whole report and records the reader. A wrong code is 400; an expired, used-up or unknown code is 410 |
 | `GET /reports/{slug}/pdf` | serves | Redirects to the report's A4 PDF, printed once per version at publish; 403 until the reader unlocks, 503 while it isn't ready |
-| `POST /reports/webhooks/sanity` | serves | Signed Sanity publish webhook for both document types; syncs the Webflow Reports card or Insights article |
+| `POST /reports/webhooks/sanity` | serves | Signed Sanity publish webhook, reports only: renders the report and prints its PDF. Other types are accepted and ignored |
 | `GET /analytics/config` | serves | The public PostHog key, host and `is_test` a page loads PostHog with. Fetched only after the visitor accepts tracking |
 | `GET /analytics/consent` | serves | A pixel the banner fires on Accept or Decline (`?choice=granted` or `denied`). Counts the choice anonymously and returns 204 |
 | `GET /go/book-call/{tool}` | serves | The emails' Book a Call button: 302 to the tool's calendar, and records `book_call_clicked`. The calendar comes from `tool`, never from the link |
@@ -266,196 +266,21 @@ its free part open and the rest behind one short form. There are three parts:
     host list and hands them to Chromium. It returns 403 without a reader
     cookie (503 until the PDF exists), has its own per-IP budget (`LEAD_MAGNET_REPORT_DOWNLOADS_PER_HOUR`),
     and records a run on another report's cookie the same way a page view does.
-- **Card.** `application/insights_report/sync.py`, triggered by the Sanity
-  webhook, creates or updates the item in the Webflow Reports collection.
-  The webhook replies 202 at once and syncs in the background, so Sanity
-  never times out and retries mid-sync. A failed sync is only logged
-  (`insights_report_sync_failed`); republishing the report repairs it.
-  Signatures older than 10 minutes are rejected as replays.
-  Cards go live without a Publish in Webflow. A new card uses the live
-  create; an existing one is written to its staged item, then published, since
-  the live update 409s on a card an earlier sync unpublished.
-  - One pin, `bannerPinned` -> Webflow `pin-to-banner` (home page bar), is
-    level-triggered. Every sync writes the report's own tick. The sync always
-    writes the card's `featured` off; the top of `/reports` is the newest card.
-  - `bannerCtaText` -> Webflow `banner-cta-text` is written on every sync, as
-    the text plus " →", with "Get the report" for blank. Webflow can't clear
-    a field, and the home banner binds it with no fallback.
-  - Taking the pin unticks it on the other reports in Sanity (drafts included,
-    release versions left alone) and Webflow, only after this card is live.
-    Sanity goes first, in one transaction. Each loser's own
-    webhook then repairs a Webflow unpin that failed. Reports are matched by
-    document id, so this report's own draft is never unticked, even with a
-    renamed slug.
-  - Only reports last edited no later than this one are unticked, so the
-    later of two simultaneous pins wins. Each untick's own webhook re-syncs
-    that report.
-  - The server never refills an empty pin: the banner list shows nothing.
-    The `/reports` featured block sorts **Featured** on first, then newest,
-    with a limit of 1, so it shows the newest report.
+- **Sync.** `application/insights_report/sync.py`, triggered by the Sanity
+  webhook of the Wusool Website project, flattens the report and prints its
+  PDF, then refreshes the cached copy. The webhook replies 202 at once and
+  syncs in the background, so Sanity never times out and retries mid-sync. A
+  failed sync is only logged (`insights_report_sync_failed`); republishing the
+  report repairs it. Signatures older than 10 minutes are rejected as replays.
+  A rename or an unpublish refreshes the old slug too, so the cache stops
+  serving it. The website owns the card, the home banner and the pins: the
+  report page, `/reports` and the banner read Sanity directly, and its own
+  Sanity Function unticks the other pins.
 
-CRM write: the `insights_report` branch of `bootstrap._RoleAttioWriter`
-writes an **organisation and a person only**, with no role and no deal.
-`AttioRoleWriter.write_organization` links an existing org without patching
-it. The org domain comes from the reader's email unless the address is
-free-mail. The organisation is optional: when it is blank, only the person
-is written, and a failure raises so the sweeper retries it. No emails are sent (`email_dispatch.sends_emails`). The
-"Insights & Reports" option must exist on `lead_source_detail` in Attio
-before this ships.
+## Insights articles
 
-Who read which report, and when: every reader's first access to each report
-is one `tool_runs` row, with the report in its payload and the time in
-`started_at`. Repeat visits to the same report aren't recorded again.
-
-```sql
-SELECT started_at, payload->>'report_title' AS report, payload->>'slug' AS slug,
-       payload->>'name' AS name, payload->>'email' AS email, payload->>'company' AS company
-FROM tool_runs WHERE tool = 'insights_report' ORDER BY started_at DESC;
-```
-
-The same reads also go to PostHog, so the team can see them without SQL.
-`providers/posthog/client.py` sends three server-side events. For a visitor who
-accepted tracking on the banner they are keyed by the reader's lower-cased email:
-
-| Event | When | Person |
-|---|---|---|
-| `report_code_requested` | The form is sent and the code is emailed, even if never verified | Not created: `$process_person_profile` is off |
-| `report_unlocked` | The code is verified, or the form is sent with the email code off | With a verified code: `name`, `email`, `company` set. With the email code off: not created, since nobody proved the address |
-| `report_viewed` | A reader with the cookie opens the report (`format: html`) or the PDF (`format: pdf`), on every visit | Unchanged |
-
-A visitor who declined, or never chose, is counted anonymously instead: the
-event carries only `slug`, `report_title`, `format` and `is_test`, with the
-page load's random submission id (a fresh id for a view), no person, and no
-link to earlier page views. The unlock request records the banner choice as
-`analytics_consent` in the run's payload, and later views follow that saved
-choice. A reader who changes their mind later keeps the unlock-time choice
-for views until a new unlock.
-
-For an accepting visitor every event also carries `company`, `domain` and `is_test`.
-In PostHog, **Activity** lists the events, **Persons** shows each reader, and
-an insight broken down by `report_title` shows reads per report. A blank
-`LEAD_MAGNET_POSTHOG_API_KEY` sends nothing; an SDK error is logged
-(`posthog_capture_failed`) and never fails the request.
-
-Events are sent in the background and queued in memory. A deploy flushes the
-queue (capped at 5 s), but a crash or kill can lose the events still queued.
-
-PostHog holds a reader's name, email and company, so a deletion request must
-also delete that person in PostHog, not only in Attio and Postgres. The email
-is the person's `distinct_id`, so a person can't be renamed.
-
-### Interactive reports
-
-A report with `interactive` on keeps its charts and clicks for unlocked readers.
-`GET /reports/{slug}` and both unlock responses then carry `interactive_url`,
-the Sanity CDN URL of the uploaded `htmlFile`. `html` is still the whole static
-copy, so a failed live load leaves the report readable. A locked reader never
-gets the URL, and the provider drops any URL outside this dataset's own files.
-The PDF is printed from the flattened copy.
-
-The browser fetches the file straight from the CDN and runs it in a sandboxed
-`srcdoc` frame (`static/shared/interactive.js`). The frame has an opaque origin,
-so it cannot reach cookies, storage or the page. Sanity's `script-src 'none'`
-header applies only to navigating to the file, not to this fetch.
-
-A render now uploads every embedded `data:image` to Sanity and swaps in its CDN
-URL before the preview is cut and saved (`domain/insights_report/images.py`,
-`ReportSourcePort.upload_image`). Sanity rejects a save over 4 MB. An upload
-failure stops the sync before anything is saved.
-
-## Website analytics (AZM-155)
-
-The five lead tools and the reports report to the same PostHog project as the
-gated-report events above, so one funnel runs from the first visit to a
-booked call. Browser events come from `static/shared/analytics.js`; the
-server adds the events a browser can't be trusted to send.
-
-| Event | Sent by | When | Properties |
-|---|---|---|---|
-| `tool_opened`, `tool_started`, `tool_step_completed`, `tool_completed`, `tool_abandoned` | Browser, after consent | The visitor opens, starts, moves through, finishes or leaves a tool | `tool`, `step`, `language`, `submission_id` |
-| `$pageview`, `$pageleave` | Browser, after Accept all | A page loads or closes, on the website (`static/embed.js`) and on a tool opened directly. An embedded tool sends none, since its Webflow page counts the visit | PostHog's own page properties, plus `is_test`. They feed Web analytics and time on page |
-| `cta_clicked` | Browser, after Accept all | A click on a website button marked `data-form` (Get Started, Buyers) | `cta` (the `data-form` name), plus the page's own `$pathname` and `is_test`. No button text |
-| `book_call_clicked` (`source: tool`) | Browser, after consent | A click on an in-page Book a Call link | `tool`, `source` |
-| `lead_submitted` | Server | The lead is saved | `tool`, `submission_id`, `is_test`. Names the person only with consent |
-| `book_call_clicked` (`source: email`) | Server | A click on the email button | `tool`, `submission_id`, `source`, `is_test` |
-| `consent_choice` | Server | A click on the consent banner, through `GET /analytics/consent?choice=granted\|denied` | `choice`, `is_test`. A fresh id each time and no person, so it counts clicks without tracking anyone |
-
-**Website page views.** `embed.js` runs on every Webflow page. After Accept all it
-reads `GET /analytics/config` and loads PostHog on the page, with page views and
-page leaves on, and replay and autocapture off. That route sends a CORS header
-only for `wusoolcapital.com` and `www.wusoolcapital.com`, with `Vary: Origin`.
-The cookie settings match the tool pages, so a visitor keeps one id.
-
-**Consent decides who is named.** Every submit body may carry an optional
-`analytics` block (`AnalyticsContext` in `api/schemas.py`) with the browser's
-PostHog `visitor_id`, a `consent` flag and first-touch `utm` tags. The model
-drops `visitor_id` unless `consent` is true. Without consent, `lead_submitted`
-is anonymous: it carries only the tool and a random submission id, creates no
-person and sends no email. With consent, it is keyed on the email, sets name,
-email and company, and an `$identify` event merges the visitor's earlier page
-views into that person. A retried submit reuses its event id, so PostHog
-drops the repeat.
-
-**Nothing reads form values.** The browser script has an allowlist of
-properties (`tool`, `step`, `language`, `source`, `submission_id`), and a test
-fails if it ever reads a field value. Session replay and autocapture stay off.
-
-**UTM tags** are stored in `tool_runs.payload` (`analytics.utm`; for reports
-`utm`), with no migration and no Attio attribute yet.
-
-**Email links.** With `LEAD_MAGNET_PUBLIC_BASE_URL` set, each email's Book a
-Call button points at `GET /go/book-call/{tool}?sid=<submission id>`. Blank
-keeps the direct calendar link, so dev and local runs are unaffected. The
-consent contract for the Webflow banner is in `static/README.md`. Mail
-scanners such as Microsoft Safe Links fetch every link in an email, so email
-`book_call_clicked` counts can be inflated for Microsoft 365 recipients.
-
-The `analytics` block is advisory: `LenientAnalytics` trims or drops anything
-malformed instead of returning a 422, so it can never cost a lead.
-
-Deleting a person on request also means deleting their PostHog person; the
-`submission_id` on anonymous events can't be tied back to anyone.
-
-## Insights articles from Sanity
-
-The Studio's second type, `insights`, publishes ordinary (ungated) articles to
-the Webflow Insights collection. The same Sanity webhook carries it; the
-endpoint routes on the projected `type`.
-
-- **Content.** `providers/sanity/article_source.py` reads the article fresh
-  from the API host. Editors pick rich text or pasted HTML per article.
-  `providers/sanity/portable_text.py` turns Portable Text into the HTML
-  hand-written articles use, and passes every body through `nh3` with a tag
-  allow-list. This matters: Webflow's API stores script tags and
-  `javascript:` links verbatim (checked 2026-10-07).
-- **Item.** `application/insights_article/sync.py` creates, updates or
-  unpublishes the item via `providers/webflow/insights_cms.py`. Items it
-  creates carry `sanity-managed`; it never updates or unpublishes one
-  without it, so a slug clash with a hand-written article is skipped and
-  logged (`insights_article_sync_skipped_unmanaged`). It never writes
-  `hide-from-listings` or `gated`. Content type, silo and author are
-  resolved to Webflow ids by name; an unknown content type fails the sync.
-- **Pin.** `featured` is the one field shared with hand-written items. A
-  pinned article unticks other Sanity articles (raw perspective, drafts
-  included, later pin wins) with the write token, then clears `featured` on
-  every other live item. Each unticked article's own webhook rewrites its
-  item, so a failed Webflow step still heals. Like the report banner, it never refills an empty
-  pin: the featured block's own sort shows the newest article.
-- **Live charts.** An article can carry an `htmlFile` and `exhibit` blocks. Before
-  each read, `ArticleSync` captures a still of every chart that has none for the
-  current file: Chromium screenshots it
-  (`ReportRendererPort.exhibit_images`), it is uploaded, and its URL is saved on
-  the article as `exhibitImages` with a revision guard. A body then writes
-  `<figure data-exhibit data-bundle><img></figure>`, and `embed.js
-  data-tool="insight"` swaps each live figure for a frame when it scrolls
-  near. A chart with no still yet is left out, never a broken image. A capture failure is
-logged and leaves the charts out; the article still publishes. Only blocks the
-server builds carry `data-exhibit` and `data-bundle`: pasted HTML loses them.
-Webflow keeps the `data-*` attributes and copies each still to its own CDN
-(checked 2026-10-29).
-- **Plumbing.** `providers/webflow/collection.py` holds the Webflow API code
-  both providers share: live create, staged update then publish, unpublish,
-  and option lookups.
+The website reads Insights from Sanity itself, so this module does nothing
+with them. A webhook for any type other than `report` is accepted and ignored.
 
 ## The write contract
 
