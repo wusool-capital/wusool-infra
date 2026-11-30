@@ -174,7 +174,7 @@ the flat copy after the form). Ask it as `reports.md` describes.
 | `companionInsight` | reference to `insights` | Only when the person asks, and only to a published insight |
 | `gateId`, `featured`, `lastUpdated` | | Leave unset |
 | `preview` | image | Never set: a developer script makes it |
-| `renderedHtml`, `renderedPreviewEnd`, `renderedFrom`, `renderedPdf` | | Never set: the tools server writes them (`renderedPdf` is not in the Studio, which lists it as an unknown field) |
+| `renderedHtml`, `renderedPreviewEnd`, `renderedFrom`, `renderedPdf` | | Never set: the tools server writes them |
 
 ### `insights`
 
