@@ -25,6 +25,7 @@ from app.modules.lead_magnets.application.insights_report.unlock import ReportUn
 from app.modules.lead_magnets.domain.insights_report.report import ReportDocument
 from app.modules.lead_magnets.domain.insights_report.report_event import ReportEvent
 from app.modules.lead_magnets.domain.insights_report.split import split_report
+from app.modules.lead_magnets.domain.insights_report.sync_job import ReportSyncJob
 from app.modules.lead_magnets.domain.shared.tool_run import ToolRunRecord
 from app.modules.lead_magnets.persistence.unlock_challenges import InMemoryUnlockChallenges
 
@@ -71,6 +72,8 @@ class _World:
     completed: list[UUID] = field(default_factory=list)
     runs: dict[UUID, ToolRunRecord] = field(default_factory=dict)
     synced: list[tuple[str | None, str | None]] = field(default_factory=list)
+    # Saved report renders by id, `True` once finished.
+    report_jobs: dict[UUID, tuple[ReportSyncJob, bool]] = field(default_factory=dict)
     emails: list[tuple[list[str], str, str]] = field(default_factory=list)
     events: list[ReportEvent] = field(default_factory=list)
 
@@ -107,6 +110,16 @@ def world(monkeypatch) -> _World:
     class _Sync:
         async def sync(self, *, slug, previous_slug):
             world.synced.append((slug, previous_slug))
+            return True
+
+    class _ReportJobs:
+        async def add(self, *, slug, previous_slug):
+            job = ReportSyncJob(id=uuid4(), slug=slug, previous_slug=previous_slug, attempt_count=1)
+            world.report_jobs[job.id] = (job, False)
+            return job
+
+        async def finish(self, job_id):
+            world.report_jobs[job_id] = (world.report_jobs[job_id][0], True)
 
     class _Mailer:
         async def send(
@@ -134,6 +147,7 @@ def world(monkeypatch) -> _World:
     monkeypatch.setattr(deps, "get_settings", lambda: world.settings)
     monkeypatch.setattr(endpoints, "build_report_source", lambda: source)
     monkeypatch.setattr(endpoints, "build_report_sync", lambda: _Sync())
+    monkeypatch.setattr(endpoints, "build_report_sync_jobs", lambda: _ReportJobs())
     monkeypatch.setattr(endpoints, "build_submission_service", lambda session: _Service())
     monkeypatch.setattr(endpoints, "build_tool_runs", lambda session: _ToolRuns())
     monkeypatch.setattr(endpoints, "run_completion", fake_completion)
@@ -466,6 +480,28 @@ def test_the_sanity_webhook_syncs_only_when_signed(client, world) -> None:
     assert unsigned.status_code == 401
     assert signed.status_code == 202
     assert world.synced == [("new-slug", "old-slug")]
+    ((job, finished),) = world.report_jobs.values()
+    assert (job.slug, job.previous_slug, finished) == ("new-slug", "old-slug", True)
+
+
+def test_a_webhook_whose_render_never_ran_leaves_a_pending_job(client, world, monkeypatch) -> None:
+    """A restart killed the render after the 202; Sanity won't retry, so the
+    saved job must remain."""
+
+    async def lost_to_a_restart(sync, jobs, job) -> None:
+        pass
+
+    monkeypatch.setattr(endpoints, "run_sync_job", lost_to_a_restart)
+    body = json.dumps({"slug": "padel-in-the-gulf", "previousSlug": None}).encode()
+
+    assert (
+        client.post("/reports/webhooks/sanity", content=body, headers=_signed(body)).status_code
+        == 202
+    )
+
+    assert world.synced == []
+    ((job, finished),) = world.report_jobs.values()
+    assert (job.slug, finished) == ("padel-in-the-gulf", False)
 
 
 def test_the_webhook_syncs_reports_and_ignores_every_other_type(client, world) -> None:
@@ -482,6 +518,7 @@ def test_the_webhook_syncs_reports_and_ignores_every_other_type(client, world) -
         )
 
     assert world.synced == [("buyouts", None)]
+    assert [job.slug for job, _ in world.report_jobs.values()] == ["buyouts"]
 
 
 def test_the_sanity_webhook_is_off_until_configured(client, world) -> None:

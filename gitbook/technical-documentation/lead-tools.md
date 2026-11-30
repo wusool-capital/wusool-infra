@@ -59,7 +59,8 @@ the visitor leaves. Readiness calls the model before responding, so a failed
 call leaves the run recorded but failed.
 
 **The sweeper** runs every five minutes and resumes runs left unfinished for
-more than five minutes, including failed emails. It gives up after one
+more than five minutes, including failed emails. It also retries a Sanity
+report sync that has not finished; see [Report publishing from Sanity](lead-tools-publishing.md). It gives up after one
 attempt for a failed Readiness score, two for other AI failures, and six for
 everything else. An abandoned run is logged as `lead_magnet_run_abandoned`
 with no alarm, so it needs someone watching the logs.

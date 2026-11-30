@@ -22,6 +22,8 @@ Tool = Literal[
     "get_started",
     "insights_report",
     "attio_webhook",
+    # A pending Sanity render, not a lead: see `domain/insights_report/sync_job.py`.
+    "report_sync",
 ]
 
 # Which step of the write contract last completed. Persisted inside

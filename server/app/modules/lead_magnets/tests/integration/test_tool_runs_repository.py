@@ -18,6 +18,7 @@ from app.models.activity import Activity
 from app.models.seller_role import SellerRole
 from app.models.tool_run import ToolRun
 from app.modules.lead_magnets.domain.shared.tool_run import SubjectRefs
+from app.modules.lead_magnets.persistence.report_sync_jobs import ReportSyncJobsRepository
 from app.modules.lead_magnets.persistence.tool_runs_repository import ToolRunsRepository
 
 
@@ -415,3 +416,50 @@ async def test_a_failed_then_succeeded_run_records_both_outcomes(db_session) -> 
         .all()
     )
     assert sorted(outcomes) == ["failed", "succeeded"]
+
+
+def _later() -> datetime:
+    return datetime.now(UTC) + timedelta(seconds=1)
+
+
+async def test_a_report_sync_job_is_claimed_while_pending_and_never_once_done(db_session) -> None:
+    jobs = ReportSyncJobsRepository(db_session)
+    job = await jobs.add(slug="padel-in-the-gulf", previous_slug="padel-old")
+    row = await _row(db_session, job.id)
+    assert (row.tool, row.status, row.attempt_count) == ("report_sync", "running", 1)
+
+    assert await jobs.claim_stale(cutoff=datetime.now(UTC) - timedelta(hours=1)) == []
+    (claimed,) = [j for j in await jobs.claim_stale(cutoff=_later()) if j.id == job.id]
+    assert (claimed.slug, claimed.previous_slug, claimed.attempt_count) == (
+        "padel-in-the-gulf",
+        "padel-old",
+        2,
+    )
+
+    await jobs.finish(job.id)
+    assert (await _row(db_session, job.id)).status == "succeeded"
+    assert job.id not in [j.id for j in await jobs.claim_stale(cutoff=_later())]
+
+
+async def test_a_report_sync_job_past_its_cap_is_abandoned(db_session) -> None:
+    jobs = ReportSyncJobsRepository(db_session)
+    job = await jobs.add(slug="never-renders", previous_slug=None)
+    for _ in range(2):
+        assert job.id in [j.id for j in await jobs.claim_stale(cutoff=_later())]
+
+    assert job.id not in [j.id for j in await jobs.claim_stale(cutoff=_later())]
+    assert job.id in [j.id for j in await jobs.abandon_past_ceiling(cutoff=_later())]
+    assert (await _row(db_session, job.id)).status == "abandoned"
+
+
+async def test_the_lead_sweeper_never_touches_a_report_sync_job(db_session) -> None:
+    """The lead pipeline has no `report_sync` tool, and would fail every pass on one."""
+    jobs = ReportSyncJobsRepository(db_session)
+    job = await jobs.add(slug="padel-in-the-gulf", previous_slug=None)
+    for _ in range(2):
+        await jobs.claim_stale(cutoff=_later())
+
+    leads = ToolRunsRepository(db_session)
+    assert job.id not in [r.id for r in await leads.claim_stale(cutoff=_later())]
+    assert job.id not in [r.id for r in await leads.abandon_past_ceiling(cutoff=_later())]
+    assert (await _row(db_session, job.id)).status == "running"
