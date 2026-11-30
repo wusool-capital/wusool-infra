@@ -1,5 +1,5 @@
 /*
- * Webflow embed loader. One <script src="/embed.js" data-tool="benchmark">
+ * Embed loader. One <script src="/embed.js" data-tool="benchmark">
  * tag per placement — the src is always the same URL, `data-tool` picks
  * which iframe this particular tag builds. `TOOLS` grows one entry per
  * tool as each one ships; cutover and rollback are both one line here.
@@ -20,14 +20,6 @@
   if (!script) return;
 
   var tool = script.getAttribute("data-tool");
-  // Not an iframe tool: it upgrades an article in place, so it takes no TOOLS entry.
-  if (tool === "insight") {
-    var origin = new URL(script.src, window.location.href).origin;
-    var page = document.querySelector("figure[data-page][data-bundle]");
-    if (page) wholePage(origin, page);
-    else liveCharts(origin);
-    return;
-  }
   var src = TOOLS[tool];
   // Unknown tool name: no-op. The path always comes from this map, never
   // from the attribute itself, so a bad value can't be turned into an
@@ -117,132 +109,6 @@
     if (!isFinite(height) || height <= 0) return;
     iframe.style.height = Math.min(maxHeight, height) + "px";
   });
-
-  // ---------------------------------------------------------------------
-  // Insight mode: an article's HTML file as the whole page, or its chart
-  // stills swapped for live frames as they scroll near.
-  // ---------------------------------------------------------------------
-  var loading = null;
-  function interactive(origin) {
-    loading =
-      loading ||
-      new Promise(function (resolve, reject) {
-        var tag = document.createElement("script");
-        tag.src = origin + "/shared/interactive.js?v=9";
-        tag.onload = function () {
-          resolve(window.WusoolInteractive);
-        };
-        tag.onerror = reject;
-        document.head.appendChild(tag);
-      });
-    return loading;
-  }
-
-  // Pinned to this dataset: a page's markup must not choose what runs in the frame.
-  function ownBundle(url) {
-    return /^https:\/\/cdn\.sanity\.io\/files\/qjvm6ww8\/production\//.test(url || "");
-  }
-
-  // The site's fixed header, which the page must sit below.
-  function fixedHeader() {
-    for (var node = document.elementFromPoint(window.innerWidth / 2, 1); node; node = node.parentElement) {
-      if (getComputedStyle(node).position === "fixed") return node;
-    }
-    return null;
-  }
-
-  function wholePage(origin, figure) {
-    var bundle = figure.getAttribute("data-bundle");
-    if (!ownBundle(bundle)) return;
-    // The template's article stays until the page draws: it is the fallback and what search engines read.
-    var article = figure.closest("section") || figure.parentNode;
-    var bare = figure.getAttribute("data-page") === "bare";
-    // The rich-text fields' shared wrapper; the title and author row sit outside it.
-    var body = (figure.closest(".w-richtext") || figure).parentNode;
-    var holder = document.createElement("div");
-    // After the article, not inside it, so the page is never squeezed by the template's column.
-    article.parentNode.insertBefore(holder, bare ? article : article.nextSibling);
-    var top = 0;
-    interactive(origin)
-      .then(function (api) {
-        // Measured once the page has laid out, not while this script is still parsing.
-        var header = fixedHeader();
-        top = header ? Math.ceil(header.getBoundingClientRect().bottom) : 0;
-        // dvh, not vh: on phones vh ignores the browser's toolbars, so the page's bottom would sit under them.
-        var vh = window.CSS && CSS.supports("height", "1dvh") ? "dvh" : "vh";
-        return api.mount(holder, bundle, "", {
-          height: "calc(100" + vh + " - " + top + "px)",
-          site: window.location.origin,
-        });
-      })
-      .then(function (frame) {
-        // With no hero under it, the header is painted the hero's navy at the top, as on other articles.
-        function paintHeader(atTop) {
-          var header = bare && fixedHeader();
-          if (header) header.style.backgroundColor = atTop ? "#0b0d18" : "";
-        }
-        window.addEventListener("message", function (event) {
-          var data = event.data;
-          if (event.source !== frame.contentWindow || !data || data.type !== "wusool:frame-top") return;
-          paintHeader(data.top === true);
-        });
-        frame.addEventListener("ready", function () {
-          if (bare) {
-            holder.style.paddingTop = top + "px";
-            article.style.display = "none";
-            paintHeader(true);
-          } else {
-            body.style.display = "none";
-          }
-        });
-      })
-      .catch(function () {
-        holder.remove();
-        // The template's head style hides the fallback until the page draws; a failed load shows it now.
-        article.style.visibility = "visible";
-        body.style.visibility = "visible";
-      });
-  }
-
-  function liveCharts(origin) {
-    var figures = document.querySelectorAll("figure[data-exhibit][data-bundle]");
-    if (!figures.length || !("IntersectionObserver" in window)) return;
-
-    function swap(figure) {
-      var bundle = figure.getAttribute("data-bundle");
-      if (!ownBundle(bundle)) return;
-      var still = figure.querySelector("img");
-      var holder = document.createElement("div");
-      figure.appendChild(holder);
-      interactive(origin)
-        .then(function (api) {
-          return api.mount(holder, bundle, figure.getAttribute("data-exhibit"));
-        })
-        .then(function (frame) {
-          // The still keeps its space until the chart has drawn, so the page does not jump.
-          frame.addEventListener("ready", function () {
-            if (still) still.style.display = "none";
-          });
-        })
-        .catch(function () {
-          holder.remove(); // the still image stays
-        });
-    }
-
-    var observer = new IntersectionObserver(
-      function (entries) {
-        entries.forEach(function (entry) {
-          if (!entry.isIntersecting) return;
-          observer.unobserve(entry.target);
-          swap(entry.target);
-        });
-      },
-      { rootMargin: "400px 0px" },
-    );
-    Array.prototype.forEach.call(figures, function (figure) {
-      observer.observe(figure);
-    });
-  }
 
   // ---------------------------------------------------------------------
   // Modal mode. Function declaration, so it is hoisted above the early

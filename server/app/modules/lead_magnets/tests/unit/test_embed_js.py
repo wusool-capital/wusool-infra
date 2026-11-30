@@ -331,15 +331,3 @@ def test_an_embedded_tool_sends_no_page_view_of_its_own() -> None:
 
     assert "capture_pageview: !framed" in js and "capture_pageleave: !framed" in js
     assert "ph.register({ is_test: cfg.is_test })" in js
-
-
-def test_insight_mode_loads_the_loader_from_the_tools_origin_and_only_cdn_files() -> None:
-    """Webflow serves the article, so a relative path would 404 there; and a page's
-    markup must never decide which URL runs inside the frame."""
-    js = (static_dir() / "embed.js").read_text()
-
-    assert 'tool === "insight"' in js and "insight" not in _tools_map()
-    loaded = re.search(r'tag\.src = origin \+ "(/shared/interactive\.js)\?v=\d+"', js)
-    assert loaded, "the loader must be requested from the tools origin"
-    assert (static_dir() / loaded.group(1).lstrip("/")).is_file()
-    assert r"^https:\/\/cdn\.sanity\.io\/files\/qjvm6ww8\/production\/" in js

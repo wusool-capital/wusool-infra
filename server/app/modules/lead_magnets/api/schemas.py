@@ -617,7 +617,7 @@ class ReportResponse(BaseModel):
 
 
 class SanityWebhookBody(BaseModel):
-    """The projection configured on the Sanity webhook (`sanity/README.md`):
+    """The projection configured on the Sanity webhook (`DEPLOYMENT.md`):
     `slug` is null on delete or unpublish; `previousSlug` differs on a rename;
     `type` is the document type, absent on a webhook not yet updated for articles."""
 

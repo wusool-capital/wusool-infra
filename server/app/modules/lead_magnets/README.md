@@ -202,8 +202,8 @@ completion opens its own session, so an uncommitted row is invisible to it.
 
 ## Gated insights reports (PRD 3)
 
-The business publishes a report in the Sanity Studio (`sanity/` at the repo
-root). The report then appears at `wusoolcapital.com/reports/<slug>` with
+The business publishes a report in the Wusool Capital Studio of the Wusool Website
+Sanity project (`studio/` in the website repository). The report then appears at `wusoolcapital.com/reports/<slug>` with
 its free part open and the rest behind one short form. There are three parts:
 
 - **Content.** `providers/sanity/report_source.py` reads the published report
@@ -211,8 +211,9 @@ its free part open and the rest behind one short form. There are three parts:
   cache holds at most 512 slugs, and page views have their own per-IP limit
   (`LEAD_MAGNET_REPORT_READS_PER_HOUR`), so slug-scanning can't drain the
   Free quota. The
-  Free-plan dataset is public, which is an accepted risk described in
-  `sanity/README.md`. When a report's HTML is an uploaded file (`htmlFile`)
+  Free-plan dataset is public, which is an accepted risk: a technical
+  person could read full reports without the form. A private dataset (Growth plan) and a read
+  token here would close it. When a report's HTML is an uploaded file (`htmlFile`)
   rather than pasted, `source()` downloads it from this dataset's
   `cdn.sanity.io/files/` path only, up to 20 MB. A failed download raises,
   so the sync stops before it can unpublish.

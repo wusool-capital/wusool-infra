@@ -318,8 +318,8 @@
       ],
       "sources": [
         {
-          "path": "sanity/README.md",
-          "label": "Reports Studio"
+          "path": "server/app/modules/lead_magnets/DEPLOYMENT.md",
+          "label": "Report webhook setup"
         }
       ]
     },

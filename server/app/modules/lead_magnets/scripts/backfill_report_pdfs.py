@@ -3,12 +3,11 @@
 Reports flattened before PDFs were printed at publish have no `renderedPdf`, so
 their download answers 503 until this runs. It re-syncs each published report,
 which prints only the ones missing a PDF; reports with one are left alone. The
-sync also rewrites each report's Webflow card, which is idempotent, and flattens
-again any report whose source or renderer version changed. A failed report is
+sync also flattens again any report whose source or renderer version changed. A failed report is
 listed at the end and the rest still run.
 
 Chromium runs on this machine, not the toolkit server, so the large render
-never touches production. Needs `aws sso login` (the Sanity and Webflow secrets
+never touches production. Needs `aws sso login` (the Sanity secrets
 come from Secrets Manager) and `uv run playwright install --only-shell chromium`.
 
 Usage, from server/: uv run python -m app.modules.lead_magnets.scripts.backfill_report_pdfs
