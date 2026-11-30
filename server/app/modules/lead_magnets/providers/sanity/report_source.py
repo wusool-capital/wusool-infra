@@ -42,11 +42,10 @@ _HTML_FILE_MAX_BYTES = 20_000_000
 _QUERY = (
     '*[_type == "report" && slug.current == $slug][0]{'
     '_id, "slug": slug.current, title, "html": renderedHtml, "previewEnd": renderedPreviewEnd, '
-    # The website project renamed cover and cta; the old names stay as a fallback.
     'excerpt, publishedAt, "updatedAt": _updatedAt, '
-    '"coverUrl": coalesce(featuredImage, cover).asset->url, '
+    '"coverUrl": featuredImage.asset->url, '
     "bannerPinned, bannerCtaText, silo, "
-    '"ctaText": coalesce(ctaText, cta.text), "ctaUrl": coalesce(ctaUrl, cta.url), '
+    "ctaText, ctaUrl, "
     "seoTitle, seoDescription, ogTitle, "
     '"interactiveUrl": select(interactive == true => htmlFile.asset->url), '
     '"pdfUrl": renderedPdf}'

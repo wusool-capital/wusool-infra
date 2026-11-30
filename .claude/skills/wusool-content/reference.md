@@ -259,7 +259,8 @@ Run the checks on `decoded.html`. Only the size check uses the original file.
 - **Table block:** `{_type:"table", _key, title, headerRow, rows:[{_type:"row", _key,
   cells:["…","…"]}]}`. Use it for a table in the source; cells are plain text.
 - **Other blocks:** `stat` `{value, label}`, `quote` `{text, attribution}`, `cta`
-  `{text, url}`. Use them only when the person asks for one.
+  `{text, url}`, `reportDownload` `{report: {_type:"reference", _ref:"<published report id>"}}`
+  and `faqBlock` `{faq:[faqItem]}`. Use them only when the person asks for one.
 - **Not possible from here:** chart (`exhibit`) blocks, embeds, iframes, code blocks,
   colours, fonts. A chart needs a developer's conversion script; say so in `checks.md`
   and keep the chart's data as a table or a sentence.

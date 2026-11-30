@@ -817,6 +817,6 @@ async def test_webflow_unpin_others_reads_every_live_page_and_spares_the_winner(
 def test_report_query_reads_the_website_projects_field_names() -> None:
     from app.modules.lead_magnets.providers.sanity.report_source import _QUERY
 
-    assert "coalesce(featuredImage, cover)" in _QUERY
-    assert "coalesce(ctaText, cta.text)" in _QUERY
-    assert "coalesce(ctaUrl, cta.url)" in _QUERY
+    assert "featuredImage.asset->url" in _QUERY
+    assert "cover" not in _QUERY
+    assert "cta." not in _QUERY
