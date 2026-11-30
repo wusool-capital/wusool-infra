@@ -15,8 +15,9 @@ The Toolkit has one job: it prepares each report's gated page and PDF.
 2. **The website.** A Sanity webhook starts the website's build and deploy. It takes about two
    minutes. A Sanity Function unticks the other banner or featured pin.
 3. **The Toolkit.** A second webhook calls the signed **`POST /reports/webhooks/sanity`**. The
-   server replies 202 at once and works in the background. Signatures older than 10 minutes are
-   rejected. Any document type other than a report is ignored.
+   server saves a sync job first, then replies 202 and works in the background. If the save fails,
+   Sanity gets an error and retries. Signatures older than 10 minutes are rejected. Any document
+   type other than a report is ignored.
 4. **Render.** Some exported reports draw their pages with JavaScript. The server opens each new
    version once in headless Chromium, with the network blocked, one render at a time, and a
    30-second cap. A report uploaded as an `.html` file is downloaded from Sanity's CDN first.
@@ -32,8 +33,10 @@ The Toolkit has one job: it prepares each report's gated page and PDF.
 9. **Cache.** The server refreshes its cached copy of the report. A rename or an unpublish
    refreshes the old slug too.
 
-A failed sync is only logged. Publishing the report again repairs it. A newer render always
-wins over an older one that finishes late.
+A failed sync is retried. The sweeper runs the sync again after five minutes, with no need to
+publish again. A sync gets three attempts in total. After that it is logged as an error and
+needs a person to look. A container restart no longer loses a sync. A newer render always wins
+over an older one that finishes late.
 
 ## What a reader sees
 

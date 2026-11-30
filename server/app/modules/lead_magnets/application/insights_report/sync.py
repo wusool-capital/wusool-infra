@@ -1,8 +1,8 @@
 """Prepares a report published in Sanity for readers: its flattened page and its PDF.
 
-Triggered by Sanity's publish webhook. Every call re-reads the report rather
-than trusting the webhook body, so a retried or out-of-order delivery still
-lands the current state.
+Triggered by Sanity's publish webhook, and retried by the sweeper when a saved
+job never finished. Every call re-reads the report rather than trusting the
+webhook body, so a retried or out-of-order delivery still lands the current state.
 
 It also flattens the pasted HTML once per version: some exports draw their
 pages with JavaScript, and a gate can only split what is already on the page.
@@ -13,6 +13,7 @@ import logging
 from app.modules.lead_magnets.application.shared.ports import (
     ReportRendererPort,
     ReportSourcePort,
+    ReportSyncJobsPort,
 )
 from app.modules.lead_magnets.domain.insights_report.images import (
     data_images,
@@ -21,6 +22,7 @@ from app.modules.lead_magnets.domain.insights_report.images import (
 )
 from app.modules.lead_magnets.domain.insights_report.report import fingerprint
 from app.modules.lead_magnets.domain.insights_report.split import split_report
+from app.modules.lead_magnets.domain.insights_report.sync_job import ReportSyncJob
 
 logger = logging.getLogger(__name__)
 
@@ -86,3 +88,19 @@ class ReportSync:
             for image in data_images(html)
         }
         return swap_images(html, urls)
+
+
+async def run_sync_job(sync: ReportSync, jobs: ReportSyncJobsPort, job: ReportSyncJob) -> None:
+    """Syncs one saved publish and marks it done. Never raises: an unfinished job
+    stays pending, and the sweeper retries it. A superseded sync counts as done,
+    because the newer publish saved its own job."""
+    try:
+        await sync.sync(slug=job.slug, previous_slug=job.previous_slug)
+        await jobs.finish(job.id)
+    except Exception:  # noqa: BLE001 - Sanity, Chromium and the database all fail differently
+        logger.exception(
+            "insights_report_sync_failed slug=%s previous_slug=%s attempt=%d",
+            job.slug,
+            job.previous_slug,
+            job.attempt_count,
+        )

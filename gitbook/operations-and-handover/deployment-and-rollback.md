@@ -81,6 +81,10 @@ consistent.
 4. Check `/health` and the affected user flow.
 5. Revert the source too, or the next deploy brings the bad version back.
 
+Before you roll back, check for pending report syncs (`tool_runs` rows with
+`tool = 'report_sync'` and `status = 'running'`). Let them finish or abandon them.
+The older code cannot resume them, and its sweeper fails on those rows.
+
 Migrations only go forward; there is no automatic database rollback. Don't
 run old code against a schema it doesn't understand. Use a forward fix or a
 recovery plan agreed with the database owner.

@@ -86,12 +86,13 @@ lead_magnets/
       submit.py                     # the write contract, every tool goes through it
       pipelines.py                  # per-tool dispatch from the stored payload
       email_dispatch.py             # per-tool email content dispatch, mirrors pipelines.py
-      sweeper.py                    # resumes abandoned runs
+      sweeper.py                    # resumes abandoned runs and pending report syncs
       ports/                        # one Protocol per file: llm, search, attio, tool_runs
   persistence/
     database.py                    # sessionmaker bound to this module's DATABASE_URL
-    mappers.py                      # tool_runs row -> ToolRunRecord; where the ORM type stops
+    mappers.py                      # tool_runs row -> ToolRunRecord / ReportSyncJob; where the ORM type stops
     tool_runs_repository.py         # the write-ahead ledger — one, for every tool
+    report_sync_jobs.py             # pending Sanity renders, `report_sync` rows in tool_runs
   providers/
     bedrock/ firecrawl/ attio/
     benchmark_data/peer_dataset.py  # the benchmark_data module as PeerDatasetPort, with the fallback
@@ -268,10 +269,13 @@ its free part open and the rest behind one short form. There are three parts:
     and records a run on another report's cookie the same way a page view does.
 - **Sync.** `application/insights_report/sync.py`, triggered by the Sanity
   webhook of the Wusool Website project, flattens the report and prints its
-  PDF, then refreshes the cached copy. The webhook replies 202 at once and
-  syncs in the background, so Sanity never times out and retries mid-sync. A
-  failed sync is only logged (`insights_report_sync_failed`); republishing the
-  report repairs it. Signatures older than 10 minutes are rejected as replays.
+  PDF, then refreshes the cached copy. The webhook first saves a `report_sync`
+  job in `tool_runs` and commits it, then replies 202 and syncs in the
+  background. If the save fails, Sanity gets a 5xx and retries. A failed attempt
+  stays pending (`insights_report_sync_failed`). The sweeper resumes it after
+  five minutes, up to three attempts in total. Then the job is `abandoned` and
+  logged at ERROR (`insights_report_sync_abandoned`). Signatures older than 10
+  minutes are rejected as replays.
   A rename or an unpublish refreshes the old slug too, so the cache stops
   serving it. The website owns the card, the home banner and the pins: the
   report page, `/reports` and the banner read Sanity directly, and its own

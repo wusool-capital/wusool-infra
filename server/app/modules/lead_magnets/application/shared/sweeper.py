@@ -1,4 +1,5 @@
-"""Retries whatever the write contract left unfinished.
+"""Retries whatever the write contract left unfinished, and any report
+render that a restart or failure left pending.
 
 The sweeper never spends money. `SubmissionService.complete` reuses any
 stored AI output and, where a run's AI stage failed, resumes from the
@@ -14,17 +15,24 @@ makes one pass directly testable.
 import logging
 from datetime import UTC, datetime, timedelta
 
-from app.modules.lead_magnets.application.shared.ports import ToolRunsPort
+from app.modules.lead_magnets.application.insights_report.sync import ReportSync, run_sync_job
+from app.modules.lead_magnets.application.shared.ports import ReportSyncJobsPort, ToolRunsPort
 from app.modules.lead_magnets.application.shared.service import LeadMagnetService
 
 logger = logging.getLogger(__name__)
 
 
 async def sweep_once(
-    tool_runs: ToolRunsPort, submissions: LeadMagnetService, *, stale_after_s: int
+    tool_runs: ToolRunsPort,
+    submissions: LeadMagnetService,
+    report_jobs: ReportSyncJobsPort,
+    report_sync: ReportSync,
+    *,
+    stale_after_s: int,
 ) -> int:
-    """One pass. Returns how many runs were resumed."""
+    """One pass. Returns how many runs and report renders were resumed."""
     cutoff = datetime.now(UTC) - timedelta(seconds=stale_after_s)
+    renders = await _resume_report_syncs(report_jobs, report_sync, cutoff)
 
     promoted = await tool_runs.promote_role_fks()
     if promoted:
@@ -50,4 +58,21 @@ async def sweep_once(
             run.stage,
         )
         await submissions.complete(run)
+    return renders + len(claimed)
+
+
+async def _resume_report_syncs(jobs: ReportSyncJobsPort, sync: ReportSync, cutoff: datetime) -> int:
+    """Runs before the lead work, so the pass opens no transaction that a render would hold."""
+    for job in await jobs.abandon_past_ceiling(cutoff=cutoff):
+        logger.error(
+            "insights_report_sync_abandoned slug=%s previous_slug=%s attempts=%d",
+            job.slug,
+            job.previous_slug,
+            job.attempt_count,
+        )
+
+    claimed = await jobs.claim_stale(cutoff=cutoff)
+    for job in claimed:
+        logger.info("insights_report_sync_resuming slug=%s attempt=%d", job.slug, job.attempt_count)
+        await run_sync_job(sync, jobs, job)
     return len(claimed)

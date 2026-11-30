@@ -38,6 +38,7 @@ from app.modules.activities import (
     SqlAlchemyActivityRecorder,
     SubjectType,
 )
+from app.modules.lead_magnets.domain.insights_report.sync_job import REPORT_SYNC
 from app.modules.lead_magnets.domain.shared.tool_run import (
     Stage,
     SubjectRefs,
@@ -80,6 +81,10 @@ _CEILING = case(
 # render the key as a bound parameter, which can never match a static index
 # definition — hence raw `text()` here instead of the JSONB accessor.
 _SUBMISSION_ID_EXPR = text("(payload ->> 'submission_id')")
+
+# Pending Sanity renders share the table but not the lead pipeline;
+# `report_sync_jobs.py` claims and caps them.
+_NOT_REPORT_SYNC = ToolRun.tool != REPORT_SYNC
 _SUBMISSION_ID_PRESENT = text("(payload ->> 'submission_id') IS NOT NULL")
 
 
@@ -262,6 +267,7 @@ class ToolRunsRepository:
             update(ToolRun)
             .where(
                 and_(
+                    _NOT_REPORT_SYNC,
                     ToolRun.status.in_(("running", "failed")),
                     ToolRun.attempt_count < _CEILING,
                     last_attempt < cutoff,
@@ -286,6 +292,7 @@ class ToolRunsRepository:
             update(ToolRun)
             .where(
                 and_(
+                    _NOT_REPORT_SYNC,
                     ToolRun.status.in_(("running", "failed")),
                     ToolRun.attempt_count >= _CEILING,
                     ToolRun.started_at < cutoff,
