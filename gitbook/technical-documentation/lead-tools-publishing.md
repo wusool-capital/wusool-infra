@@ -5,10 +5,10 @@ The report tools read the **Wusool Website** Sanity project (`qjvm6ww8`, dataset
 `production`), whose Studio lives in the website repository. The Toolkit's
 `LEAD_MAGNET_SANITY_PROJECT_ID`, write token and webhook secret must come from that
 project, and its webhook filter covers reports only. The report page reads `featuredImage`
-and `ctaText` / `ctaUrl`. The Studio has no
-`lockedPercent`, `bannerCtaText` or `renderedPdf`, so rich reports lock 75%, the banner says
-"Get the report", and the PDF link is saved in `renderedPdf`, which Studio shows as unknown. The Webflow card step below still
-runs after the page and PDF are saved.
+and `ctaText` / `ctaUrl`. The Studio has no `lockedPercent`, `bannerCtaText` or `renderedPdf`.
+Rich reports lock 75%, and the banner says "Get the report". The PDF link is still saved in
+`renderedPdf`, which Studio shows as unknown. The Webflow card step below runs after the page
+and PDF are saved.
 {% endhint %}
 
 ## What it does
