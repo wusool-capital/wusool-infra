@@ -20,7 +20,7 @@ for current production evidence and open handover items.
 - A report publish now only renders the page and prints the PDF. The Toolkit no longer writes Webflow cards, pins or Insights articles, because the new website reads Sanity directly. The webhook ignores Insights, and the `LEAD_MAGNET_WEBFLOW_*` settings are gone. Reports are rendered again once, so their pictures move into the new project. Deploy to prod with the website's DNS cutover.
 - The `wusool-content` Claude skill now publishes to the Wusool Website project. Reports and insights need an SEO title, SEO description and, for insights, an H1, or the website's update stops. Rich-text reports are plain paragraphs and lists, and insights are rich text only.
 - GitBook's operations, user guide and diagrams now describe the Wusool Website Sanity project and the Cloudflare-hosted website. Webflow and whole-page Insights articles are gone from them.
-- READMEs, runbooks and internal docs now match the code. Two unsafe steps are gone: running `alembic upgrade head` through the RDS tunnel, and granting Scribe write access to prod `meetings`. The Attio resync runbook now says the nightly workflow always targets prod.
+- READMEs, runbooks and internal docs now match the code. Two unsafe steps are gone: running `alembic upgrade head` through the RDS tunnel, and handing Scribe a login for prod `meetings` (the `scribe_pub` role stays NOLOGIN). The Attio resync runbook now says the nightly workflow always targets prod.
 
 ### Fixed
 

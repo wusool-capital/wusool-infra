@@ -170,8 +170,10 @@ should show **outputs only**, no resource changes.
 ### 5. The `scribe_pub` role (superseded)
 
 This path is superseded. `wusool-infra` now writes `meetings` directly, so
-Scribe must not get a new write path. Do not create `scribe_pub` on prod or
-hand a DSN to Scribe. See `docs/internal/dev/SCRIBE_INFRA_CONTRACT.md`.
+Scribe must not get a new write path. Migrations still create `scribe_pub` as
+a NOLOGIN role and grant it `meetings` access (`eec9dde1cfbb`). Do not give it
+a password or hand a DSN to Scribe. See
+`docs/internal/dev/SCRIBE_INFRA_CONTRACT.md`.
 
 ## Verification
 
