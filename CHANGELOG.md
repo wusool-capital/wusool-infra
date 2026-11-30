@@ -10,6 +10,10 @@ for current production evidence and open handover items.
 
 ## 2026-11-30
 
+### Added
+
+- The `wusool-content` skill can now be installed once. A small loader skill downloads the latest instructions from a new `skills-feed` S3 and CloudFront stack on every run, which `prod` pushes keep current. Staff no longer need a new zip when the skill changes. The org owner must allow the feed's domain for Claude's code tool.
+
 ### Changed
 
 - The report tools now read the website's Sanity project (Wusool Website) instead of Insights and Reports. Reports published there open for readers and download as a PDF once the Toolkit's `LEAD_MAGNET_SANITY_PROJECT_ID` points at it.
