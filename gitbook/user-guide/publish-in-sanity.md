@@ -57,7 +57,8 @@ needed.
    **Sanity** and sign in with that account.
 3. Save the **wusool-content.zip** file you were sent. In Claude, open
    **Customize → Skills**, upload the zip as it is (don't unzip it), and turn
-   **wusool-content** on.
+   **wusool-content** on. You only do this once: the skill loads its latest
+   instructions itself, so you won't be sent a new zip when it changes.
 4. Open **Settings → Capabilities** and turn on **Code execution and file
    creation**.
 
@@ -81,9 +82,14 @@ or `wusoolcapital.com/insights/<slug>`.
 - Claude confirms when the page is live and gives you the link.
 - If Claude says an upload was **blocked**, start a new chat. If it happens
   again, tell the tech team.
+- If Claude says it **couldn't load the latest instructions**, tell the tech
+  team.
 
 {% hint style="info" %}
-**For the tech team:** uploads need `mcp.sanity.io` under **Organization
-settings → Capabilities → Code execution → Additional allowed domains**, with
-network egress on.
+**For the tech team:** allow two domains under **Organization settings →
+Capabilities → Code execution → Additional allowed domains**, with network
+egress on. Uploads need `mcp.sanity.io`. Loading the skill's instructions needs
+the skills feed domain (`distribution_domain_name` from the `skills-feed`
+stack). Skill changes reach staff when they are promoted to `prod`. See
+[Skills feed](https://github.com/wusool-capital/wusool-infra/blob/dev/docs/internal/dev/SKILLS_FEED.md).
 {% endhint %}
