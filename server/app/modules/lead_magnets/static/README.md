@@ -149,9 +149,17 @@ get-started/
   00-styles.css
   10-main.js
 embed.js
+report/
+  index.html
+  00-styles.css
+  10-main.js          # the gated insights report page, at /report/
+architecture/
+  index.html          # platform architecture diagram, copied from docs/internal/architecture
 img/<sha8>.<ext>       # shared across tools — logo dedupes by content hash
 shared/height.js        # ResizeObserver on <body> -> parent.postMessage, every tool includes it
 shared/submission-id.js # one id per page load, every tool includes it
+shared/analytics.js    # consent-gated PostHog tracking, every tool page
+shared/interactive.js  # mounts an exported bundle in a sandboxed frame
 ```
 
 Every `<script src>`/`<link href>` carries a hand-bumped `?v=1` cache-buster
@@ -230,7 +238,7 @@ Three things the import has to do, not just a copy:
   placeholder is `100vh`, which is right at every screen size, and leaving
   scrolling at the browser default means a late or wrong height degrades
   to an inner scrollbar instead of a dead end. `embed.js` also sets its own
-  host container to `height:auto` — Webflow's embed containers ship a fixed
+  host container to `height:auto` — Webflow's embed containers shipped a fixed
   `height:100vh` that the grown iframe overflows, putting the bottom of
   every form behind the footer.
 
@@ -262,11 +270,11 @@ wheel — so files here deploy with no CI or Dockerfile change.
 ## get-started
 
 The second Tally replacement, and the first tool that embeds as a **modal**
-rather than inline: the CTA it replaces opens an overlay over the Webflow
-page, leaving the URL unchanged, so an inline iframe would have meant
-redesigning the page around it. Webflow's side is one snippet —
+rather than inline: the CTA it replaces opens an overlay over the page,
+leaving the URL unchanged, so an inline iframe would have meant
+redesigning the page around it. The website's side is one snippet —
 `<script src=".../embed.js" data-tool="get-started" data-modal
-data-trigger="#get-started-btn">` — pointed at the button that already
+data-trigger='[data-form="get-started"]'>` — pointed at the button that already
 exists.
 
 Modal mode in `embed.js` is an early return placed *above* every statement of
@@ -296,7 +304,8 @@ downstream is USD and nothing server-side converts.
 ## report
 
 One page serves every gated insights report. `embed.js` passes the report as
-`?slug=`, taken from `data-report` on the Webflow Insights template. It only
+`?slug=`, taken from `data-report` on the website's report page
+(`src/pages/reports/[slug].astro` in wusool-website). It only
 does so after checking the slug against the shape the server accepts, so the
 iframe path still comes only from `TOOLS`. The iframe starts at height 0
 rather than 100vh, so a page without a report takes no space.
@@ -350,8 +359,6 @@ The report page mounts the whole bundle after an unlock when the response has
 `interactive_url`, and hides the static copy once the frame is ready. If the
 load fails, the copy stays. A frame is collapsed until it draws and removed after
 30 s without a first paint, so a bundle that never draws leaves no gap.
-`embed.js` with `data-tool="insight"` mounts one frame per live chart figure as it
-scrolls near, and only for files under this project's own dataset.
 
 ## shared/submission-id.js
 
@@ -371,10 +378,10 @@ that no page calls `crypto.randomUUID` itself.
 Consent-gated PostHog tracking for every tool page. It stays off, with no
 network call, until the visitor has accepted tracking. Direct visits and dev
 read `localStorage["wusool_analytics_consent"]` on this origin; embedded pages
-get the choice from `embed.js`, which relays the Webflow banner. If the parent
+get the choice from `embed.js`, which relays the website's banner. If the parent
 has not answered after 3 seconds, the visitor counts as not consenting.
 
-**Consent contract for the Webflow banner.** On the Webflow origin, either set
+**Consent contract for the website banner.** On the website origin, either set
 `localStorage["wusool_analytics_consent"]` to `"granted"` or `"denied"`, or call
 `WusoolAnalytics.setConsent(true | false)`, which `embed.js` defines. Either one
 reaches every embedded tool, including the Get Started modal, and a later
@@ -397,11 +404,11 @@ script has no code that reads a form field.
 | `tool_completed` | A lead submit returns 2xx | plus the last `step` |
 | `tool_abandoned` | The page closes after a start and before completing (sent by beacon) | plus the last `step` |
 | `book_call_clicked` | A click on a `calendar.app.google` link in the page | plus `source: "tool"` |
-| `$pageview`, `$pageleave` | The page loads, and closes, on a direct visit only; an embedded tool is counted by its Webflow page (PostHog's own events, for Web analytics and time on page) | PostHog's page properties, plus `is_test` |
+| `$pageview`, `$pageleave` | The page loads, and closes, on a direct visit only; an embedded tool is counted by the page it is embedded in (PostHog's own events, for Web analytics and time on page) | PostHog's page properties, plus `is_test` |
 
 `embed.js` also sends `cta_clicked` with the `data-form` name (letters, digits and dashes, up to 40) when a visitor who chose Accept all clicks a website button marked `data-form`. It never sends the button's text.
 
-`embed.js` does the same for the Webflow pages (`trackPages`): after Accept all it
+`embed.js` does the same for the website's pages (`trackPages`): after Accept all it
 loads PostHog on the page with page views and page leaves on, and replay and
 autocapture off. Withdrawing consent opts the visitor out.
 

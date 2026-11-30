@@ -44,8 +44,8 @@ The edit and add drawers draw the Toolkit's extra Slack fields from the catalog 
 - `app/demo/`: invented data and `api.ts`, the demo functions
 - `app/live/`: the Toolkit-backed functions, built on the generated client in `app/gen/` (do not edit)
 - `worker/`: the Cloudflare Worker that serves the app and proxies `/api/v1/*`
-- `app/routes/`: one file per built tab; `placeholder.tsx` for tabs not built yet
+- `app/routes/`: one file per tab
 - `app/routes.ts`: route table, one entry per tab
-- `app/lib/nav.ts`: the 13 tabs in 5 groups, used by the nav and the placeholders
+- `app/lib/nav.ts`: the 13 tabs in 4 groups, used by the left nav and the bottleneck form's "Where" field
 - `app/components/shell/`: shell components
 - `app/styles.css`: tokens and component styles from DESIGN.md

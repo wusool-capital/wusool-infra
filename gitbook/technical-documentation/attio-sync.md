@@ -70,7 +70,8 @@ deletion reconciliation.
 - **How:** the `nightly-attio-sync` workflow signs in to AWS through OIDC,
   then uses SSM to run the resync inside the already-deployed Toolkit
   container image. RDS is private, so only the Toolkit instance can reach it.
-  The job has a 15-minute timeout.
+  The job has a 30-minute timeout, and the resync inside it stops after 15
+  minutes.
 - **Order:** users, then organizations, then people and deals in parallel,
   then roles, then notes, in pages of 500.
 - **Writes back to Attio:** role reconciliation sets the `is_active` flag in
@@ -95,7 +96,8 @@ hours late.
 - Profile commands write Attio first, then PostgreSQL, so the next sync agrees
   with what was stored. Each attempt is also recorded in `command_runs`,
   including failed and partial writes.
-- Lead tools write Attio only and let the mirror follow.
+- Lead tools write Attio first, then placeholder organization and person rows
+  and an activity in PostgreSQL. The mirror fills in the full records.
 - Scribe meetings create an Attio note, with or without an organization.
 - The interactions engine writes its fields to Organizations and Person, changed values only. The webhook mirrors them back like any other edit.
 

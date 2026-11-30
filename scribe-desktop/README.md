@@ -1,7 +1,5 @@
 <div align="center" style="border-bottom: none">
     <h1>
-        <img src="docs/WusoolScribe-6.png" style="border-radius: 10px;" />
-        <br>
         Privacy-First AI Meeting Assistant
     </h1>
     <a href="https://trendshift.io/repositories/21958" target="_blank"><img src="https://trendshift.io/api/badge/repositories/21958" alt="Zackriya-Solutions%2Fmeetily | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
@@ -35,8 +33,6 @@ A privacy-first AI meeting assistant that captures, transcribes, and summarizes 
 </p>
 
 <p align="center">
-    <img src="docs/wusoolscribe_demo.gif" width="650" alt="WusoolScribe Demo" />
-    <br>
     <a href="https://youtu.be/6FnhSC_eSz8">View full Demo Video</a>
 </p>
 
@@ -44,7 +40,7 @@ A privacy-first AI meeting assistant that captures, transcribes, and summarizes 
 
 ---
 
-> **Meetily PRO Upgrade Offer** - Meetily PRO is available for users who need enhanced accuracy, advanced exports, custom summary workflows, and team-ready features. Use coupon code **LAUNCH20** for **20% off** until the next Meetily Community Edition release. Speaker diarization is also planned for PRO in mid-June. [Explore Meetily PRO →](https://meetily.ai/pro/)
+> **Meetily PRO Upgrade Offer** - Meetily PRO is available for users who need enhanced accuracy, advanced exports, custom summary workflows, and team-ready features. Use coupon code **LAUNCH20** for **20% off** until the next Meetily Community Edition release. [Explore Meetily PRO →](https://meetily.ai/pro/)
 
 ---
 
@@ -110,7 +106,7 @@ Whether you're a defense consultant, enterprise executive, legal professional, o
 
 ### 🍎 **macOS**
 
-1. Download `meetily_0.4.0_aarch64.dmg` from [Releases](https://github.com/Zackriya-Solutions/meeting-minutes/releases/latest)
+1. Download the `WusoolScribe_<version>_aarch64.dmg` file from [Releases](https://github.com/Zackriya-Solutions/meeting-minutes/releases/latest)
 2. Open the downloaded `.dmg` file
 3. Drag **WusoolScribe** to your Applications folder
 4. Open **WusoolScribe** from Applications folder
@@ -125,8 +121,8 @@ Build from source following our detailed guides:
 **Quick start:**
 
 ```bash
-git clone https://github.com/Zackriya-Solutions/meeting-minutes
-cd meeting-minutes/frontend
+git clone https://github.com/wusool-capital/wusool-infra
+cd wusool-infra/scribe-desktop/frontend
 pnpm install
 ./build-gpu.sh
 ```
@@ -146,10 +142,6 @@ Transcribe meetings entirely on your device using **Whisper** or **Parakeet** mo
 Import existing audio files to generate transcripts, or enhance to re-transcribe any recorded meeting with a different model or language, all processed locally.
 
 > Contributed by [Jeremi Joslin](https://github.com/jeremi), improved by [Vishnu P S](https://github.com/p-s-vishnu) and [Mohammed Safvan](https://github.com/mohammedsafvan)
-
-<p align="center">
-    <img src="docs/wusoolscribe-export.gif" width="650" style="border-radius: 10px;" alt="Import and Enhance" />
-</p>
 
 ### 🤖 AI-Powered Summaries
 
@@ -224,7 +216,7 @@ WusoolScribe Community Edition will remain free and open source. PRO exists for 
 
 For the community that helped WusoolScribe grow, we are making the upgrade easier: use coupon code **LAUNCH20** for **20% off WusoolScribe PRO** until the next WusoolScribe Community Edition release.
 
-Speaker diarization is planned for mid-June, bringing automatic speaker separation to PRO meetings.
+Speaker diarization ships in the app today, separating speakers on-device.
 
 ### Key Advantages Over Community Edition:
 

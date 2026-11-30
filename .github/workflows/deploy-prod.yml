@@ -1,11 +1,8 @@
-# PROD deploys. Merging to `prod` applies every stack and rolls the toolkit
-# app — same shape as deploy-dev.yml, symmetric by design.
+# PROD deploys. Merging to `prod` applies the changed stacks and rolls the
+# toolkit app — same shape as deploy-dev.yml, symmetric by design.
 #
-# stacks/toolkit's create_instance defaults per envs/prod.tfvars (currently
-# false — no prod toolkit instance exists yet). Until that is deliberately
-# flipped to true, this deploy applies prod's other stacks (base,
-# postgres, and toolkit's ECR + secret) and skips the app-rollout/health-check
-# steps, which detect "no instance" and exit cleanly rather than failing.
+# envs/prod.tfvars sets create_instance = true. If it is ever false, the
+# app-rollout/health-check steps detect "no instance" and exit cleanly.
 name: Deploy prod
 
 on:

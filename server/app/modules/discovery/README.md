@@ -27,9 +27,9 @@ the CRM itself is reached only through `SellerWriterPort`.
 `discover_and_create_sellers`, `DiscoveryOutcome`, `SellerWriterPort`,
 `SellerDraftPort` and their value types — see `__init__.py`. This module never
 creates a `seller_roles`/`organizations` row itself. `ddl_commands` implements
-both ports: `SellerWriterPort` (`providers/discovery/seller_writer_adapter.py`)
+both ports: `SellerWriterPort` (`ddl_commands/providers/discovery/seller_writer_adapter.py`)
 looks a lead up and creates it headlessly, and `SellerDraftPort`
-(`providers/discovery/seller_draft_adapter.py`) opens the real, prefilled
+(`ddl_commands/providers/discovery/seller_draft_adapter.py`) opens the real, prefilled
 `/add-seller` modal. `server/main.py` wires them at startup, the same pattern
 `enrichment` uses for its own `EnrichmentReviewPort`.
 

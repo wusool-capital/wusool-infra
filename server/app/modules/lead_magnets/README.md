@@ -35,8 +35,9 @@ Layered `domain → application → persistence → providers → api`
 `application/` grouped a second way, by tool. A file used by exactly one
 tool lives in that tool's own subpackage; a file two or more tools depend
 on — the ledger vocabulary, the write contract, the Bedrock/Attio clients —
-lives in `shared/` instead. `persistence/` and `providers/` stay flat: they
+lives in `shared/` instead. `persistence/` and `providers/` are not split by tool: they
 are one ledger and one set of clients for every tool, not four.
+`providers/` holds one subpackage per external client or data source.
 
 ```
 lead_magnets/
@@ -87,23 +88,30 @@ lead_magnets/
       pipelines.py                  # per-tool dispatch from the stored payload
       email_dispatch.py             # per-tool email content dispatch, mirrors pipelines.py
       sweeper.py                    # resumes abandoned runs and pending report syncs
-      ports/                        # one Protocol per file: llm, search, attio, tool_runs
+      ports/                        # one Protocol per file: analytics, attio, llm, page_fetcher,
+                                   # peer_dataset, report_renderer, report_source, report_sync_jobs,
+                                   # search, tool_runs, unlock_challenges
   persistence/
     database.py                    # sessionmaker bound to this module's DATABASE_URL
     mappers.py                      # tool_runs row -> ToolRunRecord / ReportSyncJob; where the ORM type stops
     tool_runs_repository.py         # the write-ahead ledger — one, for every tool
     report_sync_jobs.py             # pending Sanity renders (`report_sync` rows); bootstrap commits each call
+    unlock_challenges.py            # in-process store for pending report unlocks
   providers/
-    bedrock/ firecrawl/ attio/
+    attio/ bedrock/ chromium/ firecrawl/ posthog/ sanity/ web/
     benchmark_data/peer_dataset.py  # the benchmark_data module as PeerDatasetPort, with the fallback
   api/
     router.py, schemas.py, dependencies.py, static.py   # shared
+    analytics.py                    # /analytics/config, /analytics/consent, /go/book-call/{tool}
+    cors.py                         # LeadMagnetCors: CORS for the POST endpoints the Astro site calls
     valuation/endpoints.py          # /enrich /analyze /compare /submit-lead
     benchmark/endpoints.py          # /benchmark
     benchmark/dataset_script.py     # /benchmark/20-data.js, rendered by dataset_js.py
     readiness/endpoints.py          # /readiness/score
     buyer_network/endpoints.py      # /buyer/apply
     get_started/endpoints.py        # /get-started
+    insights_report/endpoints.py    # /reports/{slug}, /reports/{slug}/pdf, /reports/{slug}/unlock(/verify),
+                                    # /reports/webhooks/sanity
   tests/
 ```
 
@@ -396,8 +404,9 @@ as Attio entry ids, since no Postgres row exists yet to point at.
 
 - **Send USD, convert nothing.** Every destination is USD;
   `utilities.domain.Money` types `currency` as `Literal["USD"]` and raises
-  on anything else. Two of the four tools convert to AED on the way in
-  today — the fix is deleting that conversion, not adding a second one.
+  on anything else. The old JS converted AED to USD on the way in for two of
+  the four tools. The Python port converts nothing, so adding a conversion
+  here would be the bug.
   Getting it wrong is wrong by 3.67× with nothing in the data to show it.
 - **Always set `is_test`.** One Attio workspace serves both environments.
   A record written without the flag is invisible in *both* views — Attio's
@@ -466,25 +475,9 @@ rather than defaulting on anything genuinely new.
 
 ## Still to port
 
-- **Valuation.** Ported: the datasets, the pure helpers, the DCF, the
-  four-method blend, `generateStrategicAnalysis` (`/analyze`'s
-  deterministic pros/cons/insights fallback), and all four AI/write
-  endpoints (`/enrich`, `/analyze`, `/compare`, `/submit-lead`). Nothing
-  from the live valuation tool remains unported.
-- The live tool turned out to make only **two** AI calls, not the six the
-  handover documents describe: the enrichment call and one analyst
-  mega-prompt covering eight steps. `callClaude` is defined and never
-  called. The five-prompt count came from counting steps and `web_search`
-  uses.
-- **Benchmark.** Ported and verified. What remains is only the Attio field
-  mapping (`relay-benchmark.js`'s ~40 slugs, its live-schema read and
-  slug-remap handling) — a `providers/attio/` concern, not domain logic.
-- `sector_mapping.py` and its test, with the mobility split applied
-  (42 mappings): the benchmark tool's compound `"Supply Chain or mobility"`
-  option becomes `"Supply Chain"` → `Supply Chain / Distribution` and
-  `"Mobility"` → `Mobility`, both live `sector_focus` options.
-- The Buyer Network, which exists in neither repo — it is a Tally form today
-  and the only tool being built rather than moved.
+- **Benchmark Attio mapping.** `benchmark_values()` in
+  `domain/shared/attio_values.py` maps a submission onto the V2 `seller_role`
+  slugs. The old relay's live-schema read and slug remap are not ported.
 - End-to-end Firecrawl verification — the only unproven half of the
   comparables pipeline.
 
@@ -660,7 +653,7 @@ WHERE status = 'succeeded' AND person_attio_id IS NULL
   AND coalesce(payload->>'email', '') <> '';
 ```
 
-## Not built yet
+## Not verified yet
 
 - Gated reports verified live. Not yet checked: the first-page cut against the real
   "Buyouts in the GCC" playbook.

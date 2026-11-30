@@ -17,8 +17,9 @@ hand work to each other. The sub-pages describe each module.
 | none (triggered by matching) | `discovery` | [Seller discovery](toolkit-discovery.md) |
 | `/toolkit-status`, `/toolkit-help` | server | Health and usage help |
 
-There are no remove commands and no public REST endpoints for match or
-profile data.
+There are no remove commands. The only REST access to match data is the
+[matching web app](toolkit-matching-web.md)'s `/api` routes, which need
+sign-in.
 
 ## How the modules hand off work
 
@@ -28,7 +29,8 @@ profile data.
   seller discovery when no CRM seller scores well enough.
 - **Discovery** never writes to the CRM itself. It asks Profile commands to
   create a verified lead, or to open the prefilled add-seller form.
-- **Enrichment** never saves anything. Its proposal opens Profile commands'
+- **Enrichment** never saves CRM fields; it only records LinkedIn scan
+  history. Its proposal opens Profile commands'
   real edit form, so every save takes the normal write path.
 - **Profile commands** writes to Attio first, then to the Wusool database.
   Matching writes to Attio directly in one case: approving a match creates

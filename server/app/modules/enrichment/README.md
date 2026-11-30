@@ -166,7 +166,7 @@ is at most 2 seconds; a POST is never resent, since it can start a billed run.
 This module never writes to Attio and never renders a Slack edit form. Its only
 Postgres writes are the LinkedIn history rows above (`linkedin_scans`, `signals`,
 `activities`); CRM fields are written by `ddl_commands`. `ddl_commands` implements `EnrichmentReviewPort`
-(`providers/enrichment/review_adapter.py`) by opening its own real
+(`ddl_commands/providers/enrichment/review_adapter.py`) by opening its own real
 `/edit-seller`/`/edit-buyer` modal, prefilled with the proposed values —
 the submission then goes through that module's ordinary edit path
 unchanged. `server/main.py` wires the two together at startup via
@@ -210,7 +210,7 @@ skips the vertical step)
 ::propose_and_post` (background task, mirrors
 `matching_engine.run_match_and_post`) → `EnrichMixin.propose` →
 `api/slack/views/proposal_message.py` (shows every proposed field, one
-"Review & Save" button) → operator clicks it → `handlers/actions.py` →
+"Review & Save" button) → operator clicks it → `api/slack/handlers/actions.py` →
 `ReviewMixin.open_review_form` (carries a `card_token` from `discovery.store_review_card`; the
 edit-form save swaps the button for "✅ ADDED by") → `EnrichmentReviewPort` → `ddl_commands`'
 real, prefilled edit modal → the ordinary edit-form write path.

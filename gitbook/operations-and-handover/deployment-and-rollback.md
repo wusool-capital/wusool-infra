@@ -4,7 +4,7 @@ GitHub Actions deploys the server and infrastructure. A push to `dev` deploys
 development and a push to `prod` deploys production; both can also be run by
 hand. **Production has no manual approval gate.**
 
-Only changes under `server/`, `infrastructure/terraform/`, or the workflows
+Only changes under `server/`, `client/`, `infrastructure/terraform/`, or the workflows
 trigger a deploy. Changes to `scribe-desktop/` or `gitbook/` never
 deploy anything; they have their own release steps below.
 
@@ -35,7 +35,7 @@ are never cancelled midway.
 
 - Pull requests to `dev` and `prod` must pass the database schema check,
   which runs `./checks.sh schema` against a disposable PostgreSQL.
-- `terraform-ci` validates all six stacks, and `terraform-plan` comments
+- `terraform-ci` validates all nine stacks, and `terraform-plan` comments
   plans on the pull request.
 - Locally, run `./checks.sh` from `server/` as described in the repository's
   contributor guide.
@@ -97,10 +97,11 @@ Escalate any plan that proposes replacing RDS, changing state, or deleting resou
 
 ## Stacks applied by hand
 
-`account`, `peering`, `scribe-updates`, and `engine-frontend` span environments,
-so no deploy applies them. An operator plans and applies them from their stack
+`account`, `peering`, `scribe-updates`, `skills-feed`, `assets`, and
+`engine-frontend` span environments, so no deploy applies them. An operator plans and applies them from their stack
 folders after review. Apply `engine-frontend` before the first engine deploy,
-then set the repository variable `ENGINE_ACCESS_APPLIED` to `true`. The live
+then set the repository variable `ENGINE_ACCESS_APPLIED` to `true`. Apply
+`assets` again after changing a bulk-upload field, so its templates match. The live
 Engine has its own variable, `ENGINE_PROD_ACCESS_APPLIED`.
 
 ## Release the Engine
@@ -123,6 +124,7 @@ bucket, which keeps old versions for 90 days, then invalidating CloudFront.
 ## Release the Sanity Studio
 
 The Studio lives in the website repository (`studio/`) and deploys from there with
-`npx sanity deploy`. Each environment needs a Sanity webhook pointing at its
-`/reports/webhooks/sanity` endpoint, signed with the secret held in that environment's
-Toolkit secret. The module's `DEPLOYMENT.md` has the full setup.
+`npx sanity deploy`. Production needs a Sanity webhook pointing at its
+`/reports/webhooks/sanity` endpoint, signed with the secret held in its Toolkit secret.
+The Free plan has no webhook slot left for dev, so run `backfill_report_pdfs.py` there
+instead. The module's `DEPLOYMENT.md` has the full setup.
