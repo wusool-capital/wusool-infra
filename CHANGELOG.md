@@ -8,11 +8,13 @@ The project has no version tags: merges to `dev` and `prod` deploy their
  respective environments. See [Delivery status](gitbook/operations-and-handover/delivery-status.md)
 for current production evidence and open handover items.
 
-## 2026-11-29
+## 2026-11-30
 
 ### Changed
 
-- The website's staging and pull-request preview addresses can now load PostHog from the Toolkit. Their events carry `is_test`, so they stay out of the real dashboards. Other origins are still refused.
+- The report tools now read the website's Sanity project (Wusool Website) instead of Insights and Reports. Reports published there open for readers and download as a PDF once the Toolkit's `LEAD_MAGNET_SANITY_PROJECT_ID` points at it.
+- A report publish now only renders the page and prints the PDF. The Toolkit no longer writes Webflow cards, pins or Insights articles, because the new website reads Sanity directly. The webhook ignores Insights, and the `LEAD_MAGNET_WEBFLOW_*` settings are gone. Reports are rendered again once, so their pictures move into the new project. Deploy to prod with the website's DNS cutover.
+- The `wusool-content` Claude skill now publishes to the Wusool Website project. Reports and insights need an SEO title, SEO description and, for insights, an H1, or the website's update stops. Rich-text reports are plain paragraphs and lists, and insights are rich text only.
 
 ## 2026-11-26
 

@@ -1,20 +1,16 @@
-"""Sanity Portable Text, and pasted HTML, to the HTML Webflow's RichText stores,
-and a rich text report to a page the report pipeline can render, gate and print.
+"""A rich text report in Sanity Portable Text, as a page the report pipeline can
+render, gate and print.
 
-Webflow stores whatever HTML the API sends, script tags included (checked
-2026-10-07), so every body goes through `sanitize` before it leaves here. The
-Studio's editor offers only what `_ALLOWED_TAGS` keeps.
+Every body goes through `sanitize` before it leaves here, so only the tags in
+`_ALLOWED_TAGS` survive.
 """
 
 import re
-from dataclasses import dataclass
 from html import escape
 from typing import Annotated, Literal
 
 import nh3
 from pydantic import BaseModel, ConfigDict, Field
-
-from app.modules.lead_magnets.providers.sanity.images import resized
 
 _STYLES = {
     "normal": "p",
@@ -48,8 +44,6 @@ _ALLOWED_TAGS = {
     "figcaption",
 }
 _ALLOWED_ATTRIBUTES = {"a": {"href", "target"}, "img": {"src", "alt"}}
-# Only chart blocks the server builds itself; pasted HTML never gets to name a file to run.
-_EXHIBIT_ATTRIBUTES = {**_ALLOWED_ATTRIBUTES, "figure": {"data-exhibit", "data-bundle"}}
 
 
 class _Span(BaseModel):
@@ -87,43 +81,19 @@ class ImageBlock(BaseModel):
     alt: str | None = None
 
 
-class ExhibitBlock(BaseModel):
-    model_config = ConfigDict(extra="ignore", populate_by_name=True)
-
-    type_: Literal["exhibit"] = Field(alias="_type")
-    exhibit_id: str = Field(alias="exhibitId")
-    alt: str = ""
-    # Unset reads as live, like a block made before the toggle.
-    live: bool | None = None
+Block = Annotated[TextBlock | ImageBlock, Field(discriminator="type_")]
 
 
-Block = Annotated[TextBlock | ImageBlock | ExhibitBlock, Field(discriminator="type_")]
-
-
-@dataclass(frozen=True)
-class Exhibits:
-    """What an article's chart blocks need: where the live file is, and each chart's still."""
-
-    bundle_url: str
-    images: dict[str, str]
-
-
-def sanitize(html: str, *, exhibits: bool = False) -> str:
+def sanitize(html: str) -> str:
     return nh3.clean(
         html,
         tags=_ALLOWED_TAGS,
-        attributes=_EXHIBIT_ATTRIBUTES if exhibits else _ALLOWED_ATTRIBUTES,
+        attributes=_ALLOWED_ATTRIBUTES,
         url_schemes={"http", "https", "mailto"},
-        attribute_filter=_resize_images,
     )
 
 
-def _resize_images(tag: str, attribute: str, value: str) -> str:
-    # Pasted and rich-text images alike, so neither can fail the Webflow write.
-    return resized(value) if (tag, attribute) == ("img", "src") else value
-
-
-def to_html(blocks: list[Block], exhibits: Exhibits | None = None) -> str:
+def to_html(blocks: list[Block]) -> str:
     out: list[str] = []
     # Open list tags, innermost last; each still has an unclosed <li>.
     lists: list[str] = []
@@ -145,32 +115,12 @@ def to_html(blocks: list[Block], exhibits: Exhibits | None = None) -> str:
             if block.url:
                 alt = escape(block.alt or "")
                 out.append(f'<figure><img src="{escape(block.url)}" alt="{alt}"></figure>')
-        elif isinstance(block, ExhibitBlock):
-            out.append(_exhibit(block, exhibits))
         else:
             tag = _STYLES.get(block.style, "p")
             out.append(f"<{tag}>{_inline(block)}</{tag}>")
     while lists:
         out.append(f"</li></{lists.pop()}>")
-    return sanitize("".join(out), exhibits=True)
-
-
-def page_marker(bundle_url: str, *, hide_header: bool) -> str:
-    """Where an article's whole-page HTML file mounts; only the server writes one."""
-    page = ' data-page="bare"' if hide_header else " data-page"
-    return f'<figure{page} data-bundle="{escape(bundle_url)}"></figure>'
-
-
-def _exhibit(block: ExhibitBlock, exhibits: Exhibits | None) -> str:
-    # No still yet means the sync hasn't captured it; the chart is left out, never a broken image.
-    still = exhibits.images.get(block.exhibit_id) if exhibits else None
-    if exhibits is None or not still:
-        return ""
-    bundle = f' data-bundle="{escape(exhibits.bundle_url)}"' if block.live is not False else ""
-    return (
-        f'<figure data-exhibit="{escape(block.exhibit_id)}"{bundle}>'
-        f'<img src="{escape(still)}" alt="{escape(block.alt)}"></figure>'
-    )
+    return sanitize("".join(out))
 
 
 def _inline(block: TextBlock) -> str:

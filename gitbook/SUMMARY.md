@@ -50,7 +50,7 @@
   * [Buyer Network](technical-documentation/lead-tools-buyer-network.md)
   * [Get Started](technical-documentation/lead-tools-get-started.md)
   * [Gated reports](technical-documentation/lead-tools-reports.md)
-  * [Sanity and Webflow publishing](technical-documentation/lead-tools-publishing.md)
+  * [Report publishing from Sanity](technical-documentation/lead-tools-publishing.md)
   * [Website analytics](technical-documentation/lead-tools-analytics.md)
   * [Website API access](technical-documentation/lead-tools-website-api.md)
 * [Security and data handling](technical-documentation/security.md)

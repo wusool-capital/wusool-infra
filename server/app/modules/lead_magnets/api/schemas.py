@@ -617,12 +617,12 @@ class ReportResponse(BaseModel):
 
 
 class SanityWebhookBody(BaseModel):
-    """The projection configured on the Sanity webhook (`sanity/README.md`):
+    """The projection configured on the Sanity webhook (`DEPLOYMENT.md`):
     `slug` is null on delete or unpublish; `previousSlug` differs on a rename;
-    `type` is the document type, absent on a webhook not yet updated for articles."""
+    `type` is the document type; only a report needs work, so any other type is ignored."""
 
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
-    type: Literal["report", "insights"] = "report"
+    type: str = "report"
     slug: str | None = None
     previous_slug: str | None = Field(default=None, alias="previousSlug")

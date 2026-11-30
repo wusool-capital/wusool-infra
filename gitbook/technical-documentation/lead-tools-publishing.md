@@ -1,97 +1,76 @@
-# Sanity and Webflow publishing
+# Report publishing from Sanity
 
 ## What it does
 
-Editors write gated reports and Insights articles in the Wusool Reports
-Studio (Sanity). Publishing there updates wusoolcapital.com automatically:
-reports get a card in Webflow's Reports collection, and articles become
-Webflow Insights items.
+Editors write gated reports and Insights articles in the Wusool Capital Studio. It belongs to
+the **Wusool Website** Sanity project (`qjvm6ww8`, dataset `production`). The Studio's source
+is `studio/` in the website repository.
 
-## How a report publish works
+The website reads Sanity directly, so it builds the `/reports` and `/insights` pages itself.
+The Toolkit has one job: it prepares each report's gated page and PDF.
 
-![How a Sanity publish reaches the website](../.gitbook/assets/sanity-publish.svg)
+## What happens on a publish
 
-1. Sanity calls the signed **`POST /reports/webhooks/sanity`** webhook. The
-   server replies 202 at once and syncs in the background, so Sanity never
-   times out and retries. Signatures older than 10 minutes are rejected.
-2. **Render.** Some exported reports draw their pages with JavaScript. The
-   server opens each new version once in headless Chromium, with the network
-   blocked, one render at a time, and a 30-second cap. It saves the drawn
-   page and the preview cut back to Sanity. Readers are only ever served this
-   stored copy.
+1. The editor publishes in the Studio. Two things start at once.
+2. **The website.** A Sanity webhook starts the website's build and deploy. It takes about two
+   minutes. A Sanity Function unticks the other banner or featured pin.
+3. **The Toolkit.** A second webhook calls the signed **`POST /reports/webhooks/sanity`**. The
+   server replies 202 at once and works in the background. Signatures older than 10 minutes are
+   rejected. Any document type other than a report is ignored.
+4. **Render.** Some exported reports draw their pages with JavaScript. The server opens each new
+   version once in headless Chromium, with the network blocked, one render at a time, and a
+   30-second cap. A report uploaded as an `.html` file is downloaded from Sanity's CDN first.
+   Only this dataset's files are fetched, up to 20 MB.
+5. **Pictures.** Each embedded picture is uploaded to Sanity as an image and linked by URL,
+   because Sanity rejects a save over 4 MB.
+6. **Gate.** The cut follows **Free pages**: one by default, and never the last page. A rich
+   text report becomes a styled A4 page first and is cut at 75% locked.
+7. **PDF.** The server prints the full report once per version and uploads it to Sanity.
+8. **Save.** The server saves `renderedHtml`, `renderedPreviewEnd`, `renderedFrom` and
+   `renderedPdf` on the report. The webhook filter ignores these writes. Each one still starts
+   one more harmless website deploy.
+9. **Cache.** The server refreshes its cached copy of the report. A rename or an unpublish
+   refreshes the old slug too.
 
-   The cut follows the editor's **Free pages** setting: one by
-   default, and never the last page. Changing it renders the report again.
-   A report uploaded as an `.html` file instead of pasted (`htmlFile`) is
-   downloaded from Sanity's CDN first: only this dataset's files, up to 20 MB.
-   The saved page has no embedded pictures. Each one is uploaded to Sanity
-   as an image and linked by URL, because Sanity rejects a save over 4 MB.
-3. **Rich text reports** become a styled A4 page first, cut at the editor's
-   **Locked share** (75% by default). Then they follow the same path.
-4. **Card.** The server creates or updates the report's card in Webflow's
-   Reports collection. Its SEO title, description and share title come from
-   the report's SEO tab, or the title and excerpt when blank. Cards go live without a Webflow site publish.
+A failed sync is only logged. Publishing the report again repairs it. A newer render always
+wins over an older one that finishes late.
 
-A failed sync is only logged; republishing the report repairs it. A newer
-render always wins over an older one that finishes late. The webhook returns
-503 until Sanity and Webflow credentials are all configured.
+## What a reader sees
 
-## Pins
+1. `/reports/<slug>` on the website loads `embed.js` from the Toolkit.
+2. The Toolkit serves the stored preview. Nothing is rendered per reader.
+3. The reader fills in the form and gets an emailed code. The right code returns the whole
+   report and sets a cookie.
+4. **Download PDF** is a redirect to the stored file. It needs the cookie. It answers 503
+   until the PDF exists.
 
-Two pins are kept in step between Sanity and Webflow:
+## Order and failures
 
-- **Pin to home page banner** (reports): the "Just released" bar on the
-  home page. Its link wording is the report's **Banner button text**; the
-  sync always writes it (blank becomes "Get the report", plus an arrow).
-- **Pin to top of /insights** (articles): the featured article.
+- A new report's page appears after the website's deploy, about two minutes. Its gated copy
+  appears after the Toolkit's render, which can take a minute or two. Until then the report
+  page shows nothing to read.
+- A missing PDF only affects the download. Publishing again prints it.
+- The website's build stops for every page if a published report lacks its SEO title, SEO
+  description or excerpt. An Insights article needs an H1 as well.
+- The Free plan allows two Sanity webhooks, and the website uses one. Dev has no slot left, so
+  test there by running `backfill_report_pdfs.py`.
 
-Taking a pin unticks it everywhere else, in Sanity and Webflow. If two
-editors pin at once, the later edit wins. The server never refills an empty
-pin: the banner shows nothing, and the `/insights` featured block shows the
-newest article. The top of `/reports` isn't pinned; it always shows the
-newest report.
+## Studio fields
 
-## Insights articles
-
-The same webhook carries Insights articles, which aren't gated.
-
-- Bodies, written as rich text or pasted HTML, are sanitized against an
-  allow-list. Webflow's API would otherwise store scripts as-is.
-- Items the server creates are marked as Sanity-managed. It never updates or
-  unpublishes an item without that mark, so a hand-written article with the
-  same slug is skipped.
-- A Sanity article's **Pin to top of /insights** clears every other pin on
-  the site, hand-written articles included.
-- Hiding articles stays in Webflow.
-- An article can carry an HTML file and chart blocks. The server captures a
-  still image of each chart with Chromium and stores it on the article.
-  The Webflow page shows the still, and `embed.js` with `data-tool="insight"`
-  swaps in the live chart as the reader scrolls to it. The Insights page
-  template needs that script added by hand.
-- An article written as **HTML file as the whole page** gets a
-  `<figure data-page data-bundle>` marker as its Webflow body. Below it goes
-  the page's text, read by Chromium. The same `embed.js` script mounts the file in
-  a sandboxed frame, a full screen tall under the site header. It hides the
-  template's article body once the file has drawn. With **Hide header and
-  author details**, the marker is `data-page="bare"` and the whole article
-  section goes, title and author row included.
-- Links inside a report or article frame open in a new tab. Followed in
-  place, they showed a blank page, because the website refuses to load in a
-  frame.
+The Studio's report type has no `lockedPercent`, `bannerCtaText` or `renderedPdf`. Rich reports
+lock 75%. The banner is the website's. The PDF link is saved in `renderedPdf`, which Studio
+shows as an unknown field.
 
 ## Known gaps
 
-- Sanity's Free-plan dataset is public. This is an accepted risk, described
-  in the Studio's README.
-- The Studio README notes the webhooks were created disabled and without a
-  secret. Check in Sanity that both are enabled and signed.
-- Rendering adds headless Chromium to the server image, and a render peaks at
-  about 300 MB of memory.
-- A published report picks up changes to the report page's layout only when
-  it is republished.
+- Sanity's Free-plan dataset is public. This is an accepted risk, described in the Studio's
+  README.
+- Rendering adds headless Chromium to the server image. A render peaks at about 300 MB of
+  memory.
+- A published report picks up changes to the report page's layout only when it is published
+  again.
 
 ## Code
 
-`server/app/modules/lead_magnets`: the `insights_report` and
-`insights_article` folders under `application`, and the `sanity`, `webflow`,
-and `chromium` providers. The Studio itself is in `sanity/` at the repo root.
+`server/app/modules/lead_magnets`: the `insights_report` folders under `application`, and the
+`sanity` and `chromium` providers.

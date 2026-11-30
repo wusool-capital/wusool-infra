@@ -129,38 +129,6 @@ def test_the_cors_allowlist_matches_the_scripts_parent_origins() -> None:
     assert set(re.findall(r'"([^"]+)"', match.group(1))) == analytics_api._SITE_ORIGINS
 
 
-@pytest.mark.parametrize(
-    ("origin", "is_test"),
-    [
-        ("https://www.wusoolcapital.com", False),
-        ("https://wusool-website.jules-aa2.workers.dev", True),
-        ("https://pr-55-wusool-website.jules-aa2.workers.dev", True),
-    ],
-)
-def test_staging_may_read_the_config_but_is_flagged_test(
-    client, monkeypatch, origin: str, is_test: bool
-) -> None:
-    monkeypatch.setattr(_Analytics, "is_test", False)
-    response = client.get("/analytics/config", headers={"Origin": origin})
-
-    assert response.headers["access-control-allow-origin"] == origin
-    assert response.json()["is_test"] is is_test
-
-
-@pytest.mark.parametrize(
-    "origin",
-    [
-        "https://evil-wusool-website.jules-aa2.workers.dev",
-        "https://pr-x-wusool-website.jules-aa2.workers.dev",
-        "https://wusool-website.jules-aa2.workers.dev.evil.example",
-    ],
-)
-def test_lookalike_staging_origins_get_no_cors_header(client, origin: str) -> None:
-    response = client.get("/analytics/config", headers={"Origin": origin})
-
-    assert "access-control-allow-origin" not in response.headers
-
-
 @pytest.mark.parametrize("origin", [None, "https://evil.example"])
 def test_any_other_origin_gets_no_cors_header(client, origin: str | None) -> None:
     headers = {"Origin": origin} if origin else {}

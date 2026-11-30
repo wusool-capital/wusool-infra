@@ -318,28 +318,8 @@
       ],
       "sources": [
         {
-          "path": "sanity/README.md",
-          "label": "Reports Studio"
-        }
-      ]
-    },
-    {
-      "id": "webflow",
-      "type": "external",
-      "label": "Webflow CMS",
-      "sublabel": "Reports + Insights",
-      "pos": [
-        40,
-        660
-      ],
-      "size": [
-        170,
-        56
-      ],
-      "sources": [
-        {
-          "path": "server/app/modules/lead_magnets/providers/webflow/reports_cms.py",
-          "label": "Reports card sync"
+          "path": "server/app/modules/lead_magnets/DEPLOYMENT.md",
+          "label": "Report webhook setup"
         }
       ]
     },
@@ -563,14 +543,6 @@
     },
     {
       "from": "toolkit",
-      "to": "webflow",
-      "label": "report card sync",
-      "variant": "dashed",
-      "fromSide": "bottom",
-      "toSide": "right"
-    },
-    {
-      "from": "toolkit",
       "to": "posthog",
       "label": "report + lead events",
       "variant": "dashed",
@@ -683,7 +655,7 @@
       "title": "One Toolkit process",
       "items": [
         "Serves Slack, the web find-match app, the Engine's Buyers and Sellers pages (behind Cloudflare Access), the Claude MCP connector, Scribe, the lead tools, and Attio and Sanity webhooks",
-        "Renders and gates reports, prints each report PDF once at publish; syncs Webflow cards",
+        "Renders and gates reports, prints each report PDF once at publish",
         "Reads Jules's and Ramzy's Gmail and Calendar metadata into PostgreSQL and writes last interaction and connection strength to Attio and creates new contacts from email and rolls interactions up to Deals (the interactions loop, on in production only)"
       ]
     },

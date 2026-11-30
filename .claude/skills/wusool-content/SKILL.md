@@ -6,8 +6,8 @@ description: Create and publish a Wusool report or Insights article in Sanity, o
 # Wusool content: reports and insights to Sanity
 
 Turns an attached file or pasted text into a report or Insights article in the Wusool
-Reports & Insights Sanity project (`itidwo8t`, dataset `production`). Claude writes a
-draft and publishes only when the person approves. They never need to open the Studio.
+website Sanity project, **Wusool Website** (`qjvm6ww8`, dataset `production`). Claude writes
+a draft and publishes only when the person approves. They never need to open the Studio.
 
 Made for Claude chat; also works in Cowork and Claude Code. Every file named below sits
 in this skill's folder.
@@ -40,18 +40,16 @@ queries in these files exactly.
 Stop at the first check that fails and help the person fix it.
 
 1. **Sanity connector.** Call its **whoami** tool, then **list projects**. If either
-   fails, or `itidwo8t` isn't listed, tell the person:
+   fails, or `qjvm6ww8` isn't listed, tell the person:
    > Add Sanity as a custom connector (`https://mcp.sanity.io`) in Claude's settings,
    > or ask your Claude org owner to add it for everyone. Sign in with the Sanity account
-   > that can open Wusool Reports & Insights, then start a new chat.
+   > that is a member of the Wusool Website project (ask Jules to add you), then start a
+   > new chat.
 
    Refer to connector tools by what they do: name prefixes differ between apps.
 2. **Code tool.** Checks and uploads run in Claude's code tool. If it's off, ask them to
    turn on **Code execution and file creation** in Claude's settings (Capabilities), or
    ask their org owner.
-3. **Webflow connector (optional).** Without it, the Webflow address and duplicate
-   checks can't run; say so in one line when one is skipped.
-
 Uploads also need the code tool to reach `mcp.sanity.io`, checked at the first upload
 (see **Upload a file** in `reference.md`).
 
@@ -67,7 +65,9 @@ at the draft". A request to create a draft is not approval to skip them.
    **Don't publish**, stop and ask whether to go ahead.
 4. Ask for the **staff fields** (see `reference.md`) in one message: the short table,
    then "Still blank: … Leave these blank?". Wait for an explicit OK. Never invent a
-   value or write placeholder content.
+   value or write placeholder content. The SEO title, SEO description, excerpt and (for
+   an insight) H1 can't stay blank: a published page without them stops the whole site's
+   next update.
 5. Only then upload files and create the draft.
 6. Report briefly: what was created, the link, fields left blank, and anything that
    went wrong.
@@ -102,5 +102,5 @@ follow `blog-worthiness.md` alone and stop at its verdict: no draft.
 - Publish without the person's approval for that document, or unpublish or delete
   anything.
 - Paste a large file into the conversation or into a tool call: upload it.
-- Write `renderedHtml`, `renderedPreviewEnd` or `renderedFrom`.
+- Write `renderedHtml`, `renderedPreviewEnd`, `renderedFrom` or `renderedPdf`.
 - Touch the report `6ea065ae-fae1-4c7e-a3ec-6d67304ccc17` or its draft.
