@@ -31,7 +31,7 @@ verified live. Update it at each handover or significant release.
 | Interactive reports | Delivered |
 | Website analytics and session replay in PostHog, after consent | Delivered; confirm the project setting is on |
 | Reports and Insights articles in the Wusool Website Sanity project, home banner pin | Delivered; confirm the report webhook is live |
-| WusoolScribe 0.8.7 for Apple-silicon Macs, with speaker names and meeting notes | Delivered; ad-hoc signed |
+| WusoolScribe 0.8.8 for Apple-silicon Macs, with speaker names and meeting notes | Delivered; ad-hoc signed |
 | Toolkit host watchdog, memory cap, and recovery alarms | Delivered; confirm alarms live |
 | Monitoring: alarms, security findings, Slack and email routing | Delivered in code; confirm subscriptions live |
 

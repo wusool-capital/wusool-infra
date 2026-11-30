@@ -17,7 +17,7 @@ notepad and the main window edits the notes at a time.
 
 The first push sends the notes as `user_notes` (markdown, at most 50,000
 characters). The server stores them in `meetings.user_notes` and appends
-them to the CRM note, in Attio and in `notes.content`, under an
+them to the CRM note, when one is created, in Attio and in `notes.content`, under an
 **Advisor notes** heading. `meetings.summary` stays the summary alone.
 
 Later edits to a pushed meeting go to `PUT …/user-notes` a few seconds after

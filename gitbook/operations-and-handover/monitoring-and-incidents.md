@@ -15,6 +15,7 @@ can't prove that recipients accepted them.
 | Toolkit watchdog recovery | The host watchdog restarted the stack or rebooted the host after three failed `/health` probes | Email and Slack | The watchdog already did the restart; find out why it was needed |
 | Toolkit app logs silent | The app wrote no log line for 10 minutes | Email and Slack | None |
 | Lead email send failed | An email fails after SES's own retries, at least once in 5 minutes | Email and Slack | The sweeper tries again later |
+| Toolkit history write failed | An activity, deal stage event, or command run row could not be written, at least once in 5 minutes | Email and Slack | None. The action itself succeeded, but the row is lost and can't be backfilled |
 | Nightly Attio resync failed | The production workflow run fails, including when no Toolkit instance is running | Email and Slack | None |
 | Nightly Attio resync heartbeat | No successful run for 30 hours, for example the workflow is disabled or never starts | Email and Slack | None |
 | Interactions Attio sync stale | No clean Attio write round for 30 minutes. Created in production | Email and Slack | None |
