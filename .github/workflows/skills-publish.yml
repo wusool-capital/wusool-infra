@@ -1,0 +1,43 @@
+# Publishes the staff skill files to the skills feed (S3 behind CloudFront) so
+# the stub skill in Claude always reads the current instructions. Runs only on
+# prod, so a skill change reaches staff when it is promoted. See
+# docs/internal/dev/SKILLS_FEED.md.
+name: Skills publish
+
+on:
+  push:
+    branches: [prod]
+    paths:
+      - .claude/skills/wusool-content/**
+      - .github/workflows/skills-publish.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: skills-publish
+  cancel-in-progress: false
+
+env:
+  # Terraform (stacks/skills-feed) owns these; paste from `tofu output` after
+  # that stack is applied.
+  SKILLS_BUCKET: wusool-skills-feed-030179310793
+  SKILLS_ROLE_ARN: arn:aws:iam::030179310793:role/wusool-gha-skills-publish
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/aws-oidc
+        with:
+          role_arn: ${{ env.SKILLS_ROLE_ARN }}
+
+      - name: Sync wusool-content
+        run: |
+          aws s3 sync .claude/skills/wusool-content "s3://${SKILLS_BUCKET}/skills/wusool-content" \
+            --delete --exclude "*" --include "*.md" \
+            --content-type "text/markdown; charset=utf-8"
