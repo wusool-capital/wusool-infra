@@ -49,4 +49,12 @@ Re-send the loader only when its `name`, `description` or the domain changes.
 
 ## Roll back
 
-Restore the previous object version in the bucket, or revert on `prod` and let the workflow run.
+Revert on `prod` and let the workflow run. Or an admin (not CI, whose role cannot list versions)
+restores the previous object version in the bucket.
+
+## Files and the manifest
+
+The workflow publishes every `*.md` in `.claude/skills/wusool-content/` plus a `manifest.txt`
+listing them. The loader downloads what the manifest lists, so a new file needs no loader change.
+The workflow refuses to run if one of the five core files is missing, because `--delete` would
+otherwise empty the feed.

@@ -46,13 +46,19 @@ resource "aws_s3_bucket_versioning" "skills" {
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "skills" {
-  bucket = aws_s3_bucket.skills.id
+  bucket     = aws_s3_bucket.skills.id
+  depends_on = [aws_s3_bucket_versioning.skills]
+
   rule {
     id     = "expire-noncurrent-versions"
     status = "Enabled"
     filter {}
     noncurrent_version_expiration {
       noncurrent_days = 90
+    }
+    # --delete syncs leave delete markers; clear them once no versions remain.
+    expiration {
+      expired_object_delete_marker = true
     }
   }
 }

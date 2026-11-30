@@ -36,8 +36,23 @@ jobs:
         with:
           role_arn: ${{ env.SKILLS_ROLE_ARN }}
 
+      # --delete below would wipe the feed if the folder were renamed or emptied.
+      - name: Require the core skill files
+        working-directory: .claude/skills/wusool-content
+        run: |
+          for f in SKILL.md reference.md reports.md insights.md blog-worthiness.md; do
+            test -s "$f" || { echo "::error::missing or empty $f"; exit 1; }
+          done
+
       - name: Sync wusool-content
         run: |
           aws s3 sync .claude/skills/wusool-content "s3://${SKILLS_BUCKET}/skills/wusool-content" \
             --delete --exclude "*" --include "*.md" \
             --content-type "text/markdown; charset=utf-8"
+
+      # The loader reads this list, so a new .md file needs no loader change.
+      - name: Publish manifest
+        run: |
+          ls .claude/skills/wusool-content/*.md | xargs -n1 basename > manifest.txt
+          aws s3 cp manifest.txt "s3://${SKILLS_BUCKET}/skills/wusool-content/manifest.txt" \
+            --content-type "text/plain; charset=utf-8"
