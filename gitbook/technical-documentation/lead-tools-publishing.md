@@ -57,9 +57,8 @@ wins over an older one that finishes late.
 
 ## Studio fields
 
-The Studio's report type has no `lockedPercent`, `bannerCtaText` or `renderedPdf`. Rich reports
-lock 75%. The banner is the website's. The PDF link is saved in `renderedPdf`, which Studio
-shows as an unknown field.
+The Studio's report type has no `lockedPercent` or `bannerCtaText`. Rich reports lock 75%, and
+the banner is the website's. The PDF link is saved in the read-only, hidden `renderedPdf` field.
 
 ## Known gaps
 
