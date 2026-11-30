@@ -3,7 +3,7 @@
 This module ships inside the existing toolkit container — there is no
 separate build, image, or service to stand up. Deploy = merge to `dev`/
 `main`, let `_deploy.yml` build and roll the toolkit stack, then do the
-one-time, human steps below (secrets, DNS, Webflow). Re-deploys after that
+one-time, human steps below (secrets, DNS, the website embed). Re-deploys after that
 are just merges; nothing below repeats except the "when it changes" items.
 
 ## 1. What ships automatically
@@ -69,7 +69,7 @@ already default correctly):
   Set it to the tools host itself before going live — e.g.
   `https://tools.wusoolcapital.com` in prod — since the tool pages are
   served from that host and their own `fetch()` calls carry it as
-  `Origin`, not the Webflow site's origin. This is not a hard security
+  `Origin`, not the website's origin. This is not a hard security
   boundary (`Origin` is forgeable), just what stops another site spending
   the Bedrock/Firecrawl budget through its own visitors. The same list
   drives CORS (`api/cors.py`) for the Astro website: add its origin
@@ -133,7 +133,7 @@ aws ssm send-command --document-name wusool-toolkit-bootstrap \
 or check `modules/toolkit-ec2` for the SSM document resource name if it's
 been renamed since this was written.)
 
-## 6. Verify before touching Webflow
+## 6. Verify before changing the website
 
 ```bash
 curl -s https://tools.wusoolcapital.com/health
@@ -145,15 +145,18 @@ Submit each tool once against prod and confirm one `tool_runs` row and one
 Attio record land — `is_test` should be `false` in prod (`ATTIO_IS_TEST`
 env var), so don't do this against dev's own data expecting it to mirror.
 
-## 7. Go live in Webflow
+## 7. Embed on the website
 
-Always load `embed.js` with `async`: a synchronous script blocks the whole Webflow page while
+The website (`wusool-website`) loads `embed.js` from `src/layouts/Base.astro` and
+`src/pages/reports/[slug].astro`. The steps below record how each tool first went live.
+
+Always load `embed.js` with `async`: a synchronous script blocks the whole page while
 the toolkit is down, and `defer` still holds up DOM-ready, which the menu waits on (AZM-163).
 
 Each tool page is already final — `embed.js`'s `TOOLS` map points straight
 at `/benchmark/`, `/readiness/`, `/valuation/`, `/buyers/` and
 `/get-started/` on this host; there's no separate "old service" fallback
-left to switch away from. Going live is pasting the snippet into Webflow,
+left to switch away from. Going live was adding the snippet to the site,
 once per tool, **replacing** (not adding to) whatever Render/Vercel/Tally
 embed is there today:
 
@@ -181,8 +184,8 @@ Check the selector against the live markup before pasting: with no matching
 element the script does nothing at all, which looks exactly like a button
 that was never wired up.
 
-Rollback for any tool: revert that one `<script>` tag in Webflow back to
-the old embed. Nothing server-side needs to change.
+Rollback for any tool: revert the website commit that changed its `<script>`
+tag. Nothing server-side needs to change.
 
 ### Gated reports
 
@@ -252,7 +255,7 @@ event is sent. Before it goes live on the site:
 1. Sign the PostHog DPA (EU) and publish privacy wording that names the
    analytics provider and says that visitors who accept tracking have their
    name, email and company linked to their activity.
-2. Install the consent banner and the PostHog snippet in Webflow. The banner
+2. Install the consent banner and the PostHog snippet on the website. The banner
    must set `localStorage["wusool_analytics_consent"]` to `granted` or
    `denied`, or call `WusoolAnalytics.setConsent(bool)`; see `static/README.md`.
 3. Set `LEAD_MAGNET_PUBLIC_BASE_URL` in the secret's `env` map, then restart
@@ -306,8 +309,8 @@ Nothing to configure for this beyond the two interval settings already in
 ## Summary — first deploy vs. every deploy after
 
 **First deploy only:** §2 (secrets), §3 (allowed-origins/rate config), §4
-(DNS + `toolkit_extra_hostnames`), §5 (bootstrap re-run), §7 (Webflow
-paste).
+(DNS + `toolkit_extra_hostnames`), §5 (bootstrap re-run), §7 (website
+embed).
 
 **Every deploy after that:** merge to `dev`/`main` → `_deploy.yml` does the
 rest automatically. Only repeat §5 if a future change edits

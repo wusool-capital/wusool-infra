@@ -44,8 +44,8 @@ class Settings(SecretsManagerSettings):
     # it, matching `matching_engine`'s own handling of the same key.
     firecrawl_api_key: str | None = None
 
-    # Space-separated, CSP syntax. Who may *embed* a tool page — the Webflow
-    # site, not this host.
+    # Space-separated, CSP syntax. Who may *embed* a tool page — the website,
+    # not this host.
     lead_magnet_frame_ancestors: str = "https://wusoolcapital.com https://www.wusoolcapital.com"
 
     # Space-separated origins allowed to POST the AI endpoints. Different

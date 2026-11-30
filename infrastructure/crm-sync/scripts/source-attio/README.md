@@ -38,6 +38,12 @@ Run only these public scripts:
 | `backfill-seller-sector.ps1` | Fills `seller_role.sector` (multi-valued, so no fan-out) from the parent org's `sector_focus`, for orgs whose `type` includes `Target` only — on a Target record that column names what the company *is*, which is what a seller's sector means; on an investor record it names what they are hunting. Idempotent, skips an entry that already matches. Wired in as `seller_sector`. `matching_engine`'s seller mapper still reads `organizations.sector_focus`; repoint it only after this has run and been verified. |
 | `validate-attio.ps1` | Compare SOURCE counts with canonical target counts after migration. `buyer_role` is checked at its own grain since the re-grain: distinct parents rather than row count, and uniqueness on the live (parent, vertical) pair rather than on the parent. Read-only. |
 | `validate-notes.ps1` | Independently re-derives the expected Manual+Meeting note set straight from SOURCE (same classification AND same organizations/person eligibility filter as `backfill-notes.ps1` -- a note whose parent Company/Person isn't migrated yet is excluded from "expected", not reported as missing) and diffs it against what's actually in the `note` object, by `legacy_note_id`, `note_type`, and `content`. Reports specific missing/extra/mismatched records, not just aggregate counts. Read-only. |
+| `export-attio-backup.ps1` | Captures the six mirrored Attio entities as raw JSON, so a migration can be rolled back. Read-only; run it before every migration step. |
+| `restore-attio-backup.ps1` | Rolls a migration back from an `export-attio-backup.ps1` capture. |
+| `detach-notes-from-buyer-roles.ps1` | Moves meeting notes off individual `buyer_role` entries and up to the organization. |
+| `normalize-buyer-geography.ps1` | Splits `buyer_role.target_geography` into `target_region` and `target_country`. |
+| `repair-buyer-role-is-active.ps1` | Repairs `buyer_role.is_active` per (organization, vertical), using the same rule as the deployed reconciler. Dry run by default. |
+| `resume-webhook.ps1` | Restores the Attio webhook subscriptions after a sync run was killed before it could resume them. Dry run by default. |
 
 ### Full migration order (`sync-all-within-source.ps1`)
 
@@ -50,9 +56,9 @@ grains it.
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\workflows\crm-sync\scripts\source-attio\sync-all-within-source.ps1                            # dry run, all entities
-.\workflows\crm-sync\scripts\source-attio\sync-all-within-source.ps1 -Parallel -Workers 8 -Apply # full apply
-.\workflows\crm-sync\scripts\source-attio\sync-all-within-source.ps1 -Entities deal              # dry run a subset only
+.\infrastructure\crm-sync\scripts\source-attio\sync-all-within-source.ps1                            # dry run, all entities
+.\infrastructure\crm-sync\scripts\source-attio\sync-all-within-source.ps1 -Parallel -Workers 8 -Apply # full apply
+.\infrastructure\crm-sync\scripts\source-attio\sync-all-within-source.ps1 -Entities deal              # dry run a subset only
 ```
 
 `-Parallel` only actually speeds up `organizations`, `person`, and
@@ -136,7 +142,7 @@ Schema preflight
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
-  -File .\workflows\crm-sync\scripts\source-attio\ensure-schema.ps1
+  -File .\infrastructure\crm-sync\scripts\source-attio\ensure-schema.ps1
 ```
 
 Review missing attributes, wrong types/cardinality, list parents, relationship
@@ -144,7 +150,7 @@ targets, and option drift. Apply approved schema changes only when needed:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
-  -File .\workflows\crm-sync\scripts\source-attio\ensure-schema.ps1 `
+  -File .\infrastructure\crm-sync\scripts\source-attio\ensure-schema.ps1 `
   -Apply
 ```
 
@@ -152,7 +158,7 @@ powershell -NoProfile -ExecutionPolicy Bypass `
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
-  -File .\workflows\crm-sync\scripts\source-attio\sync-objects.ps1 `
+  -File .\infrastructure\crm-sync\scripts\source-attio\sync-objects.ps1 `
   -Limit 0 `
   -Parallel `
   -Workers 4 `
@@ -170,7 +176,7 @@ Run only after the object dry-run has no blocking errors:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
-  -File .\workflows\crm-sync\scripts\source-attio\sync-objects.ps1 `
+  -File .\infrastructure\crm-sync\scripts\source-attio\sync-objects.ps1 `
   -Limit 0 `
   -Parallel `
   -Workers 4 `
@@ -187,27 +193,29 @@ the target's own record ID is its own identity.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
-  -File .\workflows\crm-sync\scripts\source-attio\sync-lists.ps1 `
+  -File .\infrastructure\crm-sync\scripts\source-attio\sync-lists.ps1 `
   -Limit 0 `
   -Workers 3
 ```
 
 ### 5. Apply lists one at a time
 
-Buyer Role:
+Buyer Role is not applied with `sync-lists.ps1`. That script throws unless
+`-IUnderstandThisReflattensBuyerVerticals` is passed, because its `is_active`
+rule ignores verticals. To repair the `is_active` flag, dry-run
+`repair-buyer-role-is-active.ps1` first, then apply a bounded batch:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
-  -File .\workflows\crm-sync\scripts\source-attio\sync-lists.ps1 `
-  -Lists buyer_role -Limit 0 -Workers 3 -Apply `
-  -Confirmation APPLY_ALL_BUYER_ROLE_TO_DEV
+  -File .\infrastructure\crm-sync\scripts\source-attio\repair-buyer-role-is-active.ps1 `
+  -Limit 1 -Apply -Confirmation APPLY_IS_ACTIVE_REPAIR_TO_SOURCE
 ```
 
 Seller Role:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
-  -File .\workflows\crm-sync\scripts\source-attio\sync-lists.ps1 `
+  -File .\infrastructure\crm-sync\scripts\source-attio\sync-lists.ps1 `
   -Lists seller_role -Limit 0 -Apply `
   -Confirmation APPLY_ALL_SELLER_ROLE_TO_DEV
 ```
@@ -219,7 +227,7 @@ is attached to its resolved target Organization parent.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
-  -File .\workflows\crm-sync\scripts\source-attio\validate-attio.ps1
+  -File .\infrastructure\crm-sync\scripts\source-attio\validate-attio.ps1
 ```
 
 The validator is read-only. It compares SOURCE and target object counts. For
@@ -265,7 +273,7 @@ list parents, a count mismatch, or connection to the wrong workspace.
 ## Outputs and recovery
 
 Plans, summaries, worker logs, and conflict reports are written beneath
-`scripts/outputs/attio_migration/`. They are migration evidence, not a staging
+`outputs/attio_migration/` at the repository root (gitignored). They are migration evidence, not a staging
 database. SOURCE/target records are otherwise transformed in process memory.
 
 All commands default to dry-run. Do not interrupt an apply unless necessary;

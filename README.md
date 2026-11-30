@@ -16,11 +16,10 @@ parameterized by environment — not two hand-maintained copies. Today that's:
 
 - **wusool-toolkit** — one EC2 instance running the Slack bot (see `server/`)
   as a Docker container, deployed by immutable ECR digest (built once in CI,
-  never `git clone`+build on the instance). Prod's instance is optional
-  (`create_instance` flag) until a real prod rollout is deliberately switched
-  on.
-- **postgres** — RDS PostgreSQL, dev live, prod provisioned (seeded from a dev
-  snapshot, credentials rotated afterward).
+  never `git clone`+build on the instance). Prod's instance is live
+  (`create_instance = true` in `envs/prod.tfvars`).
+- **postgres** — RDS PostgreSQL, live in dev and prod (prod was seeded from a
+  dev snapshot, credentials rotated afterward).
 
 Both sit behind Systems Manager for administration (no SSH by default),
 Secrets Manager for environment-specific secrets, CloudWatch logs and alarms,
@@ -65,18 +64,21 @@ wusool-infra/
 |   |   |   |-- toolkit/           # Per-env wusool-toolkit stack + its ECR repo
 |   |   |   |-- postgres/          # Per-env RDS stack
 |   |   |   |-- peering/           # VPC peering (scribe dev VPC -> wusool-prod-postgres)
-|   |   |   `-- scribe-updates/    # S3 + CloudFront update feed for the WusoolScribe desktop app
+|   |   |   |-- scribe-updates/    # S3 + CloudFront update feed for the WusoolScribe desktop app
+|   |   |   |-- assets/            # Public S3 bucket for the /bulk-buyer and /bulk-seller template files
+|   |   |   |-- engine-frontend/   # Cloudflare Access in front of the Engine Worker
+|   |   |   `-- skills-feed/       # S3 + CloudFront feed of staff skill files (wusool-content)
 |   |   `-- envs/              # dev.tfvars / prod.tfvars — committed, non-secret per-env config
 |   |-- bedrock-ai/            # AWS Bedrock model access scripts (operator PowerShell, no deploy)
 |   `-- crm-sync/              # Attio <-> PostgreSQL schema, sync scripts, and docs (operator PowerShell, no deploy)
 |-- server/                    # The one deployed Slack bot — modular monolith (FastAPI + Slack Bolt)
 |   |-- Dockerfile             # Built once in CI, pushed to ECR, deployed by digest
-|   |-- main.py                # The real entrypoint — one AsyncApp, all 5 slash commands
+|   |-- main.py                # The real entrypoint — one AsyncApp, all 12 slash commands
 |   |-- alembic/, alembic.ini  # SQLAlchemy schema migrations (schema source of truth)
 |   |-- app/models/            # SQLAlchemy models shared across modules
 |   |-- app/modules/           # matching_engine, ddl_commands, organizations, attio, notifications, utilities
 |   |-- scripts/docs/          # Cross-cutting schema documentation generators
-|   `-- scripts/postgres-sync/ # Attio -> PostgreSQL data sync (dev/ and prod/, operator PowerShell)
+|   `-- scripts/postgres-sync/ # Attio -> PostgreSQL data sync (prod/ and truncate-dev.ps1, operator PowerShell)
 |-- gitbook/                   # GitBook publication root
 |-- docs/                      # Internal documentation index and guides
 |   |-- internal/              # Architecture and developer documentation
@@ -175,9 +177,11 @@ generator script and regenerate it instead.
 Every stack uses a partial S3 backend (`bucket = wusool-tfstate`, region
 `me-central-1` — deliberately different from the `eu-central-1` resources —
 S3 native lock file, encrypted, versioned) keyed as
-`wusool/<env>/<stack>/terraform.tfstate`. `stacks/account` is the one
-exception: it has no `-var-file` and its own single state key, since it owns
-account-wide singletons. See
+`wusool/<env>/<stack>/terraform.tfstate`. Stacks that span both environments
+or serve one shared resource use a single key instead:
+`wusool/account/terraform.tfstate` for `stacks/account`, and
+`wusool/shared/<stack>/terraform.tfstate` for `assets`, `engine-frontend`,
+`peering`, `scribe-updates` and `skills-feed`. See
 [`infrastructure/terraform/README.md`](infrastructure/terraform/README.md) for
 the exact `init -backend-config=...` invocation each stack expects.
 
@@ -284,9 +288,11 @@ branch in their trust policy) — no static AWS keys. The nightly Attio resync
 uses its own narrow `wusool-gha-attio-resync-prod` role, trusted for that
 workflow only. `terraform-plan.yml`
 comments a plan on every pull request; `terraform-ci.yml` runs
-`fmt`/`validate`; `ci.yml` runs `ruff`/`ty`/`pytest` for the `server/` app
-(one project — the root suite plus every module's own suite under
-`app/modules/*/tests/`) and PSScriptAnalyzer for the PowerShell scripts.
+`fmt`/`validate`; `python-quality.yml` runs `ruff` and `ty`,
+`python-unit-tests.yml` and `python-integration-tests.yml` run the `pytest`
+suites for the `server/` app (the root suite plus every module's own suite
+under `app/modules/*/tests/`), and `powershell-quality.yml` runs
+PSScriptAnalyzer on the PowerShell scripts.
 
 **Schema changes go through Alembic** — `server/app/models/` +
 `server/alembic/`, not numbered flat SQL files (see `server/README.md` and
@@ -298,8 +304,8 @@ against the toolkit EC2 instance, since RDS is `publicly_accessible = false`
 and GitHub Actions has no direct network path to it. This runs *before* the
 toolkit app is rolled to its new image, so a failed migration blocks the
 deploy rather than leaving new code running against a schema it doesn't have.
-`ci.yml`'s `alembic-check` job separately catches drift between models and
-migrations on every PR touching `server/**`, against a throwaway Postgres,
+`database-schema.yml` separately catches drift between models and
+migrations on every PR touching `server/alembic/**` or `server/app/models/**`, against a throwaway Postgres,
 before any of that.
 
 The historical flat SQL files (`database/sql/001` through `007`) and the

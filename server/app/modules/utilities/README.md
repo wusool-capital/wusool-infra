@@ -48,7 +48,8 @@ utilities/
 
 `__all__`: `AppError`, `BedrockInvocationError`, `NotFoundError`,
 `ValidationFailedError`, `Money`, `parse_usd_amount`, `retry_with_backoff`,
-`configure_logging`, `log_context`, `IdempotencyStore`,
+`configure_logging`, `log_context`, `EphemeralStore`, `FixedWindowRateLimiter`,
+`InMemoryEphemeralStore`, `get_shared_ephemeral_store`, `IdempotencyStore`,
 `InMemoryIdempotencyStore`, `TaskRunner`, `InProcessTaskRunner`,
 `get_shared_idempotency_store`, `get_shared_task_runner`,
 `check_database_connectivity`, `find_schema_drift`, `get_engine`,

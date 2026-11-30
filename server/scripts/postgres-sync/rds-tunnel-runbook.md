@@ -63,11 +63,9 @@ $env:DATABASE_URL = "postgresql://${user}:${pass}@localhost:15432/wusool_crm?ssl
 
 ## 4. What to run through the tunnel
 
-Schema changes go through Alembic, never a SQL file:
-
-```powershell
-cd server; uv run alembic upgrade head
-```
+Do not run migrations through the tunnel. Migrations reach dev and prod only
+through the deploy workflow (`.github/workflows/_deploy.yml`, step "Run pending
+database migrations").
 
 For prod, the SOURCE Attio -> PostgreSQL sync and its validator:
 

@@ -98,9 +98,13 @@ Replace `<env>` with `dev` or `prod`, and `toolkit` with any stack name (`base`,
 `postgres`). `stacks/account` takes no `-var-file` — it isn't
 per-environment.
 
-In CI, `.github/workflows/_deploy.yml` does exactly this for every per-env
-stack, in order, on every push to `dev`/`prod`. `terraform-plan.yml` does the
-read-only version on every PR and comments the diff.
+In CI, `.github/workflows/_deploy.yml` does this for the per-env `base`,
+`toolkit` and `postgres` stacks, in that order, on every push to `dev`/`prod`.
+It applies a stack only when paths relevant to it changed since that stack's
+last deployed commit (kept in SSM at `/wusool/<env>/<stack>/deployed_sha`).
+A `base`, workflow, or `envs/*.tfvars` change redeploys all three. The other
+stacks are applied out of band. `terraform-plan.yml` does the read-only
+version on every PR and comments the diff.
 
 ## `envs/*.tfvars`
 

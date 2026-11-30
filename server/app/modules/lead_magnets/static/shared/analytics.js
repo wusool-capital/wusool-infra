@@ -3,7 +3,7 @@
  * fetched or loaded until the visitor has accepted tracking; before that,
  * events wait in memory and are dropped if consent never comes.
  *
- * Consent arrives from the parent page (embed.js relays the Webflow banner's
+ * Consent arrives from the parent page (embed.js relays the website banner's
  * choice) or, on a direct visit, from localStorage on this origin. Only
  * names in ALLOWED_PROPS ever leave the page, and no form field is read.
  */
@@ -163,7 +163,7 @@
           window.posthog.init(cfg.key, {
             api_host: cfg.host,
             autocapture: false,
-            // Direct visits only: an embedded tool is already counted by its Webflow page (embed.js).
+            // Direct visits only: an embedded tool is already counted by its website page (embed.js).
             capture_pageview: !framed,
             capture_pageleave: !framed,
             // Replay shows the page as the visitor saw it; requests and console output stay unrecorded.

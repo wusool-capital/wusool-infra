@@ -29,7 +29,7 @@
   // Derived, not hardcoded: the same script works from a dev bare-IP host
   // or the prod hostname without a build-time swap. This is where the
   // child iframe's height messages must come from — not the parent
-  // page's own origin, which is Webflow's.
+  // page's own origin, which is the website's.
   var toolsOrigin = new URL(script.src, window.location.href).origin;
   var analytics = analyticsBridge(toolsOrigin);
 
@@ -63,7 +63,7 @@
   var iframe = document.createElement("iframe");
   // Absolute, built from toolsOrigin — the map's paths are root-relative
   // ("/benchmark/"), which a bare assignment would resolve against the
-  // *parent* page's own origin (Webflow's), not the tools host. That
+  // *parent* page's own origin (the website's), not the tools host. That
   // would silently send the iframe to e.g. wusoolcapital.com/benchmark/
   // instead of the tools server, 404ing on the parent site.
   iframe.src = toolsOrigin + src;
@@ -85,7 +85,7 @@
   var host = script.parentNode;
   host.insertBefore(iframe, script);
   analytics.add(iframe);
-  // Webflow's embed containers ship a fixed `height:100vh` that the iframe
+  // Webflow's embed containers shipped a fixed `height:100vh` that the iframe
   // then overflows, so everything past one screen was painted over by the
   // footer. The iframe sizes itself; the container must just get out of the
   // way, here rather than in the Designer so it cannot silently regress.

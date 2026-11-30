@@ -5,9 +5,9 @@
   [switch]$StrictIsTest
 )
 
-# Prod's equivalent of ../dev/sync-postgres.ps1, but sourced
+# Prod's equivalent of the removed ../dev/sync-postgres.ps1, but sourced
 # from SOURCE Attio's own custom objects (organizations/person/deal, built by
-# workflows/crm-sync/scripts/source-attio/) and the buyer_role/seller_role
+# infrastructure/crm-sync/scripts/source-attio/) and the buyer_role/seller_role
 # lists on them -- NOT from DEV Attio. Prod is deliberately not wired to DEV
 # Attio at all; it mirrors the SOURCE custom objects directly, one hop
 # shorter than the DEV path.

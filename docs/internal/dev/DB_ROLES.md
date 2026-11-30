@@ -52,12 +52,13 @@ no restart can read a login that doesn't exist yet.
    ```bash
    umask 077
    PW=$(openssl rand -hex 24)
+   SECRET_FILE=$(mktemp)
    aws secretsmanager get-secret-value --secret-id /wusool/dev/toolkit \
      --query SecretString --output text \
-     | jq --arg p "$PW" '.app_db_password=$p' > /tmp/toolkit-secret.json
+     | jq --arg p "$PW" '.app_db_password=$p' > "$SECRET_FILE"
    aws secretsmanager put-secret-value --secret-id /wusool/dev/toolkit \
-     --secret-string file:///tmp/toolkit-secret.json
-   rm -f /tmp/toolkit-secret.json
+     --secret-string "file://$SECRET_FILE"
+   rm -f "$SECRET_FILE"
    ```
 
 3. **Create the role.** Open an SSM session on the toolkit instance and run the

@@ -1,9 +1,13 @@
 # Wusool Toolkit Bot
 
-One Slack bot, one process, one token — five commands:
+One Slack bot, one process, one token — twelve commands:
 
 - `/find-match <buyer name>` — the buyer-seller matching workflow
   (`app/modules/matching_engine/`).
+- `/check-buyer` — checks a buyer role for conflicts and missing fields
+  before a match runs (`app/modules/discrepancies/`).
+- `/enrich-seller`, `/enrich-buyer` — fills missing fields from public
+  sources and hands the proposal to the edit modal (`app/modules/enrichment/`).
 - `/edit-seller <name>`, `/edit-buyer <name>` — edit buyer/seller (and their
   organization's) profile fields. Writes to SOURCE Attio first, then Postgres —
   see `app/modules/ddl_commands/README.md` for the full flow and why.
@@ -12,14 +16,18 @@ One Slack bot, one process, one token — five commands:
   seller/buyer role, searching for an existing organization first (attach
   to it) and creating a brand new one only if nothing matched. Same
   Attio-first principle as the edit commands, extended to creates.
+- `/bulk-seller`, `/bulk-buyer` — bulk import (`app/modules/ddl_commands/`).
+- `/toolkit-help`, `/toolkit-status` — answered directly in `main.py`.
 
-`matching_engine` and `ddl_commands` are two modules under `app/modules/`
-for functional modularity only — they are **not** separately deployed. The
-root `main.py` is the one real entrypoint: it builds a single Slack
-`AsyncApp`, registers both modules' command/action/view handlers against
-it, and serves one `POST /slack/events`. Each module also has its own
-`bootstrap.py::create_app()` for running that module standalone (its own
-test suite / isolated dev) — neither is what actually gets deployed.
+The Slack command handlers live in several modules under `app/modules/`
+(`matching_engine`, `ddl_commands`, `discrepancies`, `enrichment`,
+`discovery`). They are for functional modularity only — they are **not**
+separately deployed. The root `main.py` is the one real entrypoint: it builds
+a single Slack `AsyncApp`, registers every module's command/action/view
+handlers against it, and serves one `POST /slack/events`. Five of these
+modules also have a `bootstrap.py::create_app()` for running that module
+standalone (its own test suite / isolated dev) — none of them is what actually
+gets deployed.
 
 ## Why one process, not two
 
@@ -130,7 +138,7 @@ Compose mounts `~/.aws` into the container and passes `AWS_PROFILE` (default
 
 - `GET /health` — liveness, no database dependency.
 - `GET /readiness` (alias `GET /ready`) — confirms database connectivity.
-- `POST /slack/events` — the one Slack callback endpoint for all 5 commands.
+- `POST /slack/events` — the one Slack callback endpoint for all 12 commands.
   Signature-verified by Bolt.
 - `/desktop/*` — the `meetings` module's REST surface for the WusoolScribe
   desktop app (transcript ingestion, summarization, status polling), a
@@ -142,7 +150,7 @@ Compose mounts `~/.aws` into the container and passes `AWS_PROFILE` (default
 
 ### Configuring the Slack app
 
-One Slack app for all 5 commands — see `docs/internal/dev/SLACK_APP_SETUP.md` at the
+One Slack app for all 12 commands — see `docs/internal/dev/SLACK_APP_SETUP.md` at the
 repo root for the full checklist (Slash Commands table, Interactivity URL,
 OAuth scopes, signing secret). `ddl_commands` also needs `ATTIO_API_KEY`/
 `ATTIO_WEBHOOK_SECRET` (SOURCE Attio write access + webhook signing) alongside
@@ -170,25 +178,31 @@ server/
 ├── pyproject.toml        # single uv project — no workspace, no path dependencies
 ├── Dockerfile             # the one deployed image
 ├── docker-compose.yml     # local dev: this bot + Postgres + one-shot migration
+├── checks.sh              # the CI gates, runnable locally
 ├── alembic/, alembic.ini  # schema migrations, owned by this repo
 ├── app/
 │   ├── models/            # SQLAlchemy models shared across modules
 │   └── modules/
-│       ├── matching_engine/   # /find-match
-│       ├── discrepancies/       # /check-buyer
-│       ├── ddl_commands/        # /edit-seller, /edit-buyer, /add-seller, /add-buyer
-│       ├── crm/                     # /api/v1 buyer and seller roles for the Engine (reads; writes via ddl_commands)
-│       ├── engine/                  # /api/v1/views: the Engine's page payloads, composed from crm
-│       ├── meetings/              # /desktop/* — desktop-app transcript summarization
-│       ├── mcp/                     # /mcp — Wusool MCP for Claude (find/add/edit/bulk import)
-│       ├── auth/                    # Sign in with Slack (web app, MCP) and the Cloudflare Access check (Engine)
-│       ├── organizations/           # shared Organization persistence
-│       ├── activities/                # business-event history (activities index, vocabulary, recorder)
-│       ├── google_workspace/            # Gmail and Calendar access (service account, delegation)
-│       ├── interactions/                  # last interaction from Gmail and Calendar (read-only so far)
-│       ├── attio/                     # Attio vendor integration
-│       ├── notifications/               # cross-module Slack notifier Port
-│       └── utilities/                     # cross-cutting infra (logging, retry, Money, DB wiring)
+│       ├── matching_engine/   # /find-match, web app at /app
+│       ├── discrepancies/     # /check-buyer
+│       ├── enrichment/        # /enrich-seller, /enrich-buyer
+│       ├── discovery/         # finds sellers outside the CRM via public search
+│       ├── ddl_commands/      # /edit-seller, /edit-buyer, /add-seller, /add-buyer, /bulk-*
+│       ├── crm/               # /api/v1 buyer and seller roles for the Engine (reads; writes via ddl_commands)
+│       ├── engine/            # /api/v1/views: the Engine's page payloads, composed from crm
+│       ├── record_filters/    # which buyer, seller and company columns can be filtered, and the SQL
+│       ├── benchmark_data/    # GCC SME Benchmark peer dataset in Postgres
+│       ├── lead_magnets/      # the five lead-magnet tools and their AI endpoints
+│       ├── meetings/          # /desktop/* — desktop-app transcript summarization
+│       ├── mcp/               # /mcp — Wusool MCP for Claude (find/add/edit/bulk import)
+│       ├── auth/              # Sign in with Slack (web app, MCP) and the Cloudflare Access check (Engine)
+│       ├── organizations/     # shared Organization persistence
+│       ├── activities/        # business-event history (activities index, vocabulary, recorder)
+│       ├── google_workspace/  # Gmail and Calendar access (service account, delegation)
+│       ├── interactions/      # last interaction from Gmail and Calendar (read-only so far)
+│       ├── attio/             # Attio vendor integration
+│       ├── notifications/     # cross-module Slack notifier Port
+│       └── utilities/         # cross-cutting infra (logging, retry, Money, DB wiring)
 └── tests/                 # merged-app dispatch + cross-module architecture tests
 ```
 

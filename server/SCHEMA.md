@@ -1,18 +1,19 @@
 # `wusool_crm` Postgres schema reference
 
-Generated from `wusool_db/models/*.py` (2026-08-29) — that package is the
+Generated from `app/models/*.py` (2026-08-29) — that package is the
 source Alembic's `--autogenerate` diffs against, so it is the closest thing
 this repo has to a single source of truth for the schema. Current Alembic
-head: **`e1f7a3c95b28`** (`add_organizations_lead_source_detail`).
+head: **`ded7cf3cd954`** (`retire_legacy_vector_tables`).
 
 **Two tiers of confidence — read this before trusting any table below:**
 
 - **Confirmed** tables were mapped from a real, applied DDL history (Stage
   1-3 of the Alembic migration, or a hand-written migration in this repo) and
   are not flagged as drafts anywhere in their source file.
-- **Static-analysis draft** tables (10, marked below) were derived by reading
-  `database/sql/00*.sql` end-to-end, *not* from a live-database reflection —
-  see `wusool_db/models/_static_analysis_notice.py` for the full caveat.
+- **Static-analysis draft** tables (11, marked below) were derived by reading
+  the historical `database/sql/00*.sql` files (since removed) end-to-end, *not*
+  from a live-database reflection — see `app/models/_static_analysis_notice.py`
+  for the full caveat.
   Whoever runs the still-pending "Stage 4" live-DB reflection must diff each
   one against a real `psql \d` / `sqlalchemy.inspect()` before trusting it for
   `alembic stamp head`. `buyer_intel`, `vertical_kb` and `graph_edges`, the
@@ -27,11 +28,16 @@ Money-shaped JSONB columns (marked below) hold either `{"amount": ...,
 **Postgres-only**: no Attio attribute corresponds to it. The webhook's delete
 handlers stamp it when a record is deleted in Attio, and every upsert resets it
 to `NULL` when that record reappears, so any query over live data must filter
-`removed_at IS NULL`. Nothing hard-deletes these rows — their `ON DELETE
-CASCADE` children (`deal_stage_events`, `documents`, `match_results`) are
-computed in Postgres and could not be rebuilt from Attio, and
-`notes.{buyer,seller}_role_id` / `tool_runs.{buyer,seller}_role_id` declare no
-`ON DELETE` at all, so a hard delete of a referenced role would raise instead.
+`removed_at IS NULL`. Nothing hard-deletes these rows in normal operation.
+Two exceptions: the prod sync
+(`server/scripts/postgres-sync/prod/sync-source-to-prod.ps1`) deletes `deals`,
+`buyer_roles` and `seller_roles` rows that SOURCE no longer has, and refuses to
+run if SOURCE returns none; and `prod/purge-soft-deleted.sql` is a manual script
+that hard-deletes soft-deleted rows. Hard deletes matter because their
+`ON DELETE CASCADE` children (`deal_stage_events`, `documents`,
+`match_results`) are computed in Postgres and could not be rebuilt from Attio,
+and `notes.{buyer,seller}_role_id` / `tool_runs.{buyer,seller}_role_id` declare
+no `ON DELETE` at all, so a hard delete of a referenced role would raise instead.
 
 ---
 
@@ -301,16 +307,17 @@ write is logged and never fails the command.
 | removed_at | timestamptz | yes | | Postgres-only soft-delete marker; no Attio attribute behind it |
 | created_at | timestamptz | no | `now()` | |
 
-Populated by `workflows/crm-sync/scripts/source-attio/backfill-notes.ps1`
-from SOURCE Attio's `note` custom object, via a not-yet-built
-`database/sync-notes-from-source.ps1`. Replaces the notes fields formerly
-scattered across `organizations`/`person`/`buyer_roles`.
+Populated from SOURCE Attio's `note` custom object by
+`server/scripts/postgres-sync/prod/sync-notes-from-source.ps1`, which runs
+after `sync-source-to-prod.ps1`. The SOURCE-side backfill script is
+`infrastructure/crm-sync/scripts/source-attio/backfill-notes.ps1`. Replaces
+the notes fields formerly scattered across `organizations`/`person`/`buyer_roles`.
 
 ### `meetings` (`meeting.py`)
 
 Written by Scribe (its own standalone Postgres/Alembic chain) and, for the
-desktop-push columns below, by this repo's own (forthcoming) `meetings`
-module. DDL: `database/sql/005_meetings.sql`.
+desktop-push columns below, by this repo's `meetings` module. Created by
+Alembic revision `87320bb9dc8d` (`create_all_tables`).
 
 | Column | Type | Nullable | Default | Notes |
 |---|---|---|---|---|
@@ -573,9 +580,9 @@ Written right after the create, so a retry never creates the record twice.
 
 ## Static-analysis draft tables
 
-Derived from `database/sql/00*.sql` end-to-end, not a live reflection — see
-`wusool_db/models/_static_analysis_notice.py`. Confirm each against a real
-`psql \d` before relying on it for `alembic stamp head`.
+Derived from the historical `database/sql/00*.sql` files (since removed)
+end-to-end, not a live reflection — see `app/models/_static_analysis_notice.py`.
+Confirm each against a real `psql \d` before relying on it for `alembic stamp head`.
 
 ### `users` (`user.py`)
 
