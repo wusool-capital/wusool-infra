@@ -49,18 +49,30 @@ Articles are not gated.
 Reports and Insights articles, straight from a Claude chat. No Sanity Studio
 needed.
 
-### One-time setup (about 5 minutes)
+### One-time setup for the organization owner
+
+Done once, for everyone in the Claude organization.
+
+1. In **Settings → Connectors**, add the custom connector
+   `https://mcp.sanity.io`.
+2. In **Organization settings → Capabilities → Code execution**, turn on
+   **Code execution and file creation** for everyone, with network egress on.
+3. In the same place, under **Additional allowed domains**, add
+   `d2f79t30q3y6bu.cloudfront.net` and `mcp.sanity.io`. The first lets the
+   skill load its latest instructions; the second lets it upload files.
+
+### One-time setup for each person (about 5 minutes)
 
 1. Make sure you have a **Sanity account** in the **Wusool Website**
    project. If you don't, ask the tech team (tech@wusoolcapital.com).
-2. In Claude, open **Settings → Connectors (Select Discover)**, connect
-   **Sanity** and sign in with that account.
-3. Save the **wusool-content.zip** file you were sent. In Claude, open
-   **Customize → Skills**, upload the zip as it is (don't unzip it), and turn
-   **wusool-content** on. You only do this once: the skill loads its latest
-   instructions itself, so you won't be sent a new zip when it changes.
-4. Open **Settings → Capabilities** and turn on **Code execution and file
-   creation**.
+2. In Claude, open **Settings → Connectors**, connect **Sanity** and sign in
+   with that account. If Sanity asks for an organization, choose the one
+   with the Wusool Website project, not the old one.
+3. Save the **wusool-content-loader.zip** file you were sent. In Claude, open
+   **Customize → Skills** and remove any older **wusool-content** skill.
+   Upload the zip as it is (don't unzip it), and turn **wusool-content** on. You only
+   do this once: the skill loads its latest instructions itself, so you won't
+   be sent a new zip when it changes.
 
 ### Publish a report or an article
 
@@ -86,10 +98,8 @@ or `wusoolcapital.com/insights/<slug>`.
   team.
 
 {% hint style="info" %}
-**For the tech team:** allow two domains under **Organization settings →
-Capabilities → Code execution → Additional allowed domains**, with network
-egress on. Uploads need `mcp.sanity.io`. Loading the skill's instructions needs
-the skills feed domain (`distribution_domain_name` from the `skills-feed`
-stack). Skill changes reach staff when they are promoted to `prod`. See
+**For the tech team:** `d2f79t30q3y6bu.cloudfront.net` is the `skills-feed`
+stack's `distribution_domain_name`. Skill changes reach staff when they are
+promoted to `prod`. See
 [Skills feed](https://github.com/wusool-capital/wusool-infra/blob/dev/docs/internal/dev/SKILLS_FEED.md).
 {% endhint %}
