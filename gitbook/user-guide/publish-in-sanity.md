@@ -11,7 +11,9 @@ article or a smaller change takes under 5 minutes.
 
 1. Create a **Report**. Fill in the title, slug and excerpt.
 2. In the **Tools app** tab, upload the exported report as **HTML bundle**, or write it in
-   **Body**. Set **Body Format** to `html` or `rich` to match.
+   **Body**. Set **Body Format** to `html` or `rich` to match. An HTML bundle can be at most
+   20 MB. A larger file shows "HTML bundle is … MB, the most is 20 MB", and **Publish** stays
+   off until you upload a smaller one. Export it again with smaller images.
 3. For an HTML bundle, **Free Pages** is how many pages readers see before the form (1 if
    blank; the last page always stays locked). A written report is 75% locked.
 4. Optionally tick **Interactive**. After the form, readers get the live report, with its charts
