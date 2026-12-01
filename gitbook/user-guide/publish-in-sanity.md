@@ -68,7 +68,7 @@ Done once, for everyone in the Claude organization.
 ### One-time setup for each person (about 5 minutes)
 
 1. Make sure you have a **Sanity account** in the **Wusool Website**
-   project. If you don't, ask the tech team (tech@wusoolcapital.com).
+   project. If you don't, ask the tech team.
 2. In Claude, open **Settings → Connectors**, connect **Sanity** and sign in
    with that account. If Sanity asks for an organization, choose the one
    with the Wusool Website project, not the old one.

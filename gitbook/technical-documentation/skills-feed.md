@@ -27,8 +27,8 @@ This is the normal path. The workflow writes the bucket, so nobody touches S3 by
 1. In [wusool-capital/wusool-infra](https://github.com/wusool-capital/wusool-infra), create a branch from `dev` and edit the files in
    `.claude/skills/wusool-content/`. To add a file, create a new `.md` there. The manifest lists
    it automatically.
-2. Open a pull request to the `dev` branch of `wusool-infra`. Then tell the tech team
-   (tech@wusoolcapital.com), with the pull request link and what changed.
+2. Open a pull request to the `dev` branch of `wusool-infra`. Then tell the tech team,
+   with the pull request link and what changed.
 
 The tech team does the rest:
 
