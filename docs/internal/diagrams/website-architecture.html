@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wusool website architecture</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; background: #f7f5f0; color: #000523; min-height: 100vh;
+      display: flex; align-items: center; justify-content: center; padding: 3rem 2rem; }
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow { font-family: 'Geist Mono', ui-monospace, Menlo, monospace; font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em;
+      text-transform: uppercase; color: #56596b; margin-bottom: 0.5rem; }
+    h1 { font-family: serif; font-size: 2rem; font-weight: 400; margin-bottom: 1.5rem; }
+    svg { width: 100%; min-width: 912px; display: block; }
+    @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture · Wusool docs</p>
+    <h1>Wusool website architecture</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 0 912 464" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="website-architecture-title website-architecture-desc">
+        <title id="website-architecture-title">Wusool website architecture</title>
+        <desc id="website-architecture-desc">The Astro website on Cloudflare is built from Sanity by GitHub Actions on every publish, loads lead tools and gated reports from the Wusool Toolkit, and gets its content from editors in Sanity Studio or from Claude's wusool-content skill through the Sanity MCP.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#56596b"/></marker>
+        </defs>
+        <rect width="100%" height="100%" fill="#f7f5f0"/>
+<path d="M 192,108 H 256" fill="none" stroke="#56596b" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="198" y="88" width="52" height="12" rx="2" fill="#f7f5f0"/>
+<text x="224" y="97" fill="#636575" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">PUBLISH</text>
+<path d="M 424,108 H 488" fill="none" stroke="#56596b" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="430" y="88" width="52" height="12" rx="2" fill="#f7f5f0"/>
+<text x="456" y="97" fill="#636575" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">WEBHOOK</text>
+<path d="M 572,136 V 200" fill="none" stroke="#56596b" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="580" y="162" width="48" height="12" rx="2" fill="#f7f5f0"/>
+<text x="604" y="171" fill="#636575" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">DEPLOY</text>
+<path d="M 656,228 H 720" fill="none" stroke="#56596b" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="658" y="208" width="60" height="12" rx="2" fill="#f7f5f0"/>
+<text x="688" y="217" fill="#636575" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">EMBED.JS</text>
+<path d="M 340,80 V 56 Q 340,48 348,48 H 796 Q 804,48 804,56 V 200" fill="none" stroke="#56596b" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="524" y="28" width="96" height="12" rx="2" fill="#f7f5f0"/>
+<text x="572" y="37" fill="#636575" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">REPORT WEBHOOK</text>
+<path d="M 804,256 V 268 Q 804,276 796,276 H 376 Q 368,276 368,268 V 136" fill="none" stroke="#56596b" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+<rect x="652" y="284" width="72" height="12" rx="2" fill="#f7f5f0"/>
+<text x="688" y="293" fill="#636575" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">PDF + HTML</text>
+<path d="M 192,228 H 304 Q 312,228 312,220 V 136" fill="none" stroke="#56596b" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="224" y="208" width="48" height="12" rx="2" fill="#f7f5f0"/>
+<text x="248" y="217" fill="#636575" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">WRITES</text>
+<path d="M 108,320 V 256" fill="none" stroke="#56596b" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="116" y="282" width="48" height="12" rx="2" fill="#f7f5f0"/>
+<text x="140" y="291" fill="#636575" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">DRAFTS</text>
+<path d="M 192,348 H 256" fill="none" stroke="#56596b" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="204" y="328" width="40" height="12" rx="2" fill="#f7f5f0"/>
+<text x="224" y="337" fill="#636575" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace" text-anchor="middle" letter-spacing="0.08em">LOADS</text>
+<rect x="24" y="80" width="168" height="56" rx="6" fill="#f7f5f0"/>
+<rect x="24" y="80" width="168" height="56" rx="6" fill="rgba(0,5,35,0.06)" stroke="#636575" stroke-width="1"/>
+<text x="108" y="105" fill="#000523" font-size="12" font-weight="600" font-family="'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="middle">Sanity Studio</text>
+<text x="108" y="120" fill="#56596b" font-size="9" font-family="'Geist Mono', ui-monospace, Menlo, monospace" text-anchor="middle">editors publish here</text>
+<rect x="256" y="80" width="168" height="56" rx="6" fill="#f7f5f0"/>
+<rect x="256" y="80" width="168" height="56" rx="6" fill="rgba(0,5,35,0.03)" stroke="rgba(0,5,35,0.30)" stroke-width="1"/>
+<text x="340" y="105" fill="#000523" font-size="12" font-weight="600" font-family="'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="middle">Sanity</text>
+<text x="340" y="120" fill="#56596b" font-size="9" font-family="'Geist Mono', ui-monospace, Menlo, monospace" text-anchor="middle">qjvm6ww8 · production</text>
+<rect x="488" y="80" width="168" height="56" rx="6" fill="#f7f5f0"/>
+<rect x="488" y="80" width="168" height="56" rx="6" fill="rgba(0,5,35,0.03)" stroke="rgba(0,5,35,0.30)" stroke-width="1"/>
+<text x="572" y="105" fill="#000523" font-size="12" font-weight="600" font-family="'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="middle">GitHub Actions</text>
+<text x="572" y="120" fill="#56596b" font-size="9" font-family="'Geist Mono', ui-monospace, Menlo, monospace" text-anchor="middle">build and deploy</text>
+<rect x="488" y="200" width="168" height="56" rx="6" fill="#f7f5f0"/>
+<rect x="488" y="200" width="168" height="56" rx="6" fill="#c6e1ee" stroke="#336a85" stroke-width="1"/>
+<text x="572" y="225" fill="#000523" font-size="12" font-weight="600" font-family="'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="middle">Wusool website</text>
+<text x="572" y="240" fill="#56596b" font-size="9" font-family="'Geist Mono', ui-monospace, Menlo, monospace" text-anchor="middle">Astro · Cloudflare Workers</text>
+<rect x="720" y="200" width="168" height="56" rx="6" fill="#f7f5f0"/>
+<rect x="720" y="200" width="168" height="56" rx="6" fill="rgba(0,5,35,0.05)" stroke="#56596b" stroke-width="1"/>
+<text x="804" y="225" fill="#000523" font-size="12" font-weight="600" font-family="'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="middle">Wusool Toolkit</text>
+<text x="804" y="240" fill="#56596b" font-size="9" font-family="'Geist Mono', ui-monospace, Menlo, monospace" text-anchor="middle">tools.wusoolcapital.com</text>
+<rect x="24" y="200" width="168" height="56" rx="6" fill="#f7f5f0"/>
+<rect x="24" y="200" width="168" height="56" rx="6" fill="rgba(0,5,35,0.03)" stroke="rgba(0,5,35,0.30)" stroke-width="1"/>
+<text x="108" y="225" fill="#000523" font-size="12" font-weight="600" font-family="'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="middle">Sanity MCP</text>
+<text x="108" y="240" fill="#56596b" font-size="9" font-family="'Geist Mono', ui-monospace, Menlo, monospace" text-anchor="middle">mcp.sanity.io</text>
+<rect x="24" y="320" width="168" height="56" rx="6" fill="#f7f5f0"/>
+<rect x="24" y="320" width="168" height="56" rx="6" fill="rgba(0,5,35,0.06)" stroke="#636575" stroke-width="1"/>
+<text x="108" y="345" fill="#000523" font-size="12" font-weight="600" font-family="'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="middle">Claude</text>
+<text x="108" y="360" fill="#56596b" font-size="9" font-family="'Geist Mono', ui-monospace, Menlo, monospace" text-anchor="middle">wusool-content skill</text>
+<rect x="256" y="320" width="168" height="56" rx="6" fill="#f7f5f0"/>
+<rect x="256" y="320" width="168" height="56" rx="6" fill="rgba(0,5,35,0.05)" stroke="#56596b" stroke-width="1"/>
+<text x="340" y="345" fill="#000523" font-size="12" font-weight="600" font-family="'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="middle">Skills feed</text>
+<text x="340" y="360" fill="#56596b" font-size="9" font-family="'Geist Mono', ui-monospace, Menlo, monospace" text-anchor="middle">S3 + CloudFront</text>
+<line x1="24" y1="408" x2="888" y2="408" stroke="#000523" stroke-opacity="0.10" stroke-width="0.8"/>
+<text x="24" y="424" fill="#56596b" font-size="8" font-family="'Geist Mono', ui-monospace, Menlo, monospace" letter-spacing="0.18em">LEGEND</text>
+<rect x="24" y="436" width="24" height="12" rx="2" fill="#c6e1ee" stroke="#336a85" stroke-width="1"/>
+<text x="56" y="445" fill="#56596b" font-size="9" font-family="'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif">Website (core)</text>
+<rect x="164" y="436" width="24" height="12" rx="2" fill="rgba(0,5,35,0.06)" stroke="#636575" stroke-width="1"/>
+<text x="196" y="445" fill="#56596b" font-size="9" font-family="'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif">Where people work</text>
+<rect x="304" y="436" width="24" height="12" rx="2" fill="rgba(0,5,35,0.05)" stroke="#56596b" stroke-width="1"/>
+<text x="336" y="445" fill="#56596b" font-size="9" font-family="'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif">Wusool service</text>
+<rect x="444" y="436" width="24" height="12" rx="2" fill="rgba(0,5,35,0.03)" stroke="rgba(0,5,35,0.30)" stroke-width="1"/>
+<text x="476" y="445" fill="#56596b" font-size="9" font-family="'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif">External service</text>
+<line x1="584" y1="442" x2="608" y2="442" stroke="#56596b" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="616" y="445" fill="#56596b" font-size="9" font-family="'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif">Write-back</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

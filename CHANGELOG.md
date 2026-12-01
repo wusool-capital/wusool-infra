@@ -23,6 +23,7 @@ for current production evidence and open handover items.
 - READMEs, runbooks and internal docs now match the code. Two unsafe steps are gone: running `alembic upgrade head` through the RDS tunnel, and handing Scribe a login for prod `meetings` (the `scribe_pub` role stays NOLOGIN). The Attio resync runbook now says the nightly workflow always targets prod.
 - The Publish with Claude setup in GitBook now lists the org owner's steps, including allowing the skills feed domain `d2f79t30q3y6bu.cloudfront.net`, and the new `wusool-content-loader.zip`.
 - New GitBook page, Update the Claude skill. It covers how skill changes reach the S3 skills feed, updating the bucket by hand, and rolling back.
+- New GitBook page, Wusool website architecture. Its diagram shows how the website, Sanity, the Toolkit, the Claude skill and the MCP connect, with links to each.
 
 ### Fixed
 

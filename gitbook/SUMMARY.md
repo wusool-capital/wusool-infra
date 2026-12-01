@@ -43,6 +43,7 @@
   * [Creating contacts from email](technical-documentation/interactions-contact-creation.md)
   * [Deal rollup](technical-documentation/interactions-deal-rollup.md)
 * [Wusool Engine frontend](technical-documentation/engine-frontend.md)
+* [Wusool website architecture](technical-documentation/website-architecture.md)
 * [Sanity publishing](technical-documentation/lead-tools-publishing.md)
   * [Update the Claude skill](technical-documentation/skills-feed.md)
 * [Website lead tools](technical-documentation/lead-tools.md)
