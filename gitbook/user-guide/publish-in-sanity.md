@@ -1,9 +1,11 @@
 # Publish reports and articles in Sanity
 
 Gated reports and Insights articles are written in the Wusool Capital Studio of the Wusool Website
-Sanity project. Publishing starts the website's update, which takes about two minutes. The SEO
-title (30 to 60 characters) and SEO description (70 to 160) are required. A report also needs an
-excerpt, and an article needs an H1.
+Sanity project. The SEO title (30 to 60 characters) and SEO description (70 to 160) are
+required. A report also needs an excerpt, and an article needs an H1.
+
+After you publish, a report can take up to 10 minutes to be fully processed and uploaded. An
+article or a smaller change takes under 5 minutes.
 
 ## Publish a gated report
 
@@ -20,8 +22,8 @@ excerpt, and an article needs an H1.
    report pinned now.
 7. Publish.
 
-**Expected result:** the report's page is at `wusoolcapital.com/reports/<slug>` about two minutes
-later. Its gated copy and PDF are ready a minute or two after publishing. See
+**Expected result:** the report's page, gated copy and PDF are ready at
+`wusoolcapital.com/reports/<slug>` within 10 minutes. See
 [Website lead tools](lead-tools.md#read-a-gated-report) for what readers see.
 
 ## Change or remove a report
@@ -41,7 +43,7 @@ later. Its gated copy and PDF are ready a minute or two after publishing. See
 5. Optionally tick **Featured** to pin it to the top of `/insights`. It replaces the pinned one.
 6. Publish.
 
-**Expected result:** the article appears on `wusoolcapital.com/insights` about two minutes later.
+**Expected result:** the article appears on `wusoolcapital.com/insights` within 5 minutes.
 Articles are not gated.
 
 ## Publish with Claude
@@ -87,7 +89,7 @@ Done once, for everyone in the Claude organization.
    do.**
 
 **Expected result:** the page is live at `wusoolcapital.com/reports/<slug>`
-or `wusoolcapital.com/insights/<slug>`.
+within 10 minutes, or at `wusoolcapital.com/insights/<slug>` within 5.
 
 ### Good to know
 
