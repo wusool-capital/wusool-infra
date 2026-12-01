@@ -22,6 +22,7 @@ for current production evidence and open handover items.
 - GitBook's operations, user guide and diagrams now describe the Wusool Website Sanity project and the Cloudflare-hosted website. Webflow and whole-page Insights articles are gone from them.
 - READMEs, runbooks and internal docs now match the code. Two unsafe steps are gone: running `alembic upgrade head` through the RDS tunnel, and handing Scribe a login for prod `meetings` (the `scribe_pub` role stays NOLOGIN). The Attio resync runbook now says the nightly workflow always targets prod.
 - The Publish with Claude setup in GitBook now lists the org owner's steps, including allowing the skills feed domain `d2f79t30q3y6bu.cloudfront.net`, and the new `wusool-content-loader.zip`.
+- New GitBook page, Update the Claude skill. It covers how skill changes reach the S3 skills feed, updating the bucket by hand, and rolling back.
 
 ### Fixed
 

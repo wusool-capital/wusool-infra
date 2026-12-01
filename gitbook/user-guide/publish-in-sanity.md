@@ -103,5 +103,5 @@ within 10 minutes, or at `wusoolcapital.com/insights/<slug>` within 5.
 **For the tech team:** `d2f79t30q3y6bu.cloudfront.net` is the `skills-feed`
 stack's `distribution_domain_name`. Skill changes reach staff when they are
 promoted to `prod`. See
-[Skills feed](https://github.com/wusool-capital/wusool-infra/blob/dev/docs/internal/dev/SKILLS_FEED.md).
+[Update the Claude skill](../technical-documentation/skills-feed.md).
 {% endhint %}

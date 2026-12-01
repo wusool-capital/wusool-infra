@@ -44,6 +44,7 @@
   * [Deal rollup](technical-documentation/interactions-deal-rollup.md)
 * [Wusool Engine frontend](technical-documentation/engine-frontend.md)
 * [Sanity publishing](technical-documentation/lead-tools-publishing.md)
+  * [Update the Claude skill](technical-documentation/skills-feed.md)
 * [Website lead tools](technical-documentation/lead-tools.md)
   * [Valuation](technical-documentation/lead-tools-valuation.md)
   * [M&A Readiness](technical-documentation/lead-tools-readiness.md)
