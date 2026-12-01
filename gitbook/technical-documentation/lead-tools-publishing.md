@@ -63,6 +63,11 @@ over an older one that finishes late.
 The Studio's report type has no `lockedPercent` or `bannerCtaText`. Rich reports lock 75%, and
 the banner is the website's. The PDF link is saved in the read-only, hidden `renderedPdf` field.
 
+The Studio refuses an **HTML bundle** (`htmlFile`) over 20 MB and keeps **Publish** off until a
+smaller file is uploaded. It matches the Toolkit's own limit (`_HTML_FILE_MAX_BYTES` in
+`providers/sanity/report_source.py`), so change both together. Rich text reports, and reports
+whose page is in the older `html` field, aren't checked.
+
 ## Known gaps
 
 - Sanity's Free-plan dataset is public. This is an accepted risk, described in the Studio's
