@@ -5,13 +5,15 @@ install a small loader skill once. On every run, the loader downloads the real i
 from the skills feed: an S3 bucket behind CloudFront. Changing the skill means changing the
 files in that bucket. Staff never need a new zip.
 
+Everything below lives in the [wusool-capital/wusool-infra](https://github.com/wusool-capital/wusool-infra) repository.
+
 ```
 .claude/skills/wusool-content/*.md  --(push to prod)-->  S3 skills/wusool-content/
                                                               |  (private, CloudFront OAC)
 Claude code tool  --curl-->  https://d2f79t30q3y6bu.cloudfront.net/skills/wusool-content/*.md
 ```
 
-| Piece | Where |
+| Piece | Where in `wusool-infra` |
 | --- | --- |
 | Skill files | `.claude/skills/wusool-content/` |
 | Publish workflow | `.github/workflows/skills-publish.yml` |
@@ -22,16 +24,22 @@ Claude code tool  --curl-->  https://d2f79t30q3y6bu.cloudfront.net/skills/wusool
 
 This is the normal path. The workflow writes the bucket, so nobody touches S3 by hand.
 
-1. On a branch from `dev`, edit the files in `.claude/skills/wusool-content/`. To add a file,
-   create a new `.md` there. The manifest lists it automatically.
-2. Open a pull request to `dev` and merge it once checks pass.
-3. Promote `dev` to `prod`. The push to `prod` runs **Skills publish**, which:
+1. In [wusool-capital/wusool-infra](https://github.com/wusool-capital/wusool-infra), create a branch from `dev` and edit the files in
+   `.claude/skills/wusool-content/`. To add a file, create a new `.md` there. The manifest lists
+   it automatically.
+2. Open a pull request to the `dev` branch of `wusool-infra`. Then tell the tech team
+   (tech@wusoolcapital.com), with the pull request link and what changed.
+
+The tech team does the rest:
+
+3. Merge the pull request once checks pass, then promote `dev` to `prod`. The push to `prod`
+   runs **Skills publish**, which:
    - checks that the five core files (`SKILL.md`, `reference.md`, `reports.md`, `insights.md`,
      `blog-worthiness.md`) exist and aren't empty;
    - syncs every `*.md` to `s3://<bucket>/skills/wusool-content/` with `--delete`, so a file
      removed from the folder is removed from the feed;
    - uploads `manifest.txt`, the list of files the loader downloads.
-4. Check the run passed under **Actions → Skills publish**.
+4. Check the run passed under **Actions → Skills publish** in `wusool-infra`.
 5. Check the feed:
 
    ```bash
@@ -61,7 +69,7 @@ You need the `WusoolAdmin` or `WusoolDeveloper` AWS role.
    ```
 
    The bucket name is also `SKILLS_BUCKET` in `skills-publish.yml`.
-2. From the repository root, sync the folder with the same options as the workflow:
+2. From the `wusool-infra` repository root, sync the folder with the same options as the workflow:
 
    ```bash
    aws s3 sync .claude/skills/wusool-content "s3://$BUCKET/skills/wusool-content" \
@@ -101,7 +109,7 @@ would stop with "couldn't load the latest instructions".
 ## Change the loader
 
 Staff must install the loader again only when its `name`, `description` or the CloudFront
-domain changes. Then zip `docs/internal/skill-loader/wusool-content` (keep the folder name
+domain changes. Then zip `docs/internal/skill-loader/wusool-content` from `wusool-infra` (keep the folder name
 `wusool-content`) and send it to staff, or upload it as the organization's skill. See
 [Publish in Sanity](../user-guide/publish-in-sanity.md#one-time-setup-for-each-person-about-5-minutes)
 for the staff steps.
