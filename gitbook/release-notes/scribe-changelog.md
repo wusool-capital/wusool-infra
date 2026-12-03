@@ -2,6 +2,19 @@
 
 What changed in each version of the WusoolScribe desktop app, newest first. Entries for versions before 0.4.10 are summaries.
 
+## 0.8.9
+
+### What's new
+
+* A new home screen shows what's coming up: the meeting on now or next, then the rest of the week. Your recent notes sit beside them. Click a meeting to see its call link, location, people and description.
+* **Join** opens the call and starts notes named after the meeting. Turn this off in **Settings → Calendar → Start notes when I join**.
+* On a Mac, clicking the Scribe icon in the menu bar opens a panel with your next three meetings today. The first shows its details, and **Join & record** or **Notes only** start it in one click. While recording, it shows the timer with **Pause**, **Stop** and **Notepad**.
+
+### Changed
+
+* The menu-bar icon opens the panel instead of the old menu. **Settings** and **Quit** are at the bottom of the panel, and the version number checks for updates.
+* Meetings appear once Google sign-in arrives. Until then, the home screen and panel show **Connect Google Calendar**.
+
 ## 0.8.8
 
 ### Fixed
