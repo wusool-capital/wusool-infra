@@ -24,7 +24,7 @@ from app.modules.lead_magnets.application.shared.email_dispatch import (
 )
 from app.modules.lead_magnets.application.shared.pipelines import Pipelines
 from app.modules.lead_magnets.domain.shared.lead_event import LeadEvent
-from app.modules.lead_magnets.domain.shared.tool_run import SubjectRefs
+from app.modules.lead_magnets.domain.shared.tool_run import StartedRun, SubjectRefs
 
 
 def _body(**overrides: object) -> dict[str, object]:
@@ -44,6 +44,7 @@ def _body(**overrides: object) -> dict[str, object]:
 
 @dataclass
 class _Settings:
+    lead_magnet_report_reads_per_hour: int = 300
     lead_magnet_rate_per_hour: int = 20
     lead_magnet_allowed_origins: str = ""
     lead_magnet_posthog_api_key: str = "phc_test"
@@ -55,6 +56,7 @@ class _World:
     events: list[LeadEvent] = field(default_factory=list)
     recorded: list[dict[str, object]] = field(default_factory=list)
     completed: list[UUID] = field(default_factory=list)
+    retry: bool = False
 
 
 class _Analytics:
@@ -77,11 +79,11 @@ def world(monkeypatch) -> _World:
     world = _World()
 
     class _Service:
-        async def record(self, *, tool, payload, email, domain) -> UUID:
+        async def record_run(self, *, tool, payload, email, domain) -> StartedRun:
             world.recorded.append(
                 {"tool": tool, "payload": payload, "email": email, "domain": domain}
             )
-            return uuid4()
+            return StartedRun(id=uuid4(), created=not world.retry)
 
     async def fake_completion(run_id: UUID) -> None:
         world.completed.append(run_id)
@@ -98,6 +100,7 @@ def world(monkeypatch) -> _World:
 def client(world: _World):
     app = FastAPI()
     app.include_router(refer_endpoints.router)
+    app.include_router(analytics_api.router)
 
     async def fake_session():
         yield _Session()
@@ -214,3 +217,18 @@ def test_owner_agreement_is_only_reported_for_an_introduction() -> None:
 
     assert "Owner has agreed" not in register.html
     assert "Owner has agreed" in introduce.html
+
+
+def test_an_exact_retry_returns_the_run_without_emailing_or_counting_again(client, world) -> None:
+    world.retry = True
+
+    response = client.post("/refer", json=_body())
+
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+    assert world.completed == []
+    assert world.events == []
+
+
+def test_no_book_call_redirect_exists_for_referrals(client) -> None:
+    assert client.get("/go/book-call/refer", follow_redirects=False).status_code == 404

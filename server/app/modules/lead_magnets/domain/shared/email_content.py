@@ -63,16 +63,19 @@ class ReplyDraft:
     confirmation_subject: str
     thank_you: str
     purpose: str
-    booking_url: str
+    booking_url: str | None = None
 
 
 def _reply_href(email: str, first_name: str, draft: ReplyDraft) -> str:
     greeting = f"Hi {first_name}," if first_name else "Hi,"
+    if draft.booking_url:
+        ask = f" You can book a time here:\n{draft.booking_url}\n\nOr reply with"
+    else:
+        ask = " Please reply with"
     body = (
         f"{greeting}\n\n{draft.thank_you} It's great to hear from you.\n\n"
-        f"I'd welcome a short call to {draft.purpose}. You can book a time here:\n"
-        f"{draft.booking_url}\n\n"
-        "Or reply with a few times that work for you, and I'll confirm one.\n\n"
+        f"I'd welcome a short call to {draft.purpose}.{ask} "
+        "a few times that work for you, and I'll confirm one.\n\n"
         "Warm regards,\nThe Wusool Capital team"
     )
     subject = quote(f"Re: {draft.confirmation_subject}", safe="")

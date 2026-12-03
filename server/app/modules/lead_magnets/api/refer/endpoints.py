@@ -27,7 +27,7 @@ async def refer(
 ) -> ReferResponse:
     """The "Become a referral partner" form."""
     service = build_submission_service(session)
-    run_id = await service.record(
+    started = await service.record_run(
         tool="refer",
         payload=request.model_dump(),
         email=request.email,
@@ -35,7 +35,11 @@ async def refer(
     )
     await session.commit()
 
-    background.add_task(run_completion, run_id)
+    # An exact retry reuses the row; the first request already emails and counts it.
+    if not started.created:
+        return ReferResponse(ok=True, run_id=str(started.id))
+
+    background.add_task(run_completion, started.id)
     track_lead(
         background,
         tool="refer",
@@ -46,4 +50,4 @@ async def refer(
         company=request.firm,
     )
 
-    return ReferResponse(ok=True, run_id=str(run_id))
+    return ReferResponse(ok=True, run_id=str(started.id))

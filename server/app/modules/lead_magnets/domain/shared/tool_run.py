@@ -60,6 +60,14 @@ class ToolRunRecord:
 
 
 @dataclass(frozen=True)
+class StartedRun:
+    """`created` is False when an exact retry reused an existing row."""
+
+    id: UUID
+    created: bool
+
+
+@dataclass(frozen=True)
 class SubjectRefs:
     """What a completed Attio write knows about its subjects.
 

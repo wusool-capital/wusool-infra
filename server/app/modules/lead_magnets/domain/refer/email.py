@@ -1,6 +1,5 @@
 """Referral-partner confirmation and internal-notice email content."""
 
-from app.modules.lead_magnets.domain.shared.book_call import calendar_url
 from app.modules.lead_magnets.domain.shared.email_content import (
     EmailContent,
     ReplyDraft,
@@ -18,7 +17,6 @@ _REPLY = ReplyDraft(
     confirmation_subject=_CONFIRMATION_SUBJECT,
     thank_you="Thank you for getting in touch about referring to Wusool Capital.",
     purpose="talk through how a referral partnership would work",
-    booking_url=calendar_url("refer"),
 )
 _TYPE_LABELS = {"register": "Register as a partner", "introduce": "Introduce a business"}
 

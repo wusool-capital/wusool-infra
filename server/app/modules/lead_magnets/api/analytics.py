@@ -10,7 +10,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
@@ -96,6 +96,9 @@ async def book_call(
 ) -> RedirectResponse:
     """The email's Book a Call button. The calendar comes from `tool`, never from
     the link, and the visitor is always redirected even if recording fails."""
+    if tool == "refer":
+        # Referral emails carry no booking link, and no referral calendar exists.
+        raise HTTPException(status_code=404)
     background.add_task(
         capture_lead,
         LeadEvent(
