@@ -240,10 +240,10 @@ function ExpandedMeeting({
 
 function Detail({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
   return (
-    <div className="flex min-w-0 items-center gap-2 [&_svg]:size-3 [&_svg]:shrink-0">
+    <div className="flex min-w-0 items-start gap-2 [&_svg]:mt-[3px] [&_svg]:size-3 [&_svg]:shrink-0">
       {icon}
       <dt className="sr-only">{label}</dt>
-      <dd className="min-w-0 truncate">{children}</dd>
+      <dd className="line-clamp-2 min-w-0 leading-snug">{children}</dd>
     </div>
   );
 }

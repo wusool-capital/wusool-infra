@@ -34,10 +34,8 @@ export type TrayPanelAction =
   | { type: 'open_notepad' }
   | { type: 'open_window' }
   | { type: 'open_settings' }
-  | { type: 'open_calendar_settings' }
   | { type: 'connect_calendar' }
   | { type: 'check_updates' }
-  | { type: 'view_changelog' }
   | { type: 'quit' }
   | { type: 'start_notes'; title: string }
   | { type: 'join_meeting'; url: string; title: string; start_notes: boolean }

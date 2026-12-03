@@ -67,10 +67,8 @@ pub enum TrayPanelAction {
     OpenNotepad,
     OpenWindow,
     OpenSettings,
-    OpenCalendarSettings,
     ConnectCalendar,
     CheckUpdates,
-    ViewChangelog,
     Quit,
     /// Starts a recording named after a calendar event.
     StartNotes { title: String },
@@ -96,10 +94,8 @@ pub fn tray_panel_action<R: Runtime>(app: AppHandle<R>, action: TrayPanelAction)
         TrayPanelAction::OpenNotepad => crate::tray::handle_menu_event(&app, "open_notepad"),
         TrayPanelAction::OpenWindow => crate::tray::handle_menu_event(&app, "open_window"),
         TrayPanelAction::OpenSettings => crate::tray::handle_menu_event(&app, "settings"),
-        TrayPanelAction::OpenCalendarSettings => open_main_at(&app, "/settings?tab=calendar"),
         TrayPanelAction::ConnectCalendar => open_main_at(&app, "/sign-in"),
         TrayPanelAction::CheckUpdates => crate::tray::handle_menu_event(&app, "check_updates"),
-        TrayPanelAction::ViewChangelog => crate::tray::handle_menu_event(&app, "view_changelog"),
         TrayPanelAction::Quit => crate::tray::handle_menu_event(&app, "quit"),
         TrayPanelAction::StartNotes { title } => start_notes(&app, title),
         TrayPanelAction::JoinMeeting { url, title, start_notes: notes } => {

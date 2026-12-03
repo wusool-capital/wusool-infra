@@ -149,12 +149,12 @@ export function todayAgenda(events: CalendarEvent[], now: Date, limit = 3): Toda
   };
 }
 
-/** "Layla, Omar +1": the other people coming, for one line of a meeting row. */
-export function attendeeSummary(attendees: CalendarEvent['attendees'], shown = 2): string {
+/** "Layla Haddad, Omar Farouk +1 more": the other people coming, you and declines left out. */
+export function attendeeSummary(attendees: CalendarEvent['attendees'], shown = 8): string {
   const others = attendees.filter((attendee) => !attendee.isSelf && attendee.response !== 'declined');
-  const names = others.slice(0, shown).map((attendee) => personLabel(attendee).split(' ')[0]);
+  const names = others.slice(0, shown).map(personLabel);
   const rest = others.length - names.length;
-  return rest > 0 ? `${names.join(', ')} +${rest}` : names.join(', ');
+  return rest > 0 ? `${names.join(', ')} +${rest} more` : names.join(', ');
 }
 
 export function durationLabel(event: CalendarEvent): string {

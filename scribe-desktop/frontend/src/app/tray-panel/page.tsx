@@ -5,7 +5,8 @@ import Image from 'next/image';
 import { format } from 'date-fns';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Circle, Loader2 } from 'lucide-react';
+import { getVersion } from '@tauri-apps/api/app';
+import { Circle, Loader2, Power, Settings } from 'lucide-react';
 import { useUpcomingMeetings } from '@/hooks/useUpcomingMeetings';
 import { useCalendarPreferences } from '@/hooks/useCalendarPreferences';
 import { todayAgenda } from '@/lib/calendar';
@@ -28,6 +29,7 @@ export default function TrayPanelPage() {
   const { state, elapsedSeconds, meetingName } = useTrayRecording();
   // undefined means "the default": the first meeting opens until the person picks another.
   const [expanded, setExpanded] = useState<string | null | undefined>(undefined);
+  const [version, setVersion] = useState<string | null>(null);
 
   const agenda = useMemo(
     () => todayAgenda(calendar.status === 'connected' ? calendar.meetings : [], now),
@@ -45,6 +47,10 @@ export default function TrayPanelPage() {
       unlisten.then((fn) => fn());
     };
   }, [refresh]);
+
+  useEffect(() => {
+    getVersion().then(setVersion).catch(() => setVersion(null));
+  }, []);
 
   // The main window owns the theme; follow it live.
   useEffect(() => {
@@ -97,20 +103,9 @@ export default function TrayPanelPage() {
       )}
 
       <section aria-labelledby="today-heading" className="pb-1">
-        <div className="flex items-baseline justify-between px-3.5 pb-1 pt-1">
-          <h2 id="today-heading" className="text-[12px] font-medium text-muted-foreground">
-            Today
-          </h2>
-          {calendar.status === 'connected' && (
-            <button
-              type="button"
-              onClick={() => sendTrayAction({ type: 'open_calendar_settings' })}
-              className="rounded text-[11.5px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              Calendar settings
-            </button>
-          )}
-        </div>
+        <h2 id="today-heading" className="px-3.5 pb-1 pt-1 text-[12px] font-medium text-muted-foreground">
+          Today
+        </h2>
         {calendar.status === 'loading' && <AgendaSkeleton />}
         {calendar.status === 'not_connected' && <CalendarNotConnected />}
         {calendar.status === 'error' && <CalendarError onRetry={() => void refresh()} />}
@@ -142,22 +137,42 @@ export default function TrayPanelPage() {
         </div>
       )}
 
-      <nav aria-label="Scribe" className="mt-1.5 border-t border-border/70 px-1.5 pt-1.5">
-        <MenuRow onClick={() => sendTrayAction({ type: 'open_window' })}>Open WusoolScribe</MenuRow>
-        <MenuRow onClick={() => sendTrayAction({ type: 'open_settings' })}>Settings</MenuRow>
-        <div className="flex items-center">
-          <MenuRow onClick={() => sendTrayAction({ type: 'check_updates' })} className="w-auto">
-            Check for updates
-          </MenuRow>
-          <MenuRow onClick={() => sendTrayAction({ type: 'view_changelog' })} className="w-auto">
-            Changelog
-          </MenuRow>
-          <MenuRow onClick={() => sendTrayAction({ type: 'quit' })} className="ml-auto w-auto text-muted-foreground">
-            Quit
-          </MenuRow>
-        </div>
+      <nav aria-label="Scribe" className="mt-1.5 flex items-center gap-0.5 border-t border-border/70 px-1.5 pt-1.5">
+        <MenuRow onClick={() => sendTrayAction({ type: 'open_window' })} className="mr-auto w-auto">
+          Open WusoolScribe
+        </MenuRow>
+        {version && (
+          <button
+            type="button"
+            title="Check for updates"
+            onClick={() => sendTrayAction({ type: 'check_updates' })}
+            className="h-7 rounded-[7px] px-2 text-[11.5px] tabular-nums text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:outline-none"
+          >
+            v{version}
+          </button>
+        )}
+        <IconButton label="Settings" onClick={() => sendTrayAction({ type: 'open_settings' })}>
+          <Settings aria-hidden />
+        </IconButton>
+        <IconButton label="Quit WusoolScribe" onClick={() => sendTrayAction({ type: 'quit' })}>
+          <Power aria-hidden />
+        </IconButton>
       </nav>
     </div>
+  );
+}
+
+function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className="flex size-7 items-center justify-center rounded-[7px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:outline-none [&_svg]:size-3.5"
+    >
+      {children}
+    </button>
   );
 }
 

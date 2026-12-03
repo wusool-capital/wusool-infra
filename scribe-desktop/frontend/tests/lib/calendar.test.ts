@@ -158,7 +158,7 @@ describe('todayAgenda', () => {
 });
 
 describe('attendeeSummary', () => {
-  test('names the first two others and counts the rest, skipping you and declines', () => {
+  test('names everyone else by full name, skipping you and declines', () => {
     const person = (name: string, extra: Partial<CalendarEvent['attendees'][number]> = {}) => ({
       name,
       email: `${name.toLowerCase().replace(' ', '.')}@example.com`,
@@ -174,6 +174,16 @@ describe('attendeeSummary', () => {
         person('Sara Lindqvist'),
         person('Ahmed Saleh', { response: 'declined' }),
       ])
-    ).toBe('Layla, Omar +1');
+    ).toBe('Layla Haddad, Omar Farouk, Sara Lindqvist');
+  });
+
+  test('counts the people past the limit', () => {
+    const many = Array.from({ length: 10 }, (_, i) => ({
+      name: `Person ${i}`,
+      email: `p${i}@example.com`,
+      response: 'accepted' as const,
+      isSelf: false,
+    }));
+    expect(attendeeSummary(many)).toEndWith('Person 7 +2 more');
   });
 });

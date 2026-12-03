@@ -39,8 +39,9 @@ its details instead.
 - **Notes only** starts recording without opening the call.
 - While recording, the panel shows the timer with **Pause**, **Stop**, and
   **Notepad**.
-- **Start recording**, **Settings**, **Check for updates**, **Changelog**,
-  and **Quit** sit at the bottom.
+- **Start recording** and **Open WusoolScribe** sit at the bottom, with
+  icons for **Settings** and **Quit**. Click the version number to check for
+  updates.
 
 Left or right click opens the same panel. Press **Esc** or click anywhere
 else to close it.
