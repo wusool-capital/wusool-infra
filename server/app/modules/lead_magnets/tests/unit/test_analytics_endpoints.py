@@ -367,6 +367,7 @@ def test_a_broken_analytics_client_never_loses_a_lead(client, world) -> None:
         ("buyer_network", "buyer_network"),
         ("get_started", "get_started"),
         ("readiness", "readiness"),
+        ("refer", "refer"),
         ("valuation", "valuation"),
     ],
 )

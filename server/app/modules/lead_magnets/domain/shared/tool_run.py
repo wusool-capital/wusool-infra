@@ -20,6 +20,7 @@ Tool = Literal[
     "benchmark",
     "buyer_network",
     "get_started",
+    "refer",
     "insights_report",
     "attio_webhook",
     # A pending Sanity render, not a lead: see `domain/insights_report/sync_job.py`.

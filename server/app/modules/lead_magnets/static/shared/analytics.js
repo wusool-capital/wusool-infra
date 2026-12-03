@@ -18,6 +18,7 @@
     "/buyer/apply",
     "/get-started",
     "/readiness/score",
+    "/refer",
     "/submit-lead",
   ];
   var REPORT_UNLOCK = /^\/reports\/[a-z0-9-]{1,256}\/unlock$/;

@@ -137,6 +137,10 @@ class _RoleAttioWriter:
         return None
 
     async def write(self, *, tool: str, payload: JsonObject, ai: JsonObject) -> SubjectRefs:
+        if tool == "refer":
+            # A referrer is not a seller: the seller fall-through below would create one.
+            return SubjectRefs()
+
         entry_values = ai.get("entry_values")
         if not isinstance(entry_values, dict):
             entry_values = {}

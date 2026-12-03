@@ -199,6 +199,24 @@ class GetStartedPayload(_Payload):
     consent: bool | None = None
 
 
+class ReferPayload(_Payload):
+    """The referral form's stored answers, read by `domain/refer/email.py`.
+
+    `type` is a plain `str` here: the request already restricted it to
+    register/introduce, and a stored row must never fail to email.
+    """
+
+    type: str = ""
+    source: str = ""
+    name: str = ""
+    firm: str = ""
+    email: str = ""
+    phone: str = ""
+    notes: str | None = None
+    owner_consent: bool | None = None
+    privacy: bool | None = None
+
+
 class AttioIdentityPayload(_Payload):
     """The organisation- and person-identity fields
     `bootstrap.py::_RoleAttioWriter.write` reads from a

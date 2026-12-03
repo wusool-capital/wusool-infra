@@ -110,8 +110,24 @@ def format_consent(value: bool | None) -> str:
 
 
 def render_confirmation_shell(
-    *, tag: str, heading: str, sub: str, body: str, cta_text: str, cta_href: str
+    *,
+    tag: str,
+    heading: str,
+    sub: str,
+    body: str,
+    cta_text: str | None = None,
+    cta_href: str | None = None,
 ) -> str:
+    # Referral confirmations carry no booking link, so the CTA block is optional.
+    cta = (
+        '<p style="font-family:Inter,sans-serif;font-size:13px;color:#666666;margin:0 0 14px 0;">'
+        "Prefer to schedule a call now?</p>"
+        f'<a href="{cta_href}" style="display:inline-block;background-color:#000000;color:#ffffff;'
+        "font-family:Inter,sans-serif;font-size:13px;font-weight:700;text-decoration:none;"
+        f'padding:12px 24px;border-radius:6px;">{cta_text}</a>'
+        if cta_text and cta_href
+        else ""
+    )
     return f"""<!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
 <body style="margin:0;padding:0;background-color:#f2f2f2;font-family:Inter,sans-serif;">
@@ -127,8 +143,7 @@ def render_confirmation_shell(
 <p style="font-family:Inter,sans-serif;font-size:22px;font-weight:700;color:#000000;margin:0 0 6px 0;line-height:1.3;">{heading}</p>
 <p style="font-family:Inter,sans-serif;font-size:14px;color:#666666;margin:0 0 28px 0;">{sub}</p>
 <p style="font-family:Inter,sans-serif;font-size:14px;color:#333333;line-height:1.8;margin:0 0 32px 0;">{body}</p>
-<p style="font-family:Inter,sans-serif;font-size:13px;color:#666666;margin:0 0 14px 0;">Prefer to schedule a call now?</p>
-<a href="{cta_href}" style="display:inline-block;background-color:#000000;color:#ffffff;font-family:Inter,sans-serif;font-size:13px;font-weight:700;text-decoration:none;padding:12px 24px;border-radius:6px;">{cta_text}</a>
+{cta}
 </td></tr>
 <tr><td style="padding:20px 36px;border-top:1px solid #eeeeee;background-color:#fafafa;">
 <p style="font-family:Inter,sans-serif;font-size:12px;color:#999999;margin:0;">Wusool Capital - M&amp;A Advisory, UAE &amp; GCC</p>

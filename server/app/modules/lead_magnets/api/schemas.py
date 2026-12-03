@@ -524,6 +524,47 @@ class GetStartedResponse(BaseModel):
     run_id: str
 
 
+class ReferRequest(_Strict):
+    """The "Become a referral partner" form on /refer.
+
+    Stored in `tool_runs.payload` only: no Attio write, no new table. Field
+    names are the contract with the page, which maps `mobile` to `phone` and
+    `ownerConsent` to `owner_consent`. `source` is the button the visitor
+    used (`refer-hero`, `refer-calculator`, `refer-closing`).
+    """
+
+    submission_id: str = Field(min_length=1, max_length=64)
+    analytics: LenientAnalytics = None
+    source: str = Field(min_length=1, max_length=64)
+    type: Literal["register", "introduce"]
+    name: str = Field(min_length=1, max_length=200)
+    firm: str = Field(min_length=1, max_length=200)
+    email: str = Field(min_length=3, max_length=320, pattern=EMAIL_PATTERN)
+    phone: str = Field(min_length=1, max_length=50)
+    notes: str | None = Field(default=None, max_length=2000)
+    # Required only when introducing a business: the introducer vouches the owner agreed.
+    owner_consent: bool = False
+    privacy: bool = Field(...)
+
+    @field_validator("privacy")
+    @classmethod
+    def privacy_given(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError("privacy consent is required")
+        return value
+
+    @model_validator(mode="after")
+    def owner_agreed_when_introducing(self) -> "ReferRequest":
+        if self.type == "introduce" and not self.owner_consent:
+            raise ValueError("owner_consent is required when introducing a business")
+        return self
+
+
+class ReferResponse(BaseModel):
+    ok: bool
+    run_id: str
+
+
 class BuyerApplyRequest(_Strict):
     """The Buyer Network form's nine fields plus consent.
 

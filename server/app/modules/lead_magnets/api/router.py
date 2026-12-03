@@ -3,7 +3,7 @@
 No prefix: the endpoint paths are the ones the migration spec names
 (`/enrich`, `/analyze`, `/compare`, `/readiness/score`, `/buyer/apply`) plus
 `/benchmark`, which keeps the path the live benchmark page already posts to,
-and `/get-started` and `/reports/*`, this module's own.
+and `/get-started`, `/refer` and `/reports/*`, this module's own.
 """
 
 from fastapi import APIRouter
@@ -15,6 +15,7 @@ from app.modules.lead_magnets.api.buyer_network.endpoints import router as buyer
 from app.modules.lead_magnets.api.get_started.endpoints import router as get_started_router
 from app.modules.lead_magnets.api.insights_report.endpoints import router as insights_report_router
 from app.modules.lead_magnets.api.readiness.endpoints import router as readiness_router
+from app.modules.lead_magnets.api.refer.endpoints import router as refer_router
 from app.modules.lead_magnets.api.valuation.endpoints import router as valuation_router
 
 router = APIRouter()
@@ -25,4 +26,5 @@ router.include_router(buyer_network_router)
 router.include_router(get_started_router)
 router.include_router(insights_report_router)
 router.include_router(readiness_router)
+router.include_router(refer_router)
 router.include_router(valuation_router)

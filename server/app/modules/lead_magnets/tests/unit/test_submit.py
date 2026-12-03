@@ -296,7 +296,15 @@ async def test_attio_failure_marks_the_run_failed_without_raising() -> None:
 
 @pytest.mark.parametrize(
     "tool",
-    ["valuation", "readiness", "benchmark", "buyer_network", "get_started", "insights_report"],
+    [
+        "valuation",
+        "readiness",
+        "benchmark",
+        "buyer_network",
+        "get_started",
+        "insights_report",
+        "refer",
+    ],
 )
 async def test_complete_never_raises_for_any_tool(tool: Tool) -> None:
     tool_runs, attio = _FakeToolRuns(), _FakeAttio(fail=True)
