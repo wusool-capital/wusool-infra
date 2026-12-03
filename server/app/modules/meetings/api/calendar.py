@@ -1,6 +1,4 @@
-"""GET /desktop/calendar/upcoming: the person's meetings still to come, for
-Scribe's home screen and menu-bar panel. Read live from the calendar source;
-nothing is stored."""
+"""GET /desktop/calendar/upcoming. Read live on every call, so nothing goes stale or is stored."""
 
 from datetime import UTC, datetime
 

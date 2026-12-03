@@ -1,6 +1,4 @@
-// Reads the person's upcoming meetings from the Scribe server
-// (GET /desktop/calendar/upcoming), using the Scribe Push URL and key.
-// Nothing is stored: the home screen and menu-bar panel ask on each refresh.
+// Uses the Scribe Push URL and key, so the calendar follows whichever server Scribe pushes to.
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};

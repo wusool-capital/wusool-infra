@@ -1,6 +1,4 @@
-"""Sample meetings for the development environment, so Scribe can be tested
-end to end before Google Calendar is connected. Never wired in production
-(see `bootstrap.build_upcoming_meetings_source`)."""
+"""Lets Scribe be tested end to end before Google Calendar exists. Development only."""
 
 from datetime import datetime, timedelta
 

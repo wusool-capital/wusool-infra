@@ -329,8 +329,7 @@ class DesktopUpcomingMeeting(BaseModel):
 
 
 class DesktopUpcomingMeetingsResponse(BaseModel):
-    """`connected` is false when this person has no calendar source, so Scribe
-    can offer to connect one instead of showing an empty day."""
+    """`connected` false lets Scribe offer to connect a calendar instead of showing an empty day."""
 
     connected: bool
     meetings: list[DesktopUpcomingMeeting]

@@ -31,9 +31,7 @@ pub enum RecordingState {
     Stopping,
 }
 
-// On macOS the icon opens Scribe's own panel instead of a native menu. Recent
-// macOS versions open an attached menu themselves and never report the click,
-// so no menu is attached there at all.
+// Recent macOS opens an attached menu itself and never reports the click, so macOS gets no menu.
 const USES_PANEL: bool = cfg!(target_os = "macos");
 
 pub fn create_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {

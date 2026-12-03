@@ -1,6 +1,4 @@
-// The menu-bar panel: a small window that drops down from the tray icon with
-// today's next meetings and the recording controls. macOS only; other
-// platforms keep the native tray menu.
+// macOS only: other platforms keep the native tray menu.
 
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
@@ -18,8 +16,7 @@ const DROP_GAP: f64 = 6.0;
 /// Distance kept from the screen's side edges.
 const EDGE_MARGIN: f64 = 8.0;
 
-// Clicking the icon while the panel is open first hides it (it loses key),
-// then delivers the click; without this the click would reopen it at once.
+// An icon click first hides the open panel, then arrives; it must not reopen it.
 const REOPEN_GUARD: Duration = Duration::from_millis(250);
 
 static LAST_HIDDEN: Mutex<Option<Instant>> = Mutex::new(None);

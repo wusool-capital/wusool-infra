@@ -1,5 +1,4 @@
-"""Where a person's upcoming meetings come from. The seed implements it today;
-a Google Calendar source over `google_workspace.CalendarClient` replaces it."""
+"""A Google Calendar source over `google_workspace.CalendarClient` replaces the seed here."""
 
 from datetime import datetime
 from typing import Protocol

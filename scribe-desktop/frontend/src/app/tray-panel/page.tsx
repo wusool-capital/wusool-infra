@@ -84,7 +84,7 @@ export default function TrayPanelPage() {
   return (
     <div
       ref={rootRef}
-      className="w-full select-none overflow-hidden rounded-[12px] border border-border/80 bg-popover pb-1.5 text-popover-foreground"
+      className="flex max-h-[640px] w-full select-none flex-col overflow-hidden rounded-[12px] border border-border/80 bg-popover pb-1.5 text-popover-foreground [&>*]:shrink-0"
     >
       <header className="flex items-center justify-between px-3.5 pb-2 pt-3">
         <div className="flex items-center gap-2">
@@ -102,7 +102,8 @@ export default function TrayPanelPage() {
         </div>
       )}
 
-      <section aria-labelledby="today-heading" className="pb-1">
+      {/* Only the agenda scrolls once the panel reaches MAX_HEIGHT in tray_panel.rs (640). */}
+      <section aria-labelledby="today-heading" className="!shrink min-h-0 overflow-y-auto pb-1">
         <h2 id="today-heading" className="px-3.5 pb-1 pt-1 text-[12px] font-medium text-muted-foreground">
           Today
         </h2>

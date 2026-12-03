@@ -213,7 +213,10 @@ function ExpandedMeeting({
             </Detail>
           )}
           {event.description && (
-            <p className="line-clamp-2 whitespace-pre-line pl-5 text-[11.5px] leading-snug">{event.description}</p>
+            <div className="pl-5">
+              <dt className="sr-only">Description</dt>
+              <dd className="line-clamp-2 whitespace-pre-line text-[11.5px] leading-snug">{event.description}</dd>
+            </div>
           )}
       </motion.dl>
 

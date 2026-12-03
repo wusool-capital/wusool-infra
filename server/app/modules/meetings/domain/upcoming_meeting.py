@@ -1,5 +1,4 @@
-"""A meeting on someone's calendar that Scribe can show and join. Framework-free;
-whichever calendar source fills it (seed today, Google later) maps into this."""
+"""Framework-free, so any calendar source (seed today, Google later) can map into it."""
 
 from __future__ import annotations
 

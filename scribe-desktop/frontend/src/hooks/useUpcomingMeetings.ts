@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getUpcomingMeetings } from '@/services/calendarService';
 import type { UpcomingMeetingsResult } from '@/types/calendar';
 
@@ -18,13 +18,20 @@ export function useUpcomingMeetings(): {
   const [state, setState] = useState<UpcomingMeetingsState>({ status: 'loading' });
   const [now, setNow] = useState(() => new Date());
 
+  // Timer, focus and retry can overlap; only the newest request may update the list.
+  const latestRequest = useRef(0);
+
   const refresh = useCallback(async () => {
+    const request = ++latestRequest.current;
+    let next: UpcomingMeetingsState;
     try {
-      setState(await getUpcomingMeetings());
+      next = await getUpcomingMeetings();
     } catch (error) {
       console.error('Failed to load upcoming meetings:', error);
-      setState({ status: 'error', message: 'Could not load your calendar.' });
+      next = { status: 'error', message: 'Could not load your calendar.' };
     }
+    if (request !== latestRequest.current) return;
+    setState(next);
     setNow(new Date());
   }, []);
 

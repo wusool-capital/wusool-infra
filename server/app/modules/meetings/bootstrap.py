@@ -235,12 +235,10 @@ def _is_development() -> bool:
 
 
 def build_upcoming_meetings_source() -> UpcomingMeetingsSourcePort | None:
-    """The seed in development only. Production has no source until Google Calendar
-    is connected, so Scribe shows "not connected" instead of sample meetings."""
+    """No source in production until Google Calendar exists, so sample meetings never reach it."""
     return SeedUpcomingMeetings() if _is_development() else None
 
 
 def resolve_calendar_mailbox() -> str | None:
-    """The person whose meetings to list. AZM-213 replaces this with the signed-in
-    person's address; until then only development has one."""
+    """Google sign-in (AZM-213) replaces this with the signed-in person's address."""
     return DEV_CALENDAR_MAILBOX if _is_development() else None
