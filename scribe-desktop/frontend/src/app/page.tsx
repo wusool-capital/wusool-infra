@@ -175,10 +175,11 @@ export default function Home() {
   // Computed values using global status
   const isProcessingStop = status === RecordingStatus.PROCESSING_TRANSCRIPTS || isProcessing;
   // Notes sit beside the transcript for the whole live meeting, through stop and save.
-  const showNotes = recordingState.isRecording || isStopping || isProcessingStop || isSaving;
+  // From the click on Start, so the old idle panel never flashes while the recorder spins up.
+  const isStarting = status === RecordingStatus.STARTING;
+  const showNotes = isStarting || recordingState.isRecording || isStopping || isProcessingStop || isSaving;
   // The recorder takes over the home screen from the moment a start is requested until it is saved.
-  const showDashboard =
-    !showNotes && !isRecording && status !== RecordingStatus.STARTING && transcripts.length === 0;
+  const showDashboard = !showNotes && !isRecording && transcripts.length === 0;
 
   return (
     <motion.div
