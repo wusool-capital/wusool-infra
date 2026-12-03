@@ -31,34 +31,33 @@ pub enum RecordingState {
     Stopping,
 }
 
-pub fn create_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    // Start with default menu, will update with actual state after initialization
-    // Pass can_record=true initially, will be updated by update_tray_menu immediately
-    let menu = build_menu(app, RecordingState::Stopped, true)?;
+// On macOS the icon opens Scribe's own panel instead of a native menu. Recent
+// macOS versions open an attached menu themselves and never report the click,
+// so no menu is attached there at all.
+const USES_PANEL: bool = cfg!(target_os = "macos");
 
+pub fn create_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let tray_icon = Image::from_bytes(TRAY_ICON_PNG)?;
 
-    TrayIconBuilder::with_id("main-tray")
-        .menu(&menu)
-        // On macOS a left click opens the panel; the native menu stays on right click.
-        .show_menu_on_left_click(!cfg!(target_os = "macos"))
+    let mut builder = TrayIconBuilder::with_id("main-tray")
         .tooltip("WusoolScribe")
         .icon(tray_icon)
         .on_menu_event(|app, event| handle_menu_event(app, event.id.as_ref()))
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                rect,
-                ..
-            } = event
-            {
-                if cfg!(target_os = "macos") {
+            if let TrayIconEvent::Click { button, button_state: MouseButtonState::Up, rect, .. } = event {
+                log::info!("Tray: {:?} click", button);
+                if USES_PANEL && matches!(button, MouseButton::Left | MouseButton::Right) {
                     crate::tray_panel::toggle(tray.app_handle(), rect);
                 }
             }
-        })
-        .build(app)?;
+        });
+    if !USES_PANEL {
+        // Start with default menu, will update with actual state after initialization
+        // Pass can_record=true initially, will be updated by update_tray_menu immediately
+        let menu = build_menu(app, RecordingState::Stopped, true)?;
+        builder = builder.menu(&menu).show_menu_on_left_click(true);
+    }
+    builder.build(app)?;
 
     // Update tray menu with actual recording state after creation
     update_tray_menu(app);
@@ -298,6 +297,9 @@ pub fn set_tray_state<R: Runtime>(app: &AppHandle<R>, state: RecordingState) {
     log::info!("Tray: Setting intermediate state: {:?}", state);
     set_tray_icon(app, &state);
     emit_panel_state(app, &state, true);
+    if USES_PANEL {
+        return;
+    }
     // During recording state transitions, we assume recording is allowed (we're already recording)
     if let Ok(menu) = build_menu(app, state, true) {
         if let Some(tray) = app.tray_by_id("main-tray") {
@@ -406,6 +408,9 @@ pub async fn update_tray_menu_async<R: Runtime>(app: &AppHandle<R>) {
 
     set_tray_icon(app, &recording_state);
     emit_panel_state(app, &recording_state, can_record);
+    if USES_PANEL {
+        return;
+    }
     if let Ok(menu) = build_menu(app, recording_state, can_record) {
         if let Some(tray) = app.tray_by_id("main-tray") {
             let result = tray.set_menu(Some(menu));

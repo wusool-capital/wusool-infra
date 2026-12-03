@@ -150,6 +150,7 @@ pub fn toggle<R: Runtime>(app: &AppHandle<R>, icon_rect: tauri::Rect) {
         .unwrap()
         .is_some_and(|at| at.elapsed() < REOPEN_GUARD);
     if recently_hidden {
+        log::info!("[TrayPanel] click closed the panel");
         return;
     }
 
@@ -162,7 +163,11 @@ pub fn toggle<R: Runtime>(app: &AppHandle<R>, icon_rect: tauri::Rect) {
         return;
     }
 
-    let Some(origin) = origin_for(app, icon_rect) else { return };
+    let Some(origin) = origin_for(app, icon_rect) else {
+        log::warn!("[TrayPanel] no monitor for the tray icon at {icon_rect:?}");
+        return;
+    };
+    log::info!("[TrayPanel] showing at {origin:?}");
     *ANCHOR.lock().unwrap() = Some(origin);
     show_at(app, origin);
 }

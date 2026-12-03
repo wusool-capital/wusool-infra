@@ -42,5 +42,5 @@ its details instead.
 - **Start recording**, **Settings**, **Check for updates**, **Changelog**,
   and **Quit** sit at the bottom.
 
-Right-click the icon for the short menu. Press **Esc** or click anywhere
-else to close the panel.
+Left or right click opens the same panel. Press **Esc** or click anywhere
+else to close it.
