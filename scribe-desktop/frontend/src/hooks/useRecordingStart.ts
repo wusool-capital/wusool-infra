@@ -8,7 +8,7 @@ import { recordingService } from '@/services/recordingService';
 import Analytics from '@/lib/analytics';
 import { showRecordingNotification } from '@/lib/recordingNotification';
 import { toast } from 'sonner';
-import { defaultMeetingTitle } from '@/lib/meetingTitle';
+import { consumePendingMeetingTitle, defaultMeetingTitle } from '@/lib/meetingTitle';
 
 interface UseRecordingStartReturn {
   handleRecordingStart: () => Promise<void>;
@@ -38,7 +38,7 @@ export function useRecordingStart(
   const { selectedDevices } = useConfig();
   const { setStatus } = useRecordingState();
 
-  const generateMeetingTitle = useCallback(() => defaultMeetingTitle(), []);
+  const generateMeetingTitle = useCallback(() => consumePendingMeetingTitle() ?? defaultMeetingTitle(), []);
 
   // Check if Parakeet transcription model is ready
   const checkParakeetReady = useCallback(async (): Promise<boolean> => {

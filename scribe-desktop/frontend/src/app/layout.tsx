@@ -103,6 +103,8 @@ export default function RootLayout({
   const pathname = usePathname()
   const isPopupWindow =
     pathname === '/meeting-popup' || pathname === '/recording-pill' || pathname === '/notepad'
+  // Full-window screens keep the app's providers but drop the sidebar.
+  const isFullWindowScreen = pathname === '/sign-in'
 
   const [showOnboarding, setShowOnboarding] = useState(false)
   const [onboardingCompleted, setOnboardingCompleted] = useState(false)
@@ -232,6 +234,8 @@ export default function RootLayout({
                             {/* Show onboarding or main app */}
                             {showOnboarding ? (
                               <OnboardingFlow onComplete={handleOnboardingComplete} />
+                            ) : isFullWindowScreen ? (
+                              children
                             ) : (
                               <div className="flex h-screen">
                                 <Sidebar />

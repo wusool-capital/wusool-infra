@@ -13,6 +13,7 @@ import Analytics from '@/lib/analytics';
 import { SettingsModals } from './_components/SettingsModal';
 import { TranscriptPanel } from './_components/TranscriptPanel';
 import { LiveNotesPanel } from './_components/LiveNotesPanel';
+import { HomeDashboard } from './_components/home/HomeDashboard';
 import { ResizableSplit } from '@/components/notes/ResizableSplit';
 import { useModalState } from '@/hooks/useModalState';
 import { useRecordingStateSync } from '@/hooks/useRecordingStateSync';
@@ -30,7 +31,7 @@ export default function Home() {
   const [showRecoveryDialog, setShowRecoveryDialog] = useState(false);
 
   // Use contexts for state management
-  const { meetingTitle } = useTranscripts();
+  const { meetingTitle, transcripts } = useTranscripts();
   const { transcriptModelConfig, selectedDevices } = useConfig();
   const recordingState = useRecordingState();
 
@@ -175,6 +176,9 @@ export default function Home() {
   const isProcessingStop = status === RecordingStatus.PROCESSING_TRANSCRIPTS || isProcessing;
   // Notes sit beside the transcript for the whole live meeting, through stop and save.
   const showNotes = recordingState.isRecording || isStopping || isProcessingStop || isSaving;
+  // The recorder takes over the home screen from the moment a start is requested until it is saved.
+  const showDashboard =
+    !showNotes && !isRecording && status !== RecordingStatus.STARTING && transcripts.length === 0;
 
   return (
     <motion.div
@@ -215,6 +219,8 @@ export default function Home() {
             }
             right={<LiveNotesPanel locked={!recordingState.isRecording || isStopping} />}
           />
+        ) : showDashboard ? (
+          <HomeDashboard />
         ) : (
           <TranscriptPanel
             isProcessingStop={isProcessingStop}

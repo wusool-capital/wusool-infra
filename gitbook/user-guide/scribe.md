@@ -40,7 +40,7 @@ again. Allow it, or recordings will be silent.
    **Settings → Recordings → Default Audio Devices**.
 2. Optionally name the meeting, then press **Start Recording** on the home
    screen. The home screen shows which microphone and system audio will be
-   used.
+   used, and your [upcoming meetings](scribe-meetings.md).
 3. Check that the level meter beside the timer moves when you speak, and that
    transcript lines appear while people speak. A flat meter means the
    microphone hears nothing.
