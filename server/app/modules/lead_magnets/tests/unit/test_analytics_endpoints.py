@@ -20,6 +20,7 @@ from app.modules.lead_magnets.api import dependencies as deps
 from app.modules.lead_magnets.api.get_started import endpoints as get_started_endpoints
 from app.modules.lead_magnets.api.schemas import AnalyticsContext, UtmTags
 from app.modules.lead_magnets.domain.shared.lead_event import ConsentEvent, LeadEvent
+from app.modules.lead_magnets.domain.shared.tool_run import StartedRun
 
 _SELLER_CALENDAR = "https://calendar.app.google/UfXxu6dBkZ8wjhnT6"
 _BUYER_CALENDAR = "https://calendar.app.google/4FzN5jAf5KGQszjY7"
@@ -70,9 +71,9 @@ def world(monkeypatch) -> _World:
     world = _World()
 
     class _Service:
-        async def record(self, *, tool, payload, email, domain) -> UUID:
+        async def record_run(self, *, tool, payload, email, domain) -> StartedRun:
             world.recorded.append({"tool": tool, "payload": payload})
-            return uuid4()
+            return StartedRun(id=uuid4(), created=True)
 
     async def fake_completion(run_id: UUID) -> None:
         pass
