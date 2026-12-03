@@ -8,6 +8,12 @@ The project has no version tags: merges to `dev` and `prod` deploy their
  respective environments. See [Delivery status](gitbook/operations-and-handover/delivery-status.md)
 for current production evidence and open handover items.
 
+## 2026-12-03
+
+### Added
+
+- The Toolkit server has a `POST /refer` endpoint for the form on wusoolcapital.com/refer. Each submission is stored once in the `tool_runs` ledger, and a repeat with the same `submission_id` adds no row. The submitter gets a confirmation email. The team gets a notice with the form details and page source, sent to the same recipients as the other lead tools. Nothing is written to Attio. The website form still needs wiring to the endpoint in a separate change.
+
 ## 2026-11-30
 
 ### Added
