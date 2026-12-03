@@ -50,19 +50,19 @@ def build_internal(payload: JsonObject, ai: JsonObject, subjects: SubjectRefs) -
     kind = _TYPE_LABELS.get(referral.type, referral.type or "-")
     firm = referral.firm or "Unknown"
 
-    rows = render_field_rows(
-        [
-            ("Type", kind),
-            ("Firm", firm),
-            ("Mobile", referral.phone or "-"),
-            ("Owner has agreed", format_consent(referral.owner_consent)),
-            ("Notes", referral.notes or "-"),
-            ("Page source", referral.source or "-"),
-        ]
-    )
+    fields = [
+        ("Type", kind),
+        ("Firm", firm),
+        ("Mobile", referral.phone or "-"),
+    ]
+    if referral.type == "introduce":
+        fields.append(("Owner has agreed", format_consent(referral.owner_consent)))
+    fields += [("Notes", referral.notes or "-"), ("Page source", referral.source or "-")]
+    rows = render_field_rows(fields)
 
     return EmailContent(
-        subject=f"New Referral - {firm} ({kind})",
+        # Collapsing whitespace strips CR/LF so the firm cannot inject a header.
+        subject=f"New Referral - {' '.join(firm.split())} ({kind})",
         html=render_internal_shell(
             badge="New Referral",
             badge_color="#3e6fc9",

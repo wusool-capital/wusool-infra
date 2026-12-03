@@ -134,6 +134,7 @@ def test_a_submission_is_recorded_once_and_its_lead_is_tracked(client, world) ->
         {"type": "other"},
         {"email": "not-an-email"},
         {"full_name": "Dana"},
+        {"firm": "   "},
     ],
 )
 def test_an_invalid_submission_is_rejected_and_not_recorded(client, world, overrides) -> None:
@@ -196,3 +197,20 @@ def test_the_internal_notice_carries_the_form_details_and_page_source() -> None:
         assert expected in notice.html
     assert "<b>Owner</b>" not in notice.html, "notes are user text and must be escaped"
     assert "&lt;b&gt;Owner" in notice.html
+
+
+def test_the_subject_cannot_carry_a_header_from_the_firm_name() -> None:
+    firm = "X" + chr(13) + chr(10) + "Bcc: a@evil.example"
+    notice = build_internal_email("refer", _body(firm=firm), {}, SubjectRefs())
+
+    assert chr(10) not in notice.subject and chr(13) not in notice.subject
+
+
+def test_owner_agreement_is_only_reported_for_an_introduction() -> None:
+    register = build_internal_email("refer", _body(), {}, SubjectRefs())
+    introduce = build_internal_email(
+        "refer", _body(type="introduce", owner_consent=True), {}, SubjectRefs()
+    )
+
+    assert "Owner has agreed" not in register.html
+    assert "Owner has agreed" in introduce.html

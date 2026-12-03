@@ -34,6 +34,7 @@ from pydantic import (
     ConfigDict,
     Field,
     JsonValue,
+    StringConstraints,
     field_validator,
     model_validator,
 )
@@ -535,12 +536,12 @@ class ReferRequest(_Strict):
 
     submission_id: str = Field(min_length=1, max_length=64)
     analytics: LenientAnalytics = None
-    source: str = Field(min_length=1, max_length=64)
+    source: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
     type: Literal["register", "introduce"]
-    name: str = Field(min_length=1, max_length=200)
-    firm: str = Field(min_length=1, max_length=200)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    firm: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
     email: str = Field(min_length=3, max_length=320, pattern=EMAIL_PATTERN)
-    phone: str = Field(min_length=1, max_length=50)
+    phone: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
     notes: str | None = Field(default=None, max_length=2000)
     # Required only when introducing a business: the introducer vouches the owner agreed.
     owner_consent: bool = False

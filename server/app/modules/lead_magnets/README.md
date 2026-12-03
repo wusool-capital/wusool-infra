@@ -2,7 +2,8 @@
 
 The five lead-magnet tools — **Valuation**, **M&A Readiness**, **GCC SME
 Benchmark**, the **Buyer Network** and **Get Started** — and the AI endpoints
-behind them.
+behind them. The **Refer** form (`POST /refer`) is a sixth lead
+endpoint with no tool page: it only stores and emails.
 Replaces a Vercel + Render + Tally arrangement that called Anthropic
 directly from the browser and wrote only to legacy Attio lists the Postgres
 mirror does not read.
@@ -207,7 +208,7 @@ visitor reads while still in the tool, long before there is a submission to
 record. `/analyze` and `/compare` are meant to run in parallel — the split is
 what makes the preview ready when the loading screen ends.
 
-All four ledger-backed endpoints (`/benchmark`, `/readiness/score`,
+All five ledger-backed endpoints (`/benchmark`, `/readiness/score`,
 `/buyer/apply`, `/get-started`, `/refer`) commit the ledger row **before** responding, not at
 dependency teardown. Two reasons, both load-bearing: the contract is that
 the lead is durable before the visitor is told anything, and the background
