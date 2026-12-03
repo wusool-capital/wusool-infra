@@ -9,7 +9,11 @@ import {
   attendeeSummary,
   relativeStartLabel,
 } from '../../src/lib/calendar';
-import { CalendarEventSchema, type CalendarEvent } from '../../src/types/calendar';
+import {
+  CalendarEventSchema,
+  UpcomingMeetingsResultSchema,
+  type CalendarEvent,
+} from '../../src/types/calendar';
 
 const now = new Date(2026, 11, 3, 23, 30);
 
@@ -185,5 +189,32 @@ describe('attendeeSummary', () => {
       isSelf: false,
     }));
     expect(attendeeSummary(many)).toEndWith('Person 7 +2 more');
+  });
+});
+
+describe('UpcomingMeetingsResultSchema', () => {
+  test('accepts what the get_upcoming_meetings command returns', () => {
+    const fromRust = {
+      status: 'connected',
+      meetings: [
+        {
+          id: 'seed-standup',
+          title: 'Product standup',
+          start: '2026-12-03T13:00:00Z',
+          end: '2026-12-03T13:20:00Z',
+          isAllDay: false,
+          location: null,
+          joinUrl: 'https://meet.google.com/abc-defg-hij',
+          provider: 'google_meet',
+          organizer: { name: 'Layla Haddad', email: 'layla@example.com' },
+          attendees: [{ name: null, email: 'you@example.com', response: 'accepted', isSelf: true }],
+          description: null,
+        },
+      ],
+    };
+    const parsed = UpcomingMeetingsResultSchema.parse(fromRust);
+    expect(parsed.status).toBe('connected');
+    expect(parsed.status === 'connected' && parsed.meetings[0].start).toBeInstanceOf(Date);
+    expect(UpcomingMeetingsResultSchema.parse({ status: 'not_connected' }).status).toBe('not_connected');
   });
 });

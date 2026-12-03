@@ -1,5 +1,4 @@
 import {
-  addDays,
   differenceInCalendarDays,
   differenceInMinutes,
   format,
@@ -118,13 +117,6 @@ export function recencyLabel(createdAt: Date, now: Date): 'Today' | 'Yesterday' 
   if (offset === 1) return 'Yesterday';
   if (offset < 7) return 'This week';
   return 'Earlier';
-}
-
-/** Exposed for fixtures and tests that need a stable "tomorrow". */
-export function atDayOffset(now: Date, days: number, hours: number, minutes = 0): Date {
-  const day = addDays(startOfDay(now), days);
-  day.setHours(hours, minutes, 0, 0);
-  return day;
 }
 
 export interface TodayAgenda {

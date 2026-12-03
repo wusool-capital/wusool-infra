@@ -11,7 +11,9 @@ it.
 
 Coming up needs your Google calendar. Google sign-in isn't available yet, so
 for now this section shows **Connect Google Calendar**, and
-**Settings → Calendar** shows your account as not connected.
+**Settings → Calendar** shows your account as not connected. Scribe reads
+meetings from the server set under **Settings → Scribe Push**; the test
+server returns sample meetings, so Scribe can be tried before sign-in.
 
 Once your calendar is connected:
 

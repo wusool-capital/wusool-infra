@@ -36,10 +36,9 @@ export const CalendarEventSchema = z
   .refine((event) => event.end >= event.start, { message: 'end must not be before start' });
 export type CalendarEvent = z.infer<typeof CalendarEventSchema>;
 
-export const UpcomingMeetingsResponseSchema = z.object({
-  meetings: z.array(CalendarEventSchema),
-});
-
-export type UpcomingMeetingsResult =
-  | { status: 'connected'; meetings: CalendarEvent[] }
-  | { status: 'not_connected' };
+/** What the `get_upcoming_meetings` command returns (src-tauri/src/calendar.rs). */
+export const UpcomingMeetingsResultSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('connected'), meetings: z.array(CalendarEventSchema) }),
+  z.object({ status: z.literal('not_connected') }),
+]);
+export type UpcomingMeetingsResult = z.infer<typeof UpcomingMeetingsResultSchema>;
