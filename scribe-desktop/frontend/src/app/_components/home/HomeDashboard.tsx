@@ -63,7 +63,7 @@ export function HomeDashboard() {
         initial={reduceMotion ? false : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25, ease: 'easeOut' }}
-        className="mx-auto w-full max-w-3xl px-8 pb-40 pt-12"
+        className="mx-auto w-full max-w-6xl px-8 pb-40 pt-12 lg:px-12"
       >
         <header>
           <p className="text-sm text-muted-foreground">{format(now, 'EEEE, d MMMM')}</p>
@@ -81,49 +81,52 @@ export function HomeDashboard() {
           </div>
         )}
 
-        <section aria-labelledby="coming-up-heading" className="mt-10">
-          <div className="mb-3 flex items-baseline justify-between">
-            <h2 id="coming-up-heading" className="text-sm font-semibold text-foreground">
-              Coming up
-            </h2>
-            {state.status === 'connected' && (
-              <Link
-                href="/settings?tab=calendar"
-                className="rounded text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                Calendar settings
-              </Link>
+        {/* Wide windows put notes beside the agenda instead of leaving empty margins. */}
+        <div className="mt-10 grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(280px,360px)] lg:gap-14">
+          <section aria-labelledby="coming-up-heading" className="min-w-0">
+            <div className="mb-3 flex items-baseline justify-between">
+              <h2 id="coming-up-heading" className="text-sm font-semibold text-foreground">
+                Coming up
+              </h2>
+              {state.status === 'connected' && (
+                <Link
+                  href="/settings?tab=calendar"
+                  className="rounded text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Calendar settings
+                </Link>
+              )}
+            </div>
+            {highlighted && (
+              <div className="mb-5">
+                <NextMeetingCard
+                  event={highlighted}
+                  now={now}
+                  onOpen={setSelected}
+                  onJoin={handleJoin}
+                  onStartNotes={handleStartNotes}
+                />
+              </div>
             )}
-          </div>
-          {highlighted && (
-            <div className="mb-5">
-              <NextMeetingCard
-                event={highlighted}
+            {(!highlighted || listed.length > 0 || state.status !== 'connected') && (
+              <UpcomingMeetings
+                state={state}
+                meetings={listed}
                 now={now}
+                onRetry={() => void refresh()}
                 onOpen={setSelected}
                 onJoin={handleJoin}
-                onStartNotes={handleStartNotes}
               />
-            </div>
-          )}
-          {(!highlighted || listed.length > 0 || state.status !== 'connected') && (
-            <UpcomingMeetings
-              state={state}
-              meetings={listed}
-              now={now}
-              onRetry={() => void refresh()}
-              onOpen={setSelected}
-              onJoin={handleJoin}
-            />
-          )}
-        </section>
+            )}
+          </section>
 
-        <section aria-labelledby="notes-heading" className="mt-12">
-          <h2 id="notes-heading" className="mb-3 text-sm font-semibold text-foreground">
-            Recent notes
-          </h2>
-          <RecentNotes now={now} />
-        </section>
+          <section aria-labelledby="notes-heading" className="min-w-0">
+            <h2 id="notes-heading" className="mb-3 text-sm font-semibold text-foreground">
+              Recent notes
+            </h2>
+            <RecentNotes now={now} />
+          </section>
+        </div>
 
         <footer className="mt-12 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-4 text-xs text-muted-foreground">
           <span className="inline-flex min-w-0 items-center gap-1.5">
