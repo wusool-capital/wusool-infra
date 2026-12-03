@@ -22,6 +22,7 @@ from app.modules.attio import attio_is_test
 from app.modules.attio.providers.attio.notes import AttioNoteWriter
 from app.modules.meetings.application.corrections import CorrectionService
 from app.modules.meetings.application.ports.note_writer import NoteWriterPort
+from app.modules.meetings.application.ports.upcoming_meetings import UpcomingMeetingsSourcePort
 from app.modules.meetings.application.service import MeetingsService
 from app.modules.meetings.application.summarize import SummarizationService
 from app.modules.meetings.config import get_settings
@@ -32,6 +33,7 @@ from app.modules.meetings.persistence.notes_repository import NotesRepository
 from app.modules.meetings.persistence.organization_lookup import OrganizationLookup
 from app.modules.meetings.persistence.role_lookup import RoleLookup
 from app.modules.meetings.providers.bedrock.client import BedrockConverseClient
+from app.modules.meetings.providers.seed.upcoming_meetings import SeedUpcomingMeetings
 from app.modules.notifications import EmailSenderPort, SesMailer, get_ses_client
 
 logger = logging.getLogger(__name__)
@@ -222,3 +224,23 @@ async def send_feedback_email(
                 "desktop_feedback_mark_email_sent_failed",
                 extra={"submission_id": str(submission_id)},
             )
+
+
+# Whose calendar the dev seed answers for until Google sign-in (AZM-213) names the person.
+DEV_CALENDAR_MAILBOX = "you@example.com"
+
+
+def _is_development() -> bool:
+    return get_settings().app_env == "development"
+
+
+def build_upcoming_meetings_source() -> UpcomingMeetingsSourcePort | None:
+    """The seed in development only. Production has no source until Google Calendar
+    is connected, so Scribe shows "not connected" instead of sample meetings."""
+    return SeedUpcomingMeetings() if _is_development() else None
+
+
+def resolve_calendar_mailbox() -> str | None:
+    """The person whose meetings to list. AZM-213 replaces this with the signed-in
+    person's address; until then only development has one."""
+    return DEV_CALENDAR_MAILBOX if _is_development() else None
