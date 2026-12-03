@@ -6,6 +6,7 @@ its own prefix.
 
 from fastapi import APIRouter
 
+from app.modules.meetings.api.calendar import router as calendar_router
 from app.modules.meetings.api.companies import router as companies_router
 from app.modules.meetings.api.corrections import router as corrections_router
 from app.modules.meetings.api.delete import router as delete_router
@@ -26,5 +27,6 @@ router.include_router(feedback_router)
 router.include_router(delete_router)
 router.include_router(corrections_router)
 router.include_router(user_notes_router)
+router.include_router(calendar_router)
 
 __all__ = ["router"]

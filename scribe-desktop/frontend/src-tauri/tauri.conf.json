@@ -1,7 +1,7 @@
 {
     "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
     "productName": "WusoolScribe",
-    "version": "0.8.8",
+    "version": "0.8.9",
     "identifier": "com.wusool.scribe",
     "build": {
         "frontendDist": "../out",
@@ -104,6 +104,18 @@
                         "core:event:default",
                         "core:window:default",
                         "core:window:allow-start-dragging",
+                        "core:app:default"
+                    ]
+                },
+                {
+                    "identifier": "tray-panel",
+                    "description": "Menu-bar panel: event access only; every action goes through Scribe's own commands",
+                    "windows": [
+                        "tray-panel"
+                    ],
+                    "permissions": [
+                        "core:event:default",
+                        "core:window:default",
                         "core:app:default"
                     ]
                 },

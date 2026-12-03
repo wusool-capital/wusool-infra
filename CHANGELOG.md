@@ -13,6 +13,9 @@ for current production evidence and open handover items.
 ### Added
 
 - The Engine schema, built beside the old `public` tables (AZM-182, AZM-208). It has 140 tables in 12 schemas (`ref`, `core`, `intake`, `market`, `comms`, `outreach`, `work`, `docs`, `dataroom`, `firm`, `audit`, `usage`). It adds the `util` functions and PGMQ with 20 queues. Four materialized views in `analytics` refresh every 10 minutes through pg_cron. `firm.referrals` and unpublished partners hold the website's Refer and earn form. It is structure only: no rows are seeded and nothing is backfilled. Nothing reads or writes it yet, and the old tables are unchanged.
+- Scribe has a new home screen. It lists upcoming meetings with **Join** and **Start notes**, and recent notes beside them on wide windows. A detail panel shows each meeting's call link, people and description, and **Settings → Calendar** holds the join preferences. A **Continue with Google** screen is in place for Google sign-in (AZM-213).
+- On macOS, Scribe's menu-bar icon opens a panel instead of the old menu. It shows the next three meetings today, opens the first with its details, and lets you join a call and start notes in one click. It also has the recording controls, **Settings** and **Quit**.
+- New desktop endpoint `GET /desktop/calendar/upcoming` returns the meetings Scribe shows. The dev server returns sample meetings, so Scribe can be tested end to end before Google Calendar is connected. Prod answers that no calendar is connected.
 
 ## 2026-11-30
 
