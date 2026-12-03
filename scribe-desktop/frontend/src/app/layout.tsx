@@ -10,9 +10,10 @@ import { SidebarProvider } from '@/components/Sidebar/SidebarProvider'
 import MainContent from '@/components/MainContent'
 import { Toaster, toast } from 'sonner'
 import { useState, useEffect, useCallback } from 'react'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@tauri-apps/api/core'
+import { setPendingMeetingTitle } from '@/lib/meetingTitle'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { RecordingStateProvider } from '@/contexts/RecordingStateContext'
 import { TranscriptProvider } from '@/contexts/TranscriptContext'
@@ -101,8 +102,12 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   const pathname = usePathname()
+  const router = useRouter()
   const isPopupWindow =
-    pathname === '/meeting-popup' || pathname === '/recording-pill' || pathname === '/notepad'
+    pathname === '/meeting-popup' ||
+    pathname === '/recording-pill' ||
+    pathname === '/notepad' ||
+    pathname === '/tray-panel'
   // Full-window screens keep the app's providers but drop the sidebar.
   const isFullWindowScreen = pathname === '/sign-in'
 
@@ -178,6 +183,30 @@ export default function RootLayout({
       unlisten.then(fn => fn());
     };
   }, [showOnboarding]);
+
+  // The menu-bar panel asks for notes named after a calendar meeting.
+  useEffect(() => {
+    if (isPopupWindow) return;
+    const unlisten = listen<string>('tray-start-notes', ({ payload: title }) => {
+      if (showOnboarding) {
+        toast.error('Please complete setup first', {
+          description: 'You need to finish onboarding before you can start recording.',
+        });
+        return;
+      }
+      setPendingMeetingTitle(title);
+      if (pathname === '/') {
+        window.dispatchEvent(new CustomEvent('start-recording-from-sidebar'));
+      } else {
+        // Client-side navigation keeps the pending title in memory for the recorder.
+        sessionStorage.setItem('autoStartRecording', 'true');
+        router.push('/');
+      }
+    });
+    return () => {
+      unlisten.then((fn) => fn());
+    };
+  }, [isPopupWindow, showOnboarding, pathname, router]);
 
   // Handle import dialog close
   const handleImportDialogClose = useCallback((open: boolean) => {

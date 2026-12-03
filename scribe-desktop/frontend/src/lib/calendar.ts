@@ -126,3 +126,40 @@ export function atDayOffset(now: Date, days: number, hours: number, minutes = 0)
   day.setHours(hours, minutes, 0, 0);
   return day;
 }
+
+export interface TodayAgenda {
+  /** The next timed meetings still to come or under way today, soonest first. */
+  meetings: CalendarEvent[];
+  /** How many more timed meetings remain today beyond `meetings`. */
+  moreToday: number;
+  /** The first timed meeting after today, shown when today is done. */
+  nextLater: CalendarEvent | null;
+}
+
+/** What the menu-bar panel lists: all-day events are left out because they can't be joined. */
+export function todayAgenda(events: CalendarEvent[], now: Date, limit = 3): TodayAgenda {
+  const upcoming = events
+    .filter((event) => !event.isAllDay && meetingPhase(event, now) !== 'ended')
+    .sort((a, b) => a.start.getTime() - b.start.getTime());
+  const today = upcoming.filter((event) => event.start <= now || isSameDay(event.start, now));
+  return {
+    meetings: today.slice(0, limit),
+    moreToday: Math.max(0, today.length - limit),
+    nextLater: upcoming.find((event) => !today.includes(event)) ?? null,
+  };
+}
+
+/** "Layla, Omar +1": the other people coming, for one line of a meeting row. */
+export function attendeeSummary(attendees: CalendarEvent['attendees'], shown = 2): string {
+  const others = attendees.filter((attendee) => !attendee.isSelf && attendee.response !== 'declined');
+  const names = others.slice(0, shown).map((attendee) => personLabel(attendee).split(' ')[0]);
+  const rest = others.length - names.length;
+  return rest > 0 ? `${names.join(', ')} +${rest}` : names.join(', ');
+}
+
+export function durationLabel(event: CalendarEvent): string {
+  const minutes = differenceInMinutes(event.end, event.start);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
+}

@@ -108,6 +108,18 @@
                     ]
                 },
                 {
+                    "identifier": "tray-panel",
+                    "description": "Menu-bar panel: event access only; every action goes through Scribe's own commands",
+                    "windows": [
+                        "tray-panel"
+                    ],
+                    "permissions": [
+                        "core:event:default",
+                        "core:window:default",
+                        "core:app:default"
+                    ]
+                },
+                {
                     "identifier": "recording-pill",
                     "description": "Recording pill: minimal window/event access only",
                     "windows": [

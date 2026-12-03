@@ -26,3 +26,21 @@ Once your calendar is connected:
   holidays from the list when turned off.
 
 Scribe only reads your calendar. It never changes it.
+
+## From the menu bar
+
+Click the Scribe icon in the menu bar to open a panel with your next three
+meetings today. The first one shows its details; click another meeting to see
+its details instead.
+
+- **Join & record** opens the call and starts recording, named after the
+  meeting. It says **Join** when **Start notes when I join** is off, or while
+  Scribe is already recording.
+- **Notes only** starts recording without opening the call.
+- While recording, the panel shows the timer with **Pause**, **Stop**, and
+  **Notepad**.
+- **Start recording**, **Settings**, **Check for updates**, **Changelog**,
+  and **Quit** sit at the bottom.
+
+Right-click the icon for the short menu. Press **Esc** or click anywhere
+else to close the panel.

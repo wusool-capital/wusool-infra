@@ -5,6 +5,8 @@ import {
   meetingPhase,
   nextMeeting,
   recencyLabel,
+  todayAgenda,
+  attendeeSummary,
   relativeStartLabel,
 } from '../../src/lib/calendar';
 import { CalendarEventSchema, type CalendarEvent } from '../../src/types/calendar';
@@ -122,5 +124,56 @@ describe('CalendarEventSchema', () => {
     expect(CalendarEventSchema.safeParse({ ...valid, joinUrl: 'meet' }).success).toBe(false);
     expect(CalendarEventSchema.safeParse({ ...valid, provider: 'webex' }).success).toBe(false);
     expect(CalendarEventSchema.safeParse({ ...valid, end: '2026-12-03T09:00:00Z' }).success).toBe(false);
+  });
+});
+
+describe('todayAgenda', () => {
+  const evening = new Date(2026, 11, 3, 18, 0);
+  const at = (h: number, m = 0, day = 3) => new Date(2026, 11, day, h, m);
+
+  test('lists the next three timed meetings today and counts the rest', () => {
+    const agenda = todayAgenda(
+      [
+        event('ended', at(9), 30),
+        event('live', at(17, 50), 30),
+        event('a', at(19), 30),
+        event('b', at(20), 30),
+        event('c', at(21), 30),
+        event('all-day', at(0), 24 * 60, { isAllDay: true }),
+        event('tomorrow', at(9, 0, 4), 30),
+      ],
+      evening
+    );
+    expect(agenda.meetings.map((m) => m.id)).toEqual(['live', 'a', 'b']);
+    expect(agenda.moreToday).toBe(1);
+    expect(agenda.nextLater?.id).toBe('tomorrow');
+  });
+
+  test('is empty today but still names the next meeting', () => {
+    const agenda = todayAgenda([event('tomorrow', at(9, 0, 4), 30)], evening);
+    expect(agenda.meetings).toEqual([]);
+    expect(agenda.moreToday).toBe(0);
+    expect(agenda.nextLater?.id).toBe('tomorrow');
+  });
+});
+
+describe('attendeeSummary', () => {
+  test('names the first two others and counts the rest, skipping you and declines', () => {
+    const person = (name: string, extra: Partial<CalendarEvent['attendees'][number]> = {}) => ({
+      name,
+      email: `${name.toLowerCase().replace(' ', '.')}@example.com`,
+      response: 'accepted' as const,
+      isSelf: false,
+      ...extra,
+    });
+    expect(
+      attendeeSummary([
+        person('You', { isSelf: true }),
+        person('Layla Haddad'),
+        person('Omar Farouk'),
+        person('Sara Lindqvist'),
+        person('Ahmed Saleh', { response: 'declined' }),
+      ])
+    ).toBe('Layla, Omar +1');
   });
 });
