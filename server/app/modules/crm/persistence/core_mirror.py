@@ -92,8 +92,8 @@ class _Children:
 
 
 class SqlAlchemyCoreMirror:
-    """All writes for one business operation share one event key, so one webhook
-    delivery or one resync batch records one `audit.events` row.
+    """Each written row records its own event, keyed on the operation's key plus the
+    row, so a rerun of the same webhook delivery or resync batch reuses it.
     """
 
     def __init__(
@@ -136,7 +136,9 @@ class SqlAlchemyCoreMirror:
 
     # -- row primitives ---------------------------------------------------
 
-    async def _record(self, entity: MirrorEntity, action: str, links: EventLinks) -> None:
+    async def _record(
+        self, entity: MirrorEntity, action: str, links: EventLinks, row_id: UUID
+    ) -> None:
         await SqlAlchemyEventRecorder(self._session).record(
             EventInput(
                 event_type=f"{entity}.{action}",
@@ -145,7 +147,7 @@ class SqlAlchemyCoreMirror:
                 source=self._event.source,
                 summary=f"{entity.replace('_', ' ').capitalize()} {action}",
                 links=links,
-                idempotency_key=self._key,
+                idempotency_key=f"{self._key}:{entity}:{row_id}",
                 raw_input_id=self._event.raw_input_id,
             )
         )
@@ -166,26 +168,16 @@ class SqlAlchemyCoreMirror:
     ) -> MirrorOutcome:
         qualified = f"{schema}.{table}"
         insert_cols = columns + ((("attio_synced_at", "now()"),) if synced_at else ())
-        found = (
-            await self._session.execute(
-                text(f"SELECT id FROM {qualified} WHERE {find_where} LIMIT 1"), params
-            )
-        ).scalar_one_or_none()
+        found = await self._find(qualified, find_where, params)
 
         if found is None:
-            new_id = (
-                await self._session.execute(
-                    text(
-                        f"INSERT INTO {qualified} ({', '.join(n for n, _ in insert_cols)}) "
-                        f"VALUES ({', '.join(e for _, e in insert_cols)}) RETURNING id"
-                    ),
-                    params,
-                )
-            ).scalar_one()
-            await self._record(entity, "synced", links_for(new_id))
-            if children is not None:
-                await children.apply(new_id)
-            return MirrorOutcome.WRITTEN
+            row_id, created = await self._insert_or_find(qualified, insert_cols, find_where, params)
+            if created:
+                await self._record(entity, "synced", links_for(row_id), row_id)
+                if children is not None:
+                    await children.apply(row_id)
+                return MirrorOutcome.WRITTEN
+            found = row_id
         if ensure_only:
             return MirrorOutcome.UNCHANGED
 
@@ -200,7 +192,7 @@ class SqlAlchemyCoreMirror:
         if not row_changed and not children_changed:
             return MirrorOutcome.UNCHANGED
 
-        await self._record(entity, "synced", links_for(found))
+        await self._record(entity, "synced", links_for(found), found)
         if row_changed:
             sets = [f"{n} = {e}" for n, e in columns]
             if synced_at:
@@ -212,6 +204,41 @@ class SqlAlchemyCoreMirror:
         if children is not None and children_changed:
             await children.apply(found)
         return MirrorOutcome.WRITTEN
+
+    async def _insert_or_find(
+        self,
+        qualified: str,
+        insert_cols: Columns,
+        find_where: str,
+        params: dict[str, BindValue],
+    ) -> tuple[UUID, bool]:
+        """The new row's id, or the id of the row a concurrent delivery inserted first."""
+        insert = (
+            f"INSERT INTO {qualified} ({', '.join(n for n, _ in insert_cols)}) "
+            f"VALUES ({', '.join(e for _, e in insert_cols)})"
+        )
+        new_id = (
+            await self._session.execute(
+                text(f"{insert} ON CONFLICT DO NOTHING RETURNING id"), params
+            )
+        ).scalar_one_or_none()
+        if new_id is not None:
+            return new_id, True
+        existing = await self._find(qualified, find_where, params)
+        if existing is not None:
+            return existing, False
+        # Another unique column conflicted; inserting again raises it for `_guarded`.
+        retried = (await self._session.execute(text(f"{insert} RETURNING id"), params)).scalar_one()
+        return retried, True
+
+    async def _find(
+        self, qualified: str, find_where: str, params: dict[str, BindValue]
+    ) -> UUID | None:
+        return (
+            await self._session.execute(
+                text(f"SELECT id FROM {qualified} WHERE {find_where} LIMIT 1"), params
+            )
+        ).scalar_one_or_none()
 
     async def _remove_row(
         self,
@@ -230,7 +257,7 @@ class SqlAlchemyCoreMirror:
         ).one_or_none()
         if found is None or found.removed_at is not None:
             return MirrorOutcome.UNCHANGED
-        await self._record(entity, "removed", links_for(found.id))
+        await self._record(entity, "removed", links_for(found.id), found.id)
         await self._session.execute(
             text(f"UPDATE core.{table} SET removed_at = now() WHERE id = :_id"),
             {"_id": found.id},

@@ -4,11 +4,13 @@ from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
 from app.modules.identity.domain.errors import ProfileUnavailableError, StaleProfileError
-from app.modules.utilities.api.problems import ProblemDetail
+from app.modules.utilities.api.problems import ProblemDetail, install_base_problem_handlers
 from app.modules.utilities.api.problems import problem_response as _response
 
 
 def install_identity_problem_handlers(app: FastAPI) -> None:
+    install_base_problem_handlers(app)
+
     async def stale(_request: Request, _exc: Exception) -> Response:
         return _response(
             ProblemDetail(

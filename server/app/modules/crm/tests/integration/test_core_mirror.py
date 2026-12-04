@@ -104,7 +104,9 @@ async def test_organization_writes_once_and_is_idempotent(
     assert await first.upsert_organization(org) is MirrorOutcome.WRITTEN
     assert (
         await _scalar(
-            db_session, "SELECT count(*) FROM audit.events WHERE idempotency_key = :k", k=key
+            db_session,
+            "SELECT count(*) FROM audit.events WHERE idempotency_key LIKE :k",
+            k=f"{key}:%",
         )
         == 1
     )
@@ -125,10 +127,43 @@ async def test_organization_writes_once_and_is_idempotent(
     assert await replay.upsert_organization(org) is MirrorOutcome.UNCHANGED
     assert (
         await _scalar(
-            db_session, "SELECT count(*) FROM audit.events WHERE idempotency_key = :k", k=replay_key
+            db_session,
+            "SELECT count(*) FROM audit.events WHERE idempotency_key LIKE :k",
+            k=f"{replay_key}:%",
         )
         == 0
     )
+
+
+async def test_a_row_inserted_first_by_a_concurrent_delivery_is_updated_not_skipped(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    attio_id = f"org-{uuid.uuid4()}"
+    await db_session.execute(
+        text("INSERT INTO core.organizations (attio_record_id, name) VALUES (:k, 'Old')"),
+        {"k": attio_id},
+    )
+    mirror = core_mirror(db_session, _event())
+    # As if the lookup ran before the other delivery committed its insert.
+    real_find = mirror._find
+    calls = 0
+
+    async def find_after_race(*args: object) -> object:
+        nonlocal calls
+        calls += 1
+        return None if calls == 1 else await real_find(*args)  # type: ignore[arg-type]
+
+    mirror._find = find_after_race  # type: ignore[method-assign]
+
+    outcome = await mirror.upsert_organization(
+        CoreOrganization(attio_record_id=attio_id, name="New")
+    )
+
+    assert outcome is MirrorOutcome.WRITTEN
+    name = await db_session.execute(
+        text("SELECT name FROM core.organizations WHERE attio_record_id = :k"), {"k": attio_id}
+    )
+    assert name.scalar_one() == "New"
 
 
 async def test_changed_field_records_the_change(

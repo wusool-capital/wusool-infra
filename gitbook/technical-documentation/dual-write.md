@@ -49,8 +49,9 @@ rows, with the skip reason. The public write is never rolled back for a skip.
 
 Each core change is recorded in `audit.events` as `<entity>.synced` or
 `<entity>.removed`, with its source. A webhook delivery keeps its raw body in
-`audit.raw_inputs`, keyed on its SHA-256, so a redelivery does not add a second
-event. A resync batch records one event for all its rows.
+`audit.raw_inputs`, keyed on its SHA-256. Each changed row gets its own event, so
+every record's history shows when it was created and changed. The event key joins
+the delivery or resync batch with the row, so a redelivery or rerun adds nothing.
 
 ## The core gap report
 

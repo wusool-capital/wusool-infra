@@ -6,7 +6,6 @@ has no currency column.
 """
 
 import hashlib
-import json
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -14,6 +13,7 @@ from decimal import Decimal
 
 import tldextract
 from email_validator import EmailNotValidError, validate_email
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.attio import WebhookEvent
@@ -346,18 +346,29 @@ def mirror_for_batch(session: AsyncSession, batch: BatchMirror | None) -> CoreMi
     return core_mirror(session, batch.event, tally=batch.tally)
 
 
+class _WebhookIdentity(BaseModel):
+    """What identifies an event built without its raw body, as in tests."""
+
+    model_config = ConfigDict(frozen=True)
+
+    event_type: str
+    record_id: str | None
+    entry_id: str | None
+
+
 def webhook_event_bytes(event: WebhookEvent) -> bytes:
-    """The raw delivery when the route kept it, else a canonical form of the event."""
+    """The raw delivery the route kept, else the event's identity as canonical JSON."""
     if event.raw is not None:
         return event.raw
-    return json.dumps(
-        {
-            "event_type": event.event_type,
-            "record_id": event.id.record_id,
-            "entry_id": event.id.entry_id,
-        },
-        sort_keys=True,
-    ).encode()
+    return (
+        _WebhookIdentity(
+            event_type=event.event_type,
+            record_id=event.id.record_id,
+            entry_id=event.id.entry_id,
+        )
+        .model_dump_json()
+        .encode()
+    )
 
 
 async def webhook_mirror(session: AsyncSession, event: WebhookEvent) -> CoreMirrorPort:

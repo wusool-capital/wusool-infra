@@ -20,7 +20,7 @@ from app.modules.ddl_commands.persistence.core_projection import BatchMirror, pr
 from app.modules.ddl_commands.scripts import attio_sync_full_resync as resync
 from app.modules.ddl_commands.scripts.core_gap_report import build_report
 
-_KEY_SQL = "SELECT count(*) FROM audit.events WHERE idempotency_key = :key"
+_KEY_SQL = "SELECT count(*) FROM audit.events WHERE idempotency_key LIKE :key"
 
 
 @pytest.fixture
@@ -199,7 +199,7 @@ async def test_deal_skips_in_core_while_public_still_commits(
         )
 
 
-async def test_batch_upsert_writes_one_event_per_batch(
+async def test_batch_upsert_records_an_event_for_each_row(
     monkeypatch: pytest.MonkeyPatch,
     db_sessionmaker: async_sessionmaker[AsyncSession],
     dual_write_on: None,
@@ -225,7 +225,7 @@ async def test_batch_upsert_writes_one_event_per_batch(
     assert (ok, failed) == (2, 0)
     assert tally.count(_entity("organization"), MirrorOutcome.WRITTEN) == 2
     async with db_sessionmaker() as session:
-        assert await _count(session, _KEY_SQL, key=key) == 1
+        assert await _count(session, _KEY_SQL, key=f"{key}:%") == 2
         assert (
             await _count(
                 session,

@@ -306,10 +306,10 @@ each public write's params onto core records. It does no I/O: parent references 
 as Attio ids, and money keeps only USD, since core has no currency column.
 
 - **Webhook.** Each delivery's raw body is stored in `audit.raw_inputs`, keyed on its
-  SHA-256, and the delivery records one event keyed `attio:<sha256>`. A redelivery reuses
-  that event. A delete marks the core row `removed`.
-- **Nightly resync.** Each batch records one event keyed `resync:<run>:<table>:<n>`, shared by
-  its rows. All batches of a run share one tally, which the run logs. Attio deletions found by
+  SHA-256. Each changed row records an event keyed `attio:<sha256>:<entity>:<core id>`, so a
+  redelivery reuses it. A delete marks the core row `removed`.
+- **Nightly resync.** Each changed row records an event keyed
+  `resync:<run>:<table>:<n>:<entity>:<core id>`. All batches of a run share one tally, which the run logs. Attio deletions found by
   the resync set `removed_at` on the core row. The resync syncs users first: `sync_all_users`
   mirrors each workspace member into `core.users`.
 
