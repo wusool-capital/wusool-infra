@@ -18,7 +18,7 @@ checklists and the PRD connector table.
 Every INSERT is ON CONFLICT DO NOTHING, so a rerun adds nothing. The downgrade deletes
 only the rows this revision inserts, reverts the position CHECK to 1..10 after
 removing General Supply, and never drops a table. Roles and permissions are out of
-scope (AZM-188); person roles have no Attio source in the repo and are not seeded.
+scope (AZM-188).
 
 Revision ID: a7d31e9c5f04
 Revises: 870b5937fc5e
@@ -1031,11 +1031,117 @@ INSERT INTO ref.attio_option_map (attio_parent, attio_attribute, attio_option_ti
   ('organizations', 'geographic_focus', 'KSA', 'ref.geographies', 'SA')
 ON CONFLICT DO NOTHING;
 
+-- Live organizations categories, person roles and list selects (checked 4 Dec via attio-prod).
+INSERT INTO ref.categories (code, label) VALUES
+  ('accounting', 'Accounting'),
+  ('arts_crafts', 'Arts & Crafts'),
+  ('beverages', 'Beverages'),
+  ('electrical', 'Electrical'),
+  ('gambling_casinos', 'Gambling & Casinos'),
+  ('industrials_manufacturing', 'Industrials & Manufacturing'),
+  ('insurance', 'Insurance'),
+  ('investment', 'Investment'),
+  ('law_enforcement', 'Law Enforcement'),
+  ('medicine', 'Medicine'),
+  ('non_profit_philanthropy', 'Non-Profit & Philanthropy'),
+  ('payments', 'Payments'),
+  ('political_organization', 'Political Organization'),
+  ('ranching', 'Ranching'),
+  ('scientific_academic_research', 'Scientific & Academic Research'),
+  ('services', 'Services'),
+  ('sports_fitness', 'Sports & Fitness'),
+  ('telecommunications', 'Telecommunications'),
+  ('textiles', 'Textiles')
+ON CONFLICT DO NOTHING;
+INSERT INTO ref.person_roles (code, label) VALUES
+  ('founder', 'Founder'),
+  ('investor_junior', 'Investor (Junior)'),
+  ('investor_senior', 'Investor (Senior)'),
+  ('operator', 'Operator'),
+  ('advisor', 'Advisor'),
+  ('service_provider', 'Service Provider'),
+  ('lp', 'LP'),
+  ('other', 'Other'),
+  ('c_suite', 'C-Suite')
+ON CONFLICT DO NOTHING;
+INSERT INTO ref.attio_option_map (attio_parent, attio_attribute, attio_option_title, ref_table, ref_code) VALUES
+  ('organizations', 'categories', 'Accounting', 'ref.categories', 'accounting'),
+  ('organizations', 'categories', 'Arts & Crafts', 'ref.categories', 'arts_crafts'),
+  ('organizations', 'categories', 'Beverages', 'ref.categories', 'beverages'),
+  ('organizations', 'categories', 'Electrical', 'ref.categories', 'electrical'),
+  ('organizations', 'categories', 'Gambling & Casinos', 'ref.categories', 'gambling_casinos'),
+  ('organizations', 'categories', 'Industrials & Manufacturing', 'ref.categories', 'industrials_manufacturing'),
+  ('organizations', 'categories', 'Insurance', 'ref.categories', 'insurance'),
+  ('organizations', 'categories', 'Investment', 'ref.categories', 'investment'),
+  ('organizations', 'categories', 'Law Enforcement', 'ref.categories', 'law_enforcement'),
+  ('organizations', 'categories', 'Medicine', 'ref.categories', 'medicine'),
+  ('organizations', 'categories', 'Non-Profit & Philanthropy', 'ref.categories', 'non_profit_philanthropy'),
+  ('organizations', 'categories', 'Payments', 'ref.categories', 'payments'),
+  ('organizations', 'categories', 'Political Organization', 'ref.categories', 'political_organization'),
+  ('organizations', 'categories', 'Ranching', 'ref.categories', 'ranching'),
+  ('organizations', 'categories', 'Scientific & Academic Research', 'ref.categories', 'scientific_academic_research'),
+  ('organizations', 'categories', 'Services', 'ref.categories', 'services'),
+  ('organizations', 'categories', 'Sports & Fitness', 'ref.categories', 'sports_fitness'),
+  ('organizations', 'categories', 'Telecommunications', 'ref.categories', 'telecommunications'),
+  ('organizations', 'categories', 'Textiles', 'ref.categories', 'textiles'),
+  ('person', 'role', 'Founder', 'ref.person_roles', 'founder'),
+  ('person', 'role', 'Investor (Junior)', 'ref.person_roles', 'investor_junior'),
+  ('person', 'role', 'Investor (Senior)', 'ref.person_roles', 'investor_senior'),
+  ('person', 'role', 'Operator', 'ref.person_roles', 'operator'),
+  ('person', 'role', 'Advisor', 'ref.person_roles', 'advisor'),
+  ('person', 'role', 'Service Provider', 'ref.person_roles', 'service_provider'),
+  ('person', 'role', 'LP', 'ref.person_roles', 'lp'),
+  ('person', 'role', 'Other', 'ref.person_roles', 'other'),
+  ('person', 'role', 'C-Suite', 'ref.person_roles', 'c_suite')
+ON CONFLICT DO NOTHING;
+INSERT INTO ref.select_options (set_code, code, label, position, attio_option_title) VALUES
+  ('buyer_model', 'model_1_network', 'Model 1 (Network)', 1, 'Model 1 (Network)'),
+  ('buyer_model', 'model_2_full_mandate', 'Model 2 (Full Mandate)', 2, 'Model 2 (Full Mandate)'),
+  ('buyer_mandate_status', 'active', 'Active', 1, 'Active'),
+  ('buyer_mandate_status', 'paused', 'Paused', 2, 'Paused'),
+  ('buyer_mandate_status', 'completed', 'Completed', 3, 'Completed'),
+  ('buyer_mandate_status', 'dormant', 'Dormant', 4, 'Dormant'),
+  ('warmth', 'cold', 'Cold', 1, 'Cold'),
+  ('warmth', 'warm', 'Warm', 2, 'Warm'),
+  ('outreach_tier', 'archive', 'Archive', 1, 'Archive'),
+  ('outreach_tier', 'tier_1', 'Tier 1', 2, 'Tier 1'),
+  ('outreach_tier', 'tier_2', 'Tier 2', 3, 'Tier 2'),
+  ('outreach_tier', 'tier_3', 'Tier 3', 4, 'Tier 3'),
+  ('appetite_signal', 'expressed_interest_directly_inbound_deal', 'Expressed Interest Directly / Inbound Deal', 1, 'Expressed Interest Directly / Inbound Deal'),
+  ('appetite_signal', 'listed_on_business_for_sale_platform', 'Listed on Business-for-Sale Platform', 2, 'Listed on Business-for-Sale Platform'),
+  ('appetite_signal', 'no_signal', 'No Signal', 3, 'No Signal'),
+  ('appetite_signal', 'warm_introduction_direct_outreach', 'Warm Introduction / Direct Outreach', 4, 'Warm Introduction / Direct Outreach'),
+  ('seller_relationship_status', 'converted_to_mandate', 'Converted to Mandate', 1, 'Converted to Mandate'),
+  ('seller_relationship_status', 'no_response', 'No Response', 2, 'No Response'),
+  ('seller_relationship_status', 'not_contacted', 'Not Contacted', 3, 'Not Contacted'),
+  ('seller_relationship_status', 'not_now', 'Not Now', 4, 'Not Now'),
+  ('seller_relationship_status', 'outreach_sent', 'Outreach Sent', 5, 'Outreach Sent'),
+  ('seller_relationship_status', 'positive_response', 'Positive Response', 6, 'Positive Response'),
+  ('seller_relationship_status', 'referred_out', 'Referred Out', 7, 'Referred Out'),
+  ('attempt_channel', 'email', 'Email', 1, 'Email'),
+  ('attempt_channel', 'in_person', 'In Person', 2, 'In Person'),
+  ('attempt_channel', 'instagram_dm', 'Instagram DM', 3, 'Instagram DM'),
+  ('attempt_channel', 'linkedin_inmail', 'LinkedIn InMail', 4, 'LinkedIn InMail'),
+  ('attempt_channel', 'phone', 'Phone', 5, 'Phone'),
+  ('attempt_outcome', 'no_response', 'No Response', 1, 'No Response'),
+  ('attempt_outcome', 'not_now', 'Not Now', 2, 'Not Now'),
+  ('attempt_outcome', 'referred', 'Referred', 3, 'Referred'),
+  ('attempt_outcome', 'responded_negatively', 'Responded Negatively', 4, 'Responded Negatively'),
+  ('attempt_outcome', 'responded_positively', 'Responded Positively', 5, 'Responded Positively'),
+  ('contact_type', 'angel', 'Angel', 1, 'Angel'),
+  ('contact_type', 'fund_of_fund', 'Fund of Fund', 2, 'Fund of Fund'),
+  ('contact_type', 'investor', 'Investor', 3, 'Investor')
+ON CONFLICT DO NOTHING;
+
 RESET ROLE;
 """
 
 DOWNGRADE_SQL = r"""
 SET ROLE wusool_owner;
+DELETE FROM ref.attio_option_map WHERE (attio_parent, attio_attribute, attio_option_title) IN (('organizations', 'categories', 'Accounting'), ('organizations', 'categories', 'Arts & Crafts'), ('organizations', 'categories', 'Beverages'), ('organizations', 'categories', 'Electrical'), ('organizations', 'categories', 'Gambling & Casinos'), ('organizations', 'categories', 'Industrials & Manufacturing'), ('organizations', 'categories', 'Insurance'), ('organizations', 'categories', 'Investment'), ('organizations', 'categories', 'Law Enforcement'), ('organizations', 'categories', 'Medicine'), ('organizations', 'categories', 'Non-Profit & Philanthropy'), ('organizations', 'categories', 'Payments'), ('organizations', 'categories', 'Political Organization'), ('organizations', 'categories', 'Ranching'), ('organizations', 'categories', 'Scientific & Academic Research'), ('organizations', 'categories', 'Services'), ('organizations', 'categories', 'Sports & Fitness'), ('organizations', 'categories', 'Telecommunications'), ('organizations', 'categories', 'Textiles'), ('person', 'role', 'Founder'), ('person', 'role', 'Investor (Junior)'), ('person', 'role', 'Investor (Senior)'), ('person', 'role', 'Operator'), ('person', 'role', 'Advisor'), ('person', 'role', 'Service Provider'), ('person', 'role', 'LP'), ('person', 'role', 'Other'), ('person', 'role', 'C-Suite'));
+DELETE FROM ref.categories WHERE code IN ('accounting', 'arts_crafts', 'beverages', 'electrical', 'gambling_casinos', 'industrials_manufacturing', 'insurance', 'investment', 'law_enforcement', 'medicine', 'non_profit_philanthropy', 'payments', 'political_organization', 'ranching', 'scientific_academic_research', 'services', 'sports_fitness', 'telecommunications', 'textiles');
+DELETE FROM ref.person_roles WHERE code IN ('founder', 'investor_junior', 'investor_senior', 'operator', 'advisor', 'service_provider', 'lp', 'other', 'c_suite');
+DELETE FROM ref.select_options WHERE set_code IN ('buyer_model', 'buyer_mandate_status', 'warmth', 'outreach_tier', 'appetite_signal', 'seller_relationship_status', 'attempt_channel', 'attempt_outcome', 'contact_type');
 DELETE FROM ref.attio_option_map WHERE (attio_parent, attio_attribute, attio_option_title) IN (('organizations', 'type', 'Crowdfunding'), ('organizations', 'type', 'Investment Bank'), ('organizations', 'type', 'Service Provider'), ('organizations', 'type', 'Client: Buy-Side'), ('organizations', 'stage_focus', 'Pre-IPO'), ('organizations', 'geographic_focus', 'KSA'));
 DELETE FROM ref.organization_types WHERE code IN ('crowdfunding', 'investment_bank', 'service_provider', 'client_buy_side');
 DELETE FROM ref.investment_stages WHERE code = 'pre_ipo';

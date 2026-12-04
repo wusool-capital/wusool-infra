@@ -71,6 +71,25 @@ LIVE_CATEGORIES = (
     "Events", "Finance", "Ground Transportation", "Higher Education", "Investment Banking",
     "Mobile", "Oil & Gas", "Paper Goods", "Printing", "Publishing", "Restaurants", "Tobacco",
     "Transportation", "Travel & Leisure",
+    "Accounting",
+    "Arts & Crafts",
+    "Beverages",
+    "Electrical",
+    "Gambling & Casinos",
+    "Industrials & Manufacturing",
+    "Insurance",
+    "Investment",
+    "Law Enforcement",
+    "Medicine",
+    "Non-Profit & Philanthropy",
+    "Payments",
+    "Political Organization",
+    "Ranching",
+    "Scientific & Academic Research",
+    "Services",
+    "Sports & Fitness",
+    "Telecommunications",
+    "Textiles",
 )  # fmt: skip
 LIVE_GEOGRAPHIC_FOCUS = (
     "Nigeria", "SEA", "LATAM", "South Africa", "Emerging Markets", "Egypt", "Qatar", "Kenya",
@@ -169,3 +188,70 @@ async def test_aed_is_pegged_at_the_plan_rate(db_session: AsyncSession) -> None:
         )
     ).scalar_one()
     assert rate == Decimal("0.27229408")
+
+
+# Live prod Attio list and person selects (each fully listed: under 20 options).
+LIVE_SELECT_SETS = {
+    "buyer_model": ("Model 1 (Network)", "Model 2 (Full Mandate)"),
+    "buyer_mandate_status": ("Active", "Paused", "Completed", "Dormant"),
+    "warmth": ("Cold", "Warm"),
+    "outreach_tier": ("Archive", "Tier 1", "Tier 2", "Tier 3"),
+    "appetite_signal": (
+        "Expressed Interest Directly / Inbound Deal",
+        "Listed on Business-for-Sale Platform",
+        "No Signal",
+        "Warm Introduction / Direct Outreach",
+    ),
+    "seller_relationship_status": (
+        "Converted to Mandate",
+        "No Response",
+        "Not Contacted",
+        "Not Now",
+        "Outreach Sent",
+        "Positive Response",
+        "Referred Out",
+    ),
+    "attempt_channel": ("Email", "In Person", "Instagram DM", "LinkedIn InMail", "Phone"),
+    "attempt_outcome": (
+        "No Response",
+        "Not Now",
+        "Referred",
+        "Responded Negatively",
+        "Responded Positively",
+    ),
+    "contact_type": ("Angel", "Fund of Fund", "Investor"),
+    "relationship_status": ("Warm", "Cold", "Closed"),
+}
+LIVE_PERSON_ROLES = (
+    "Founder",
+    "Investor (Junior)",
+    "Investor (Senior)",
+    "Operator",
+    "Advisor",
+    "Service Provider",
+    "LP",
+    "Other",
+    "C-Suite",
+)
+
+
+@pytest.mark.parametrize(("set_code", "titles"), list(LIVE_SELECT_SETS.items()))
+async def test_each_live_select_option_is_seeded(
+    db_session: AsyncSession, set_code: str, titles: tuple[str, ...]
+) -> None:
+    rows = await db_session.execute(
+        text("SELECT attio_option_title FROM ref.select_options WHERE set_code = :s"),
+        {"s": set_code},
+    )
+    assert sorted(set(titles) - {r[0] for r in rows}) == []
+
+
+async def test_each_live_person_role_maps_to_a_ref_code(db_session: AsyncSession) -> None:
+    rows = await db_session.execute(
+        text(
+            "SELECT m.attio_option_title FROM ref.attio_option_map m "
+            "JOIN ref.person_roles r ON r.code = m.ref_code "
+            "WHERE m.attio_parent = 'person' AND m.attio_attribute = 'role'"
+        )
+    )
+    assert sorted(set(LIVE_PERSON_ROLES) - {r[0] for r in rows}) == []
