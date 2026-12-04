@@ -8,8 +8,8 @@ call them, how the description lookup works, and the limits that apply.
 
 ## Calls from the website
 
-The six endpoints (`/enrich`, `/analyze`, `/compare`, `/submit-lead`,
-`/readiness/score`, `/benchmark`) answer the `OPTIONS` preflight with `204` for allowlisted origins.
+The seven endpoints (`/enrich`, `/analyze`, `/compare`, `/submit-lead`,
+`/readiness/score`, `/benchmark`, `/refer`) answer the `OPTIONS` preflight with `204` for allowlisted origins.
 They send `Access-Control-Allow-Origin` only for origins in
 `LEAD_MAGNET_ALLOWED_ORIGINS`.
 

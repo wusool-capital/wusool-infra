@@ -37,6 +37,9 @@ class Settings(SecretsManagerSettings):
     # Empty hides the template link in the wrong-template message.
     bulk_template_base_url: str = ""
 
+    # Unexpected core-vs-public gaps tolerated by the nightly reconcile before it fails.
+    core_gap_threshold: int = 0
+
     @field_validator("database_url")
     @classmethod
     def normalize_database_url(cls, value: str) -> str:

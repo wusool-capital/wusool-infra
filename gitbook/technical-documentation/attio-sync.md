@@ -5,7 +5,8 @@
 Attio is the CRM of record. PostgreSQL (`wusool_crm`) is the application's
 mirror of it, used for matching, Toolkit workflows, meetings, and lead-tool
 bookkeeping. Two mechanisms keep the mirror current: a real-time webhook and a
-nightly full resync.
+nightly full resync. With the dual write on, the same syncs also fill the `core`
+schema.
 
 ## Test and production records
 
@@ -47,7 +48,7 @@ names the Attio actor when Attio sends one. A deal's stage changes go to
 `deal_stage_events`, and each event is logged to `attio_raw_events` for 90
 days. Every other event is ignored.
 
-A deal's `deal_stage` (one of 10 stages) syncs to `deals.stage` and its
+A deal's `deal_stage` (one of 11 stages) syncs to `deals.stage` and its
 `deal_status` (Active, On hold, Passed or Lost) to `deals.deal_status`, both
 as the option title. The two were split on 14 Nov 2026 (AZM-169).
 `deal_stage_events` rows from before then keep the old stage names.
@@ -90,6 +91,10 @@ also records a heartbeat in CloudWatch. If none arrives for 30 hours, an
 alarm alerts the same topic. That catches nights the workflow never runs.
 The window is 30 hours because GitHub often starts the schedule up to three
 hours late.
+
+A core gap report then compares public and `core` rows. The run fails above
+`CORE_GAP_THRESHOLD` (default `0`), and the workflow sends the core-gap notice.
+See [Dual write to the core schema](dual-write.md#the-core-gap-report).
 
 ## Writes from the Toolkit
 

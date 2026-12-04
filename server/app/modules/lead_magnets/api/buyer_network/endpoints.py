@@ -37,7 +37,7 @@ async def buyer_apply(
     fix.
     """
     service = build_submission_service(session)
-    run_id = await service.record(
+    started = await service.record_run(
         tool="buyer_network",
         payload=request.model_dump(),
         email=request.email,
@@ -45,15 +45,17 @@ async def buyer_apply(
     )
     await session.commit()
 
-    background.add_task(run_completion, run_id)
-    track_lead(
-        background,
-        tool="buyer_network",
-        submission_id=request.submission_id,
-        analytics=request.analytics,
-        name=request.full_name,
-        email=request.email,
-        company=request.org_name,
-    )
+    # An exact retry reuses the row; the first request already emails and counts it.
+    if started.created:
+        background.add_task(run_completion, started.id)
+        track_lead(
+            background,
+            tool="buyer_network",
+            submission_id=request.submission_id,
+            analytics=request.analytics,
+            name=request.full_name,
+            email=request.email,
+            company=request.org_name,
+        )
 
-    return BuyerApplyResponse(ok=True, run_id=str(run_id))
+    return BuyerApplyResponse(ok=True, run_id=str(started.id))

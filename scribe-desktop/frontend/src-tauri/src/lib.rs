@@ -52,7 +52,9 @@ pub mod parakeet_engine;
 pub mod push;
 pub mod state;
 pub mod summary;
+pub mod calendar;
 pub mod tray;
+pub mod tray_panel;
 pub mod utils;
 pub mod whisper_engine;
 
@@ -578,6 +580,10 @@ pub fn run() {
             autostart::prepare_relaunch,
             tray::open_changelog,
             tray::focus_main_window_command,
+            calendar::get_upcoming_meetings,
+            tray_panel::tray_panel_state,
+            tray_panel::tray_panel_action,
+            tray_panel::tray_panel_resize,
             start_recording,
             stop_recording,
             is_recording,

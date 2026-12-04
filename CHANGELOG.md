@@ -8,6 +8,36 @@ The project has no version tags: merges to `dev` and `prod` deploy their
  respective environments. See [Delivery status](gitbook/operations-and-handover/delivery-status.md)
 for current production evidence and open handover items.
 
+## 2026-12-04
+
+### Added
+
+- Dual write to the new `core` schema, off by default behind `CRM_CORE_DUAL_WRITE`. The Attio webhook, nightly resync, deal approval, lead tools and Scribe fill their `core` rows in the same transaction (AZM-186). Each write is logged as an event. A row the core schema cannot hold is skipped and counted, and the public write still saves.
+- A nightly core gap report. After the full resync it compares the public and `core` rows, and the run fails when the unexpected gaps exceed `CORE_GAP_THRESHOLD` (default 0). The workflow then sends a "Core mirror gap" notice. Deals that `core` cannot hold yet, because their stage is unmapped or they have no owner, are listed as expected and do not count. A deal with an empty Deal Owner takes the person who created it in Attio as its owner.
+- Engine API: `GET` and `PATCH /api/v1/me` read and edit the signed-in person's profile, roles and permissions. `POST /api/v1/auth/logout` signs out.
+- `Idempotency-Key` on `POST /api/v1/buyer-roles` and `POST /api/v1/seller-roles`. A retry with the same key returns the first result and does not create a second role.
+- Organization and person search for the Engine: `GET /api/v1/organizations?q=` and `GET /api/v1/people?q=`.
+- Dual write fills the `core` link tables: organization types and focus, categories, buyer geographies and target sector, and seller sectors. Attio titles become reference codes through `ref`. A title `ref` cannot map yet is skipped and counted, and its row still writes. The core gap report compares these links.
+- Reference data for the Engine, seeded from the Attio schema and live option lists (AZM-216). It covers 11 mandate stages, with General Supply as the eleventh, and the stage map from Attio deal titles. It also covers statuses, sectors, organization types, categories, countries, regions, and the option maps the dual write reads. The stage position check moves to 1 to 11.
+- Dual write fills the `core` interaction stats for organizations, people and deals: touches, last channel and subject, and owner and strongest connection. An owner Attio does not know stays empty while the record writes.
+- Dual write also carries Attio's legacy ids, the organization avatar and person roles to `core`. Buyer and seller roles keep Attio's own `legacy_entry_id`, not the current entry id.
+
+### Changed
+
+- The nightly resync runs the core gap report only while `CRM_CORE_DUAL_WRITE` is on. While it is off, nothing writes `core`, so every row would have read as a gap.
+- General Supply, the 11th Attio deal stage, is now the first stage in the Engine's stage list and in `ref.mandate_stages` (position 1). It is an early bucket, so a General Supply deal never counts as a mandate.
+- Buyer role reads show the company's type and "do not contact" flag from `core`. Seller role reads show the latest note linked to the role. Roles with no core row keep empty values.
+
+## 2026-12-03
+
+### Added
+
+- The Engine schema, built beside the old `public` tables (AZM-182, AZM-208). It has 140 tables in 12 schemas (`ref`, `core`, `intake`, `market`, `comms`, `outreach`, `work`, `docs`, `dataroom`, `firm`, `audit`, `usage`). It adds the `util` functions and PGMQ with 20 queues. Four materialized views in `analytics` refresh every 10 minutes through pg_cron. `firm.referrals` and unpublished partners hold the website's Refer and earn form. It is structure only: no rows are seeded and nothing is backfilled. Nothing reads or writes it yet, and the old tables are unchanged.
+- Scribe has a new home screen. It lists upcoming meetings with **Join** and **Start notes**, and recent notes beside them on wide windows. A detail panel shows each meeting's call link, people and description, and **Settings → Calendar** holds the join preferences. A **Continue with Google** screen is in place for Google sign-in (AZM-213).
+- On macOS, Scribe's menu-bar icon opens a panel instead of the old menu. It shows the next three meetings today, opens the first with its details, and lets you join a call and start notes in one click. It also has the recording controls, **Settings** and **Quit**.
+- New desktop endpoint `GET /desktop/calendar/upcoming` returns the meetings Scribe shows. The dev server returns sample meetings, so Scribe can be tested end to end before Google Calendar is connected. Prod answers that no calendar is connected.
+- The Toolkit server has a `POST /refer` endpoint for the form on wusoolcapital.com/refer. Each submission is stored once in the `tool_runs` ledger, and a repeat with the same `submission_id` adds no row. The submitter gets a confirmation email. The team gets a notice with the form details and page source, sent to the same recipients as the other lead tools. Nothing is written to Attio. The website form still needs wiring to the endpoint in a separate change.
+
 ## 2026-11-30
 
 ### Added

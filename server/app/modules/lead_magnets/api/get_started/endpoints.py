@@ -51,7 +51,7 @@ async def get_started(
         payload["description"] = f"Sector (self-described): {request.sector_other}"
 
     service = build_submission_service(session)
-    run_id = await service.record(
+    started = await service.record_run(
         tool="get_started",
         payload=payload,
         email=request.email,
@@ -59,15 +59,17 @@ async def get_started(
     )
     await session.commit()
 
-    background.add_task(run_completion, run_id)
-    track_lead(
-        background,
-        tool="get_started",
-        submission_id=request.submission_id,
-        analytics=request.analytics,
-        name=request.name,
-        email=request.email,
-        company=request.company,
-    )
+    # An exact retry reuses the row; the first request already emails and counts it.
+    if started.created:
+        background.add_task(run_completion, started.id)
+        track_lead(
+            background,
+            tool="get_started",
+            submission_id=request.submission_id,
+            analytics=request.analytics,
+            name=request.name,
+            email=request.email,
+            company=request.company,
+        )
 
-    return GetStartedResponse(ok=True, run_id=str(run_id))
+    return GetStartedResponse(ok=True, run_id=str(started.id))

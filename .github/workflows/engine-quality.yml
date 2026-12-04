@@ -23,8 +23,8 @@ jobs:
           filters: |
             engine:
               - 'engine-frontend/**'
-              - 'server/app/modules/crm/**'
-              - 'server/app/modules/engine/**'
+              - 'server/app/modules/**'
+              - 'server/app/models/**'
               - 'server/scripts/export_openapi.py'
               - 'server/main.py'
               - '.github/workflows/engine-quality.yml'

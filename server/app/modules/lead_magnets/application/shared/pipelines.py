@@ -114,6 +114,8 @@ class Pipelines:
             return self._get_started(payload)
         if tool == "insights_report":
             return {}  # a report unlock computes nothing; it only writes the reader to Attio
+        if tool == "refer":
+            return {}  # a referral is stored and emailed only; no Attio write
         raise NotImplementedError(f"no pipeline for tool {tool!r} yet")
 
     def fallback(self, tool: str, payload: JsonObject) -> JsonObject | None:

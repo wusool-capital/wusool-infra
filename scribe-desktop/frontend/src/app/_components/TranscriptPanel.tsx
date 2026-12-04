@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Copy, GlobeIcon } from 'lucide-react';
 import { useTranscripts } from '@/contexts/TranscriptContext';
 import { useConfig } from '@/contexts/ConfigContext';
-import { useRecordingState } from '@/contexts/RecordingStateContext';
+import { RecordingStatus, useRecordingState } from '@/contexts/RecordingStateContext';
 import { usePermissionCheck } from '@/hooks/usePermissionCheck';
 import { ModalType } from '@/hooks/useModalState';
 import { useIsLinux } from '@/hooks/usePlatform';
@@ -41,7 +41,7 @@ export function TranscriptPanel({
   // Contexts
   const { transcripts, transcriptContainerRef, copyTranscript } = useTranscripts();
   const { transcriptModelConfig, selectedDevices } = useConfig();
-  const { isRecording, isPaused } = useRecordingState();
+  const { isRecording, isPaused, status } = useRecordingState();
   const { checkPermissions, isChecking, hasSystemAudio, hasMicrophone } = usePermissionCheck();
   const isLinux = useIsLinux();
   // Live transcripts only know "me" vs "others"; voices are separated after the meeting is saved.
@@ -129,32 +129,38 @@ export function TranscriptPanel({
               showConfidence={true}
               speakers={speakers}
               emptyState={
-                <section className="mx-auto mt-16 max-w-md space-y-6">
-                  <div>
-                    <h1 className="text-2xl font-semibold text-foreground">Record a Meeting</h1>
-                    <p className="mt-2 text-sm text-muted-foreground">
-                      Scribe transcribes on this Mac as people speak. Your lines carry your name, and other voices are
-                      separated when you stop.
-                    </p>
-                  </div>
-                  <dl className="divide-y divide-border rounded-lg border border-border bg-card text-sm">
-                    <div className="flex items-center justify-between gap-4 px-4 py-3">
-                      <dt className="text-muted-foreground">Microphone</dt>
-                      <dd className="min-w-0 truncate text-foreground">{selectedDevices.micDevice ?? 'System default'}</dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-4 px-4 py-3">
-                      <dt className="text-muted-foreground">System Audio</dt>
-                      <dd className="min-w-0 truncate text-foreground">{selectedDevices.systemDevice ?? 'System default'}</dd>
-                    </div>
-                  </dl>
-                  <p className="text-sm text-muted-foreground">
-                    Change these in{' '}
-                    <Link href="/settings?tab=recording" className="text-foreground underline underline-offset-4">
-                      Recording Settings
-                    </Link>
-                    .
+                status === RecordingStatus.STARTING ? (
+                  <p className="mt-8 text-center text-sm text-muted-foreground" aria-live="polite">
+                    Starting…
                   </p>
-                </section>
+                ) : (
+                  <section className="mx-auto mt-16 max-w-md space-y-6">
+                    <div>
+                      <h1 className="text-2xl font-semibold text-foreground">Record a Meeting</h1>
+                      <p className="mt-2 text-sm text-muted-foreground">
+                        Scribe transcribes on this Mac as people speak. Your lines carry your name, and other voices are
+                        separated when you stop.
+                      </p>
+                    </div>
+                    <dl className="divide-y divide-border rounded-lg border border-border bg-card text-sm">
+                      <div className="flex items-center justify-between gap-4 px-4 py-3">
+                        <dt className="text-muted-foreground">Microphone</dt>
+                        <dd className="min-w-0 truncate text-foreground">{selectedDevices.micDevice ?? 'System default'}</dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-4 px-4 py-3">
+                        <dt className="text-muted-foreground">System Audio</dt>
+                        <dd className="min-w-0 truncate text-foreground">{selectedDevices.systemDevice ?? 'System default'}</dd>
+                      </div>
+                    </dl>
+                    <p className="text-sm text-muted-foreground">
+                      Change these in{' '}
+                      <Link href="/settings?tab=recording" className="text-foreground underline underline-offset-4">
+                        Recording Settings
+                      </Link>
+                      .
+                    </p>
+                  </section>
+                )
               }
             />
           </div>

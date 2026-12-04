@@ -11,6 +11,7 @@ from app.models import Organization
 from app.models import Person as PersonRow
 from app.models import SellerRole as SellerRoleRow
 from app.modules.crm.domain.roles import BuyerRole, Person, SellerRole, open_to_selling
+from app.modules.crm.persistence.core_extras import BuyerExtras
 
 
 class _Money(BaseModel):
@@ -32,7 +33,7 @@ def first_email(emails: Sequence[str]) -> str | None:
     return emails[0] if emails else None
 
 
-def to_buyer(role: BuyerRoleRow, org: Organization) -> BuyerRole:
+def to_buyer(role: BuyerRoleRow, org: Organization, extras: BuyerExtras | None = None) -> BuyerRole:
     return BuyerRole(
         id=str(role.id),
         name=org.name,
@@ -49,11 +50,16 @@ def to_buyer(role: BuyerRoleRow, org: Organization) -> BuyerRole:
         notes=role.notes,
         etag=role.updated_at.isoformat(),
         company_sector=", ".join(org.sector_focus) or None,
+        type=extras.type if extras else None,
+        do_not_contact=extras.do_not_contact if extras else False,
     )
 
 
 def to_seller(
-    role: SellerRoleRow, org: Organization, contacts: dict[str, list[Person]]
+    role: SellerRoleRow,
+    org: Organization,
+    contacts: dict[str, list[Person]],
+    notes: str | None = None,
 ) -> SellerRole:
     re_engage: date | None = role.re_engage_date
     return SellerRole(
@@ -73,6 +79,7 @@ def to_seller(
         owner_id=org.owner_attio_id,
         contact_ids=tuple(p.id for p in contacts.get(org.attio_id, [])),
         etag=role.updated_at.isoformat(),
+        notes=notes,
     )
 
 

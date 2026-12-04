@@ -10,7 +10,7 @@ is where the write contract actually lives.
 from uuid import UUID
 
 from app.modules.lead_magnets.application.shared.base import ServiceBase
-from app.modules.lead_magnets.domain.shared.tool_run import Tool, ToolRunRecord
+from app.modules.lead_magnets.domain.shared.tool_run import StartedRun, Tool, ToolRunRecord
 from app.modules.utilities.domain.json_types import JsonObject
 
 
@@ -28,6 +28,18 @@ class LeadMagnetService(ServiceBase):
             payload=payload,
             email=email,
             domain=domain,
+        )
+
+    async def record_run(
+        self,
+        *,
+        tool: Tool,
+        payload: JsonObject,
+        email: str | None,
+        domain: str | None,
+    ) -> StartedRun:
+        return await self._submissions.record_run(
+            tool=tool, payload=payload, email=email, domain=domain
         )
 
     async def store_ai(self, run_id: UUID, ai: JsonObject) -> None:

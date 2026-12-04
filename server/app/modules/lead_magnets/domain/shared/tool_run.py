@@ -20,6 +20,7 @@ Tool = Literal[
     "benchmark",
     "buyer_network",
     "get_started",
+    "refer",
     "insights_report",
     "attio_webhook",
     # A pending Sanity render, not a lead: see `domain/insights_report/sync_job.py`.
@@ -56,6 +57,14 @@ class ToolRunRecord:
     attempt_count: int
     payload: JsonObject
     stage: str | None
+
+
+@dataclass(frozen=True)
+class StartedRun:
+    """`created` is False when an exact retry reused an existing row."""
+
+    id: UUID
+    created: bool
 
 
 @dataclass(frozen=True)

@@ -2,7 +2,8 @@
 
 The five lead-magnet tools — **Valuation**, **M&A Readiness**, **GCC SME
 Benchmark**, the **Buyer Network** and **Get Started** — and the AI endpoints
-behind them.
+behind them. The **Refer** form (`POST /refer`) is a sixth lead
+endpoint with no tool page: it only stores and emails.
 Replaces a Vercel + Render + Tally arrangement that called Anthropic
 directly from the browser and wrote only to legacy Attio lists the Postgres
 mirror does not read.
@@ -68,6 +69,8 @@ lead_magnets/
     get_started/
       get_started.py               # sell_timeline option validation
       email.py                     # confirmation + internal email content
+    refer/
+      email.py                     # confirmation + internal email content
     shared/                        # used by 2+ tools — see the note above
       dedup.py                     # normalisation + key composition (pure)
       tool_run.py                  # the ledger's own vocabulary (Tool, Stage, …)
@@ -110,6 +113,7 @@ lead_magnets/
     readiness/endpoints.py          # /readiness/score
     buyer_network/endpoints.py      # /buyer/apply
     get_started/endpoints.py        # /get-started
+    refer/endpoints.py              # /refer
     insights_report/endpoints.py    # /reports/{slug}, /reports/{slug}/pdf, /reports/{slug}/unlock(/verify),
                                     # /reports/webhooks/sanity
   tests/
@@ -188,6 +192,7 @@ posts to, so repointing it is a host change rather than a path change.
 | `POST /compare` | serves | Haiku plans queries, Firecrawl runs them, Sonnet selects; shortfall filled from static data |
 | `POST /buyer/apply` | serves | No blocking model call; a best-effort Haiku qualification note, never shown to the applicant |
 | `POST /get-started` | serves | No model at all — pure seller lead capture; the form's own figures go straight to `seller_role` |
+| `POST /refer` | serves | No model and no Attio write: the referral form is stored in `tool_runs.payload`, the submitter gets a confirmation and the team gets a notice |
 | `POST /submit-lead` | serves | No model call at all — the blended valuation is entirely deterministic, computed inline from the visitor's `/compare` comps and `/analyze` discounts, DCF overrides and search terms |
 | `GET /reports/{slug}` | serves | Gated insights report: the free part for a new reader, the whole report for a returning one |
 | `POST /reports/{slug}/unlock` | serves | The report gate (name, email, optional organisation); emails a 6-digit code through SES and returns a `challenge_id`. Records nothing |
@@ -203,8 +208,8 @@ visitor reads while still in the tool, long before there is a submission to
 record. `/analyze` and `/compare` are meant to run in parallel — the split is
 what makes the preview ready when the loading screen ends.
 
-All four ledger-backed endpoints (`/benchmark`, `/readiness/score`,
-`/buyer/apply`, `/get-started`) commit the ledger row **before** responding, not at
+All five ledger-backed endpoints (`/benchmark`, `/readiness/score`,
+`/buyer/apply`, `/get-started`, `/refer`) commit the ledger row **before** responding, not at
 dependency teardown. Two reasons, both load-bearing: the contract is that
 the lead is durable before the visitor is told anything, and the background
 completion opens its own session, so an uncommitted row is invisible to it.
@@ -340,6 +345,8 @@ safe in Attio regardless of whether these emails go out.
 Postgres is never written directly for entity data: the Attio→Postgres
 webhook mirror in `ddl_commands` already maps every lead-magnet and
 benchmark column, so this module writes Attio and lets the mirror follow.
+Step 5 is the one exception: it also seeds name-only organization and person rows in
+`core` through the crm core mirror, so the subject foreign keys resolve.
 
 ### No dedup, no blocking — every attempt keeps its own row
 

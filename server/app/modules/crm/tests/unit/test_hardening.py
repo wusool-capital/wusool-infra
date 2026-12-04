@@ -8,8 +8,8 @@ from app.modules.crm.api.schemas import BuyerCreate, BuyerUpdate, SellerUpdate
 from app.modules.crm.application.service import CrmService
 from app.modules.crm.domain.roles import BuyerFilters, appetite_signals
 from app.modules.crm.persistence.mappers import amount
-from app.modules.crm.providers.ddl_commands_writer import DdlCommandsRoleWriter
 from app.modules.crm.tests.unit.crm_fakes import FakeReader, FakeWriter
+from app.modules.ddl_commands.providers.crm.role_writer_adapter import DdlCommandsRoleWriter
 
 
 @pytest.mark.parametrize(

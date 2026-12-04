@@ -6,6 +6,7 @@ from app.modules.lead_magnets.domain.benchmark import email as benchmark_email
 from app.modules.lead_magnets.domain.buyer_network import email as buyer_network_email
 from app.modules.lead_magnets.domain.get_started import email as get_started_email
 from app.modules.lead_magnets.domain.readiness import email as readiness_email
+from app.modules.lead_magnets.domain.refer import email as refer_email
 from app.modules.lead_magnets.domain.shared.book_call import book_call_href
 from app.modules.lead_magnets.domain.shared.email_content import EmailContent
 from app.modules.lead_magnets.domain.shared.lead_event import is_lead_tool
@@ -19,6 +20,7 @@ _BUILDERS = {
     "benchmark": benchmark_email,
     "buyer_network": buyer_network_email,
     "get_started": get_started_email,
+    "refer": refer_email,
 }
 
 

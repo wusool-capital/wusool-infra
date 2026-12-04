@@ -3,7 +3,7 @@ use tauri::{
     Emitter,
     image::Image,
     menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem},
-    tray::TrayIconBuilder,
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Manager, Runtime,
 };
 use tauri_plugin_shell::ShellExt;
@@ -31,19 +31,31 @@ pub enum RecordingState {
     Stopping,
 }
 
-pub fn create_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    // Start with default menu, will update with actual state after initialization
-    // Pass can_record=true initially, will be updated by update_tray_menu immediately
-    let menu = build_menu(app, RecordingState::Stopped, true)?;
+// Recent macOS opens an attached menu itself and never reports the click, so macOS gets no menu.
+const USES_PANEL: bool = cfg!(target_os = "macos");
 
+pub fn create_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let tray_icon = Image::from_bytes(TRAY_ICON_PNG)?;
 
-    TrayIconBuilder::with_id("main-tray")
-        .menu(&menu)
+    let mut builder = TrayIconBuilder::with_id("main-tray")
         .tooltip("WusoolScribe")
         .icon(tray_icon)
         .on_menu_event(|app, event| handle_menu_event(app, event.id.as_ref()))
-        .build(app)?;
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button, button_state: MouseButtonState::Up, rect, .. } = event {
+                log::info!("Tray: {:?} click", button);
+                if USES_PANEL && matches!(button, MouseButton::Left | MouseButton::Right) {
+                    crate::tray_panel::toggle(tray.app_handle(), rect);
+                }
+            }
+        });
+    if !USES_PANEL {
+        // Start with default menu, will update with actual state after initialization
+        // Pass can_record=true initially, will be updated by update_tray_menu immediately
+        let menu = build_menu(app, RecordingState::Stopped, true)?;
+        builder = builder.menu(&menu).show_menu_on_left_click(true);
+    }
+    builder.build(app)?;
 
     // Update tray menu with actual recording state after creation
     update_tray_menu(app);
@@ -51,7 +63,7 @@ pub fn create_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     Ok(())
 }
 
-fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, item_id: &str) {
+pub(crate) fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, item_id: &str) {
     match item_id {
         "toggle_recording" => toggle_recording_handler(app),
         "pause_recording" => pause_recording_handler(app),
@@ -282,6 +294,10 @@ pub fn update_tray_menu<R: Runtime>(app: &AppHandle<R>) {
 pub fn set_tray_state<R: Runtime>(app: &AppHandle<R>, state: RecordingState) {
     log::info!("Tray: Setting intermediate state: {:?}", state);
     set_tray_icon(app, &state);
+    emit_panel_state(app, &state, true);
+    if USES_PANEL {
+        return;
+    }
     // During recording state transitions, we assume recording is allowed (we're already recording)
     if let Ok(menu) = build_menu(app, state, true) {
         if let Some(tray) = app.tray_by_id("main-tray") {
@@ -292,6 +308,32 @@ pub fn set_tray_state<R: Runtime>(app: &AppHandle<R>, state: RecordingState) {
         }
     } else {
         log::error!("Tray: Failed to build menu for intermediate state");
+    }
+}
+
+impl RecordingState {
+    fn as_str(&self) -> &'static str {
+        match self {
+            RecordingState::Stopped => "stopped",
+            RecordingState::Starting => "starting",
+            RecordingState::Recording => "recording",
+            RecordingState::Pausing => "pausing",
+            RecordingState::Paused => "paused",
+            RecordingState::Resuming => "resuming",
+            RecordingState::Stopping => "stopping",
+        }
+    }
+}
+
+fn emit_panel_state<R: Runtime>(app: &AppHandle<R>, state: &RecordingState, can_record: bool) {
+    let payload = crate::tray_panel::TrayPanelState { recording: state.as_str(), can_record };
+    let _ = app.emit_to(crate::tray_panel::PANEL_LABEL, "tray-state-changed", payload);
+}
+
+pub(crate) async fn current_panel_state<R: Runtime>(app: &AppHandle<R>) -> crate::tray_panel::TrayPanelState {
+    crate::tray_panel::TrayPanelState {
+        recording: get_current_recording_state().await.as_str(),
+        can_record: check_can_record(app).await,
     }
 }
 
@@ -363,6 +405,10 @@ pub async fn update_tray_menu_async<R: Runtime>(app: &AppHandle<R>) {
     log::info!("Tray: can_record: {}", can_record);
 
     set_tray_icon(app, &recording_state);
+    emit_panel_state(app, &recording_state, can_record);
+    if USES_PANEL {
+        return;
+    }
     if let Ok(menu) = build_menu(app, recording_state, can_record) {
         if let Some(tray) = app.tray_by_id("main-tray") {
             let result = tray.set_menu(Some(menu));

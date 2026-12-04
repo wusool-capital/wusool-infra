@@ -3,6 +3,10 @@
 import type { MeView } from './MeView'
 import type { ProblemDetail } from './ProblemDetail'
 
+/**
+ * @description The signed-in person. Without a core row, profile fields are null and lists empty.
+ * @type object
+ */
 export type GetCurrentUserStatus200 = MeView;
 
 /**

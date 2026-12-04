@@ -38,9 +38,11 @@ from app.modules.activities import (
     SqlAlchemyActivityRecorder,
     SubjectType,
 )
+from app.modules.crm import MirrorEvent, core_mirror
 from app.modules.lead_magnets.domain.insights_report.sync_job import REPORT_SYNC
 from app.modules.lead_magnets.domain.shared.tool_run import (
     Stage,
+    StartedRun,
     SubjectRefs,
     Tool,
     ToolRunRecord,
@@ -95,6 +97,13 @@ class ToolRunsRepository:
         self._activities = SqlAlchemyActivityRecorder(session)
 
     async def start(self, *, tool: Tool, payload: JsonObject, idempotency_key: str) -> UUID:
+        return (
+            await self.start_run(tool=tool, payload=payload, idempotency_key=idempotency_key)
+        ).id
+
+    async def start_run(
+        self, *, tool: Tool, payload: JsonObject, idempotency_key: str
+    ) -> StartedRun:
         """Step 1 of the write contract. Every distinct submission gets its
         own permanent row — nothing ever blocks this, and nothing merges
         two different attempts together.
@@ -131,13 +140,13 @@ class ToolRunsRepository:
         )
         inserted = (await self._session.execute(stmt)).scalar_one_or_none()
         if inserted is not None:
-            return inserted
+            return StartedRun(id=inserted, created=True)
 
         # Conflict: an exact retry already has a row for this
         # (tool, submission_id). Only reachable when `payload` actually
         # carries one — that's what the index's own predicate requires for
         # a conflict to be possible — so this lookup is safe unguarded.
-        return (
+        existing = (
             await self._session.execute(
                 select(ToolRun.id).where(
                     ToolRun.tool == tool,
@@ -145,6 +154,7 @@ class ToolRunsRepository:
                 )
             )
         ).scalar_one()
+        return StartedRun(id=existing, created=False)
 
     async def set_stage(
         self, run_id: UUID, *, stage: Stage, output: JsonObject | None = None
@@ -174,10 +184,12 @@ class ToolRunsRepository:
         """Step 5. Seeds the mirror's parent rows first so the subject FKs
         are satisfiable — see this module's README on the ordering trap.
         """
+        mirror = core_mirror(self._session, MirrorEvent(actor_kind="system", source="engine"))
         if subjects.org_attio_id is not None and subjects.org_name is not None:
             # Already `ON CONFLICT DO NOTHING`, with the webhook-race
             # rationale documented on the method itself.
             await self._organizations.create(subjects.org_attio_id, subjects.org_name)
+            await mirror.ensure_organization(subjects.org_attio_id, subjects.org_name)
 
         if subjects.person_attio_id is not None and subjects.person_name is not None:
             await self._session.execute(
@@ -185,6 +197,7 @@ class ToolRunsRepository:
                 .values(attio_id=subjects.person_attio_id, name=subjects.person_name)
                 .on_conflict_do_nothing(index_elements=["attio_id"])
             )
+            await mirror.ensure_person(subjects.person_attio_id, subjects.person_name)
 
         values: dict[str, object] = {
             "status": status,

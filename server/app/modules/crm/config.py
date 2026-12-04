@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 
-from pydantic import field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import SettingsConfigDict
 
 from app.modules.utilities import SecretsManagerSettings
@@ -13,6 +13,12 @@ class CrmSettings(SecretsManagerSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str
+
+    # Kill switch for the dual-write mirror into the `core` schema.
+    core_dual_write: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("CRM_CORE_DUAL_WRITE", "core_dual_write"),
+    )
 
     @field_validator("database_url")
     @classmethod

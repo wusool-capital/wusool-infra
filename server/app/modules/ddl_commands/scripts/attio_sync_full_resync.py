@@ -29,10 +29,15 @@ agree while both are wrong — see the plan doc for that known gap.
 """
 
 import asyncio
+import json
 import logging
 import sys
 import time
+from collections import Counter
 from collections.abc import AsyncIterator, Callable
+from dataclasses import asdict
+from typing import cast
+from uuid import uuid4
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -42,8 +47,25 @@ from app.modules.attio import AttioClient, AttioClientProtocol, attio_is_test
 from app.modules.attio.config import get_settings as get_attio_settings
 from app.modules.attio.domain.records import AttioRecord
 from app.modules.attio.providers.attio.retry import post_with_retry
+from app.modules.crm import CoreMirrorPort, MirrorEvent, MirrorTally, core_dual_write_enabled
 from app.modules.ddl_commands.config import get_settings
 from app.modules.ddl_commands.persistence import attio_sync as upsert
+from app.modules.ddl_commands.persistence.attio_sync_types import (
+    BuyerRoleParams,
+    SellerRoleParams,
+)
+from app.modules.ddl_commands.persistence.core_projection import (
+    BatchMirror,
+    CoreRecord,
+    mirror_for_batch,
+    project_buyer_role,
+    project_mandate,
+    project_note,
+    project_organization,
+    project_person,
+    project_seller_role,
+    write_core,
+)
 from app.modules.ddl_commands.persistence.database import get_sessionmaker, import_all_models
 from app.modules.ddl_commands.persistence.raw_events import prune_raw_events
 from app.modules.ddl_commands.persistence.resync_state import (
@@ -51,6 +73,7 @@ from app.modules.ddl_commands.persistence.resync_state import (
     ResyncSummary,
     record_resync_state,
 )
+from app.modules.ddl_commands.scripts.core_gap_report import run_report as run_core_gap_report
 from app.modules.utilities.domain.json_types import JsonObject
 from app.modules.utilities.domain.logging import configure_logging
 from app.modules.utilities.domain.safe_errors import describe_error
@@ -60,6 +83,27 @@ if sys.platform != "win32":
     import resource
 
 _logger = logging.getLogger("app.modules.ddl_commands.attio_sync.full_resync")
+
+
+class _RunMirror:
+    """One resync run: a distinct event key per batch, one tally for the whole run."""
+
+    def __init__(self, run_id: str) -> None:
+        self._run_id = run_id
+        self._batches: Counter[str] = Counter()
+        self.tally = MirrorTally()
+
+    def batch(self, table: str) -> BatchMirror:
+        self._batches[table] += 1
+        return BatchMirror(
+            event=MirrorEvent(
+                actor_kind="attio",
+                source="attio",
+                idempotency_key=f"resync:{self._run_id}:{table}:{self._batches[table]}",
+            ),
+            tally=self.tally,
+        )
+
 
 _PAGE_SIZE: int = 500
 # Raw webhook events are for replay and debugging, so a quarter is plenty.
@@ -162,6 +206,8 @@ async def _sync_streaming_entity(
     mapper: Callable[[AttioRecord], JsonObject],
     seen_ids: set[str] | None = None,
     verify_count: bool = True,
+    run: _RunMirror | None = None,
+    project: Callable[[AttioRecord], CoreRecord] | None = None,
 ) -> tuple[int, int]:
     """Map and write one Attio page at a time, retaining no full listing.
 
@@ -184,7 +230,10 @@ async def _sync_streaming_entity(
             rows = [mapper(record) for record in in_scope]
             if not rows:
                 continue
-            ok, failed, returned = await _write_batches_concurrently(model, rows)
+            cores = [project(record) for record in in_scope] if project is not None else None
+            ok, failed, returned = await _write_batches_concurrently(
+                model, rows, cores=cores, table=table, run=run
+            )
             conflict_col = upsert._CONFLICT_COL[model]
             if seen_ids is not None:
                 seen_ids.update(r[conflict_col] for r in rows if r.get(conflict_col))
@@ -256,16 +305,38 @@ _MIN_STALE_ALLOWANCE = 10
 
 
 async def _reconcile_into(
-    summary: dict[str, tuple[int, int]], key: str, table: str, live_ids: set[str]
+    summary: dict[str, tuple[int, int]],
+    key: str,
+    table: str,
+    live_ids: set[str],
+    run: _RunMirror | None = None,
 ) -> None:
     """Reconcile and fold any failure into `summary[key]`, so a refusal or a
     post-reconciliation mismatch reaches the job's exit status instead of being
     logged and dropped."""
     ok, failed = summary[key]
-    summary[key] = (ok, failed + await _reconcile_deletions(table, live_ids))
+    summary[key] = (ok, failed + await _reconcile_deletions(table, live_ids, run))
 
 
-async def _reconcile_deletions(table: str, live_ids: set[str]) -> int:
+async def _remove_core(mirror: CoreMirrorPort, table: str, key: str) -> None:
+    """Mirrors one Attio deletion onto the core row that the public table keyed."""
+    if table == "organizations":
+        await mirror.remove_organization(key)
+    elif table == "person":
+        await mirror.remove_person(key)
+    elif table == "deals":
+        await mirror.remove_mandate(key)
+    elif table == "buyer_roles":
+        await mirror.remove_buyer_role(key)
+    elif table == "seller_roles":
+        await mirror.remove_seller_role(key)
+    elif table == "notes":
+        await mirror.remove_note(key)
+
+
+async def _reconcile_deletions(
+    table: str, live_ids: set[str], run: _RunMirror | None = None
+) -> int:
     """Mirror Attio deletions into `removed_at`, returning a failure count.
 
     Soft delete only -- nothing is physically removed, so a wrong call is
@@ -370,6 +441,23 @@ async def _reconcile_deletions(table: str, live_ids: set[str]) -> int:
                 {"ids": ids},
             )
         ).scalar_one()
+        stale_keys: list[str] = []
+        if run is not None:
+            # Read only when mirroring: the keys are needed to remove their core rows.
+            stale_keys = list(
+                (
+                    await session.execute(
+                        text(
+                            f"SELECT {key} FROM {table} "  # noqa: S608
+                            f"WHERE removed_at IS NULL AND {key} IS NOT NULL "
+                            f"AND NOT ({key} = ANY(:ids))"
+                        ),
+                        {"ids": ids},
+                    )
+                )
+                .scalars()
+                .all()
+            )
         await session.execute(
             text(
                 f"UPDATE {table} SET removed_at = now() "  # noqa: S608
@@ -378,6 +466,10 @@ async def _reconcile_deletions(table: str, live_ids: set[str]) -> int:
             ),
             {"ids": ids},
         )
+        if run is not None and stale_keys:
+            mirror = mirror_for_batch(session, run.batch(table))
+            for stale_key in stale_keys:
+                await _remove_core(mirror, table, stale_key)
         await session.execute(
             text(
                 f"UPDATE {table} SET removed_at = NULL "  # noqa: S608
@@ -440,7 +532,12 @@ def _can_run_db_tasks_concurrently() -> bool:
 
 
 async def _write_batches_concurrently(
-    model: upsert.SyncModel, rows: list[JsonObject]
+    model: upsert.SyncModel,
+    rows: list[JsonObject],
+    *,
+    cores: list[CoreRecord] | None = None,
+    table: str = "",
+    run: _RunMirror | None = None,
 ) -> tuple[int, int, dict[str, JsonObject]]:
     """Batches `rows` into pages and writes them concurrently (bounded) --
     pages are disjoint by conflict key, built from one bulk fetch, so
@@ -450,14 +547,24 @@ async def _write_batches_concurrently(
     per-row fallback), for the content-consistency check."""
     semaphore = asyncio.Semaphore(_MAX_CONCURRENT)
     pages = _chunk(rows, _PAGE_SIZE)
+    core_pages = _chunk(cores, _PAGE_SIZE) if cores is not None else [None] * len(pages)
 
     async def _write_one(
-        page: list[JsonObject], label: str
+        page: list[JsonObject], core_page: list[CoreRecord] | None, label: str
     ) -> tuple[int, int, dict[str, JsonObject]]:
         async with semaphore:
-            return await upsert.upsert_batch_with_retry(model, page, page_label=label)
+            return await upsert.upsert_batch_with_retry(
+                model,
+                page,
+                page_label=label,
+                cores=core_page,
+                batch=run.batch(table) if run else None,
+            )
 
-    writes = [_write_one(page, f"page {i + 1}/{len(pages)}") for i, page in enumerate(pages)]
+    writes = [
+        _write_one(page, core_page, f"page {i + 1}/{len(pages)}")
+        for i, (page, core_page) in enumerate(zip(pages, core_pages, strict=True))
+    ]
     results = (
         await asyncio.gather(*writes)
         if _can_run_db_tasks_concurrently()
@@ -477,9 +584,14 @@ async def _write_and_verify(
     rows: list[JsonObject],
     expected_count: int,
     verify_count: bool = True,
+    *,
+    cores: list[CoreRecord] | None = None,
+    run: _RunMirror | None = None,
 ) -> tuple[int, int]:
     started = time.monotonic()
-    ok, failed, returned = await _write_batches_concurrently(model, rows)
+    ok, failed, returned = await _write_batches_concurrently(
+        model, rows, cores=cores, table=table, run=run
+    )
     _logger.info(
         "full resync: %s changed=%d unchanged=%d write_duration=%.1fs",
         table,
@@ -565,7 +677,7 @@ async def _reconcile_roles(
 
 
 async def _sync_notes_full(
-    client: AttioClientProtocol, seen_ids: set[str] | None = None
+    client: AttioClientProtocol, seen_ids: set[str] | None = None, run: _RunMirror | None = None
 ) -> tuple[int, int]:
     """Plain per-row loop, not the batched `_upsert_batch` path: `notes` has
     no `raw_attio` column (unlike every other table here), so it can't share
@@ -582,9 +694,12 @@ async def _sync_notes_full(
         seen_ids.update(upsert.v.record_id(r) for r in records if upsert.v.record_id(r))
     ok = failed = 0
     async with get_sessionmaker()() as session:
+        mirror = mirror_for_batch(session, run.batch("notes") if run else None)
         for record in records:
             try:
-                await session.execute(upsert._NOTE_UPSERT, upsert._note_params(record))
+                params = upsert._note_params(record)
+                await session.execute(upsert._NOTE_UPSERT, params)
+                await write_core(mirror, project_note(params))
                 ok += 1
             except Exception:
                 _logger.error(
@@ -625,9 +740,10 @@ async def _run(client: AttioClientProtocol) -> None:
     run_started = time.monotonic()
     summary: dict[str, tuple[int, int]] = {}
 
+    run = _RunMirror(str(uuid4()))
     users_synced = 0
     try:
-        users_synced = await upsert.sync_all_users(client)
+        users_synced = await upsert.sync_all_users(client, run.batch("users"))
     except Exception:
         _logger.error("full resync: failed to sync users", exc_info=True)
         summary["users"] = (0, 1)
@@ -645,8 +761,10 @@ async def _run(client: AttioClientProtocol) -> None:
         lambda r: dict(upsert._organization_batch_params(r, user_ids)),
         live_org_ids,
         verify_count=False,
+        run=run,
+        project=lambda record: project_organization(upsert._organization_params(record)),
     )
-    await _reconcile_into(summary, "organizations", "organizations", live_org_ids)
+    await _reconcile_into(summary, "organizations", "organizations", live_org_ids, run)
     org_ids = await _existing_ids("organizations")
 
     # People and deals have no hard foreign-key dependency on each other, so
@@ -663,6 +781,8 @@ async def _run(client: AttioClientProtocol) -> None:
         lambda r: dict(upsert._person_batch_params(r, org_ids, user_ids)),
         live_person_ids,
         verify_count=False,
+        run=run,
+        project=lambda record: project_person(upsert._person_params(record)),
     )
     deal_task = _sync_streaming_entity(
         client,
@@ -672,6 +792,8 @@ async def _run(client: AttioClientProtocol) -> None:
         lambda r: dict(upsert._deal_batch_params(r, org_ids, person_ids, user_ids)),
         live_deal_ids,
         verify_count=False,
+        run=run,
+        project=lambda record: project_mandate(upsert._deal_params(record)),
     )
     if _can_run_db_tasks_concurrently():
         person_result, deal_result = await asyncio.gather(person_task, deal_task)
@@ -682,8 +804,8 @@ async def _run(client: AttioClientProtocol) -> None:
     summary["deals"] = deal_result
     # After both streams, so a failed page-through leaves the id set short and
     # trips the guard rather than stamping the difference.
-    await _reconcile_into(summary, "person", "person", live_person_ids)
-    await _reconcile_into(summary, "deals", "deals", live_deal_ids)
+    await _reconcile_into(summary, "person", "person", live_person_ids, run)
+    await _reconcile_into(summary, "deals", "deals", live_deal_ids, run)
 
     # Roles stay collected because reconciliation needs sibling entries across
     # page boundaries; this list is deliberately small in DEV.
@@ -710,8 +832,9 @@ async def _run(client: AttioClientProtocol) -> None:
                 upsert._buyer_role_batch_params(org_id, entry, is_active, person_ids)
             ),
         )
+        cores: list[CoreRecord] = [project_buyer_role(cast(BuyerRoleParams, row)) for row in rows]
         ok, write_failed = await _write_and_verify(
-            BuyerRole, "buyer_roles", rows, len(rows), verify_count=False
+            BuyerRole, "buyer_roles", rows, len(rows), verify_count=False, cores=cores, run=run
         )
         summary["buyer_role"] = (ok, reconcile_failed + write_failed)
         await _reconcile_into(
@@ -719,6 +842,7 @@ async def _run(client: AttioClientProtocol) -> None:
             "buyer_role",
             "buyer_roles",
             {r["legacy_entry_id"] for r in rows if r.get("legacy_entry_id")},
+            run,
         )
 
     if seller_entries is None:
@@ -732,8 +856,9 @@ async def _run(client: AttioClientProtocol) -> None:
                 upsert._seller_role_params(org_id, entry, is_active)
             ),
         )
+        cores: list[CoreRecord] = [project_seller_role(cast(SellerRoleParams, row)) for row in rows]
         ok, write_failed = await _write_and_verify(
-            SellerRole, "seller_roles", rows, len(rows), verify_count=False
+            SellerRole, "seller_roles", rows, len(rows), verify_count=False, cores=cores, run=run
         )
         summary["seller_role"] = (ok, reconcile_failed + write_failed)
         await _reconcile_into(
@@ -741,18 +866,20 @@ async def _run(client: AttioClientProtocol) -> None:
             "seller_role",
             "seller_roles",
             {r["legacy_entry_id"] for r in rows if r.get("legacy_entry_id")},
+            run,
         )
 
     live_note_ids: set[str] = set()
-    summary["note"] = await _sync_notes_full(client, live_note_ids)
+    summary["note"] = await _sync_notes_full(client, live_note_ids, run)
     # Safe now that `notes.attio_id` exists: rows the meetings pipeline
     # authored without reaching Attio have a NULL key and cannot match.
-    await _reconcile_into(summary, "note", "notes", live_note_ids)
+    await _reconcile_into(summary, "note", "notes", live_note_ids, run)
 
     total_ok = sum(ok for ok, _ in summary.values())
     total_failed = sum(failed for _, failed in summary.values())
     for slug, (ok, failed) in summary.items():
         _logger.info("full resync: %-14s synced=%-5d failed=%d", slug, ok, failed)
+    _logger.info("full resync: core mirror tally %s", _tally_json(run.tally))
     duration = time.monotonic() - run_started
     _logger.info(
         "full resync complete: synced=%d failed=%d duration=%.1fs",
@@ -761,10 +888,23 @@ async def _run(client: AttioClientProtocol) -> None:
         duration,
     )
     await _record_run(summary, total_ok, total_failed, duration)
+    core_gap_failed = await _check_core_gaps()
 
-    if total_failed:
+    if total_failed or core_gap_failed:
         # Non-zero exit code — the SSM/GH Actions caller must see this as failed.
         raise SystemExit(1)
+
+
+async def _check_core_gaps() -> bool:
+    """Whether the gap report failed. Skipped while the dual write is off: all rows would gap."""
+    if not core_dual_write_enabled():
+        _logger.info("full resync: core gap report skipped, CRM_CORE_DUAL_WRITE is off")
+        return False
+    return await run_core_gap_report() != 0
+
+
+def _tally_json(tally: MirrorTally) -> str:
+    return json.dumps([asdict(line) for line in tally.lines()], default=str)
 
 
 async def _record_run(

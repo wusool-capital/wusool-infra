@@ -20,6 +20,8 @@ head: **`ded7cf3cd954`** (`retire_legacy_vector_tables`).
   only tables that used the `vector` extension, were dropped with it in
   `ded7cf3cd954` (AZM-181).
 
+**Engine schemas (AZM-182, AZM-208).** Everything below is the `public` schema. The new Engine schema is built beside it: 140 tables in `ref`, `core`, `intake`, `market`, `comms`, `outreach`, `work`, `docs`, `dataroom`, `firm`, `audit` and `usage`, the `util` functions, the `pgmq` queues and 4 materialized views in `analytics` (revisions `b3ce91a23ac4` to `a7d31e9c5f04`). The `ref` lookups are seeded by `a7d31e9c5f04` (AZM-216: mandate stages with General Supply as the eleventh, sectors, countries, regions, Attio option maps, checklists, connectors). The rest is structure only: nothing is backfilled. The DDL tab of the Wusool Engine go-live plan is its reference until the readers move. No ORM models map it yet.
+
 Money-shaped JSONB columns (marked below) hold either `{"amount": ...,
 "currency": ...}` or `NULL` — never a fabricated value when Attio has none.
 
@@ -244,7 +246,7 @@ lead-loss case this table exists to catch.
 | Column | Type | Nullable | Default | Notes |
 |---|---|---|---|---|
 | id | uuid | no | `gen_random_uuid()` | PK |
-| tool | text | no | | `valuation` / `readiness` / `benchmark` / `buyer_network` / `get_started` / `attio_webhook` / `report_sync` (a pending Sanity report render, not a lead) |
+| tool | text | no | | `valuation` / `readiness` / `benchmark` / `buyer_network` / `get_started` / `refer` / `attio_webhook` / `report_sync` (a pending Sanity report render, not a lead) |
 | status | text | no | | CHECK: `running`, `succeeded`, `failed`, `abandoned` |
 | idempotency_key | text | yes | | client tag (email\|domain); no longer unique — every attempt keeps its own row |
 | started_at | timestamptz | no | `now()` | |

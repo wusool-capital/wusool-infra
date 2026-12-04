@@ -1,6 +1,12 @@
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
+from app.modules.crm.domain.lookups import (
+    OrganizationHit,
+    OrganizationsPage,
+    PeoplePage,
+    PersonHit,
+)
 from app.modules.crm.domain.roles import (
     BuyerChanges,
     BuyerFilterOptions,
@@ -16,8 +22,8 @@ from app.modules.crm.domain.roles import (
     SellerFilters,
     SellerRole,
     SellersPage,
-    SignedInUser,
 )
+from app.modules.identity import SignedInUser
 
 JULES = SignedInUser(id="attio-jules", name="Jules", email="jules@wusoolcapital.com")
 
@@ -63,7 +69,6 @@ def seller(role_id: str = "s1", etag: str = "v1") -> SellerRole:
 class FakeReader:
     buyers: dict[str, BuyerRole] = field(default_factory=lambda: {"b1": buyer()})
     sellers: dict[str, SellerRole] = field(default_factory=lambda: {"s1": seller()})
-    members: dict[str, SignedInUser] = field(default_factory=lambda: {JULES.email: JULES})
     seen_filters: list[BuyerFilters | SellerFilters] = field(default_factory=list)
     seen_limits: list[int] = field(default_factory=list)
 
@@ -91,9 +96,6 @@ class FakeReader:
 
     async def seller(self, role_id: str) -> SellerRole | None:
         return self.sellers.get(role_id)
-
-    async def member_by_email(self, email: str) -> SignedInUser | None:
-        return self.members.get(email)
 
 
 @dataclass
@@ -187,3 +189,27 @@ class FakeWriter:
             raise self.error
         self.edits.append((role_id, requested_by))
         self.reader.sellers[role_id] = replace(self.reader.sellers[role_id], etag="v2")
+
+
+@dataclass
+class FakeUsers:
+    members: dict[str, SignedInUser] = field(default_factory=lambda: {JULES.email: JULES})
+
+    async def member_by_email(self, email: str) -> SignedInUser | None:
+        return self.members.get(email)
+
+
+@dataclass
+class FakeLookups:
+    def __post_init__(self) -> None:
+        self.seen: list[tuple[str, str | None, int]] = []
+
+    async def organizations(self, text: str, cursor: str | None, limit: int) -> OrganizationsPage:
+        self.seen.append((text, cursor, limit))
+        hit = OrganizationHit(id="o1", name="Acme Capital", hq="UAE", website="acme.com")
+        return OrganizationsPage(rows=(hit,), next_cursor=None)
+
+    async def people(self, text: str, cursor: str | None, limit: int) -> PeoplePage:
+        self.seen.append((text, cursor, limit))
+        hit = PersonHit(id="p1", name="Rania", org="Acme", title="CFO", email="r@acme.com")
+        return PeoplePage(rows=(hit,), next_cursor="next")

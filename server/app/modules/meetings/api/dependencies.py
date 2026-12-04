@@ -22,12 +22,15 @@ from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.meetings.application.corrections import CorrectionService
+from app.modules.meetings.application.ports.upcoming_meetings import UpcomingMeetingsSourcePort
 from app.modules.meetings.application.service import MeetingsService
 from app.modules.meetings.bootstrap import (
     build_correction_service,
     build_feedback_mailer,
     build_feedback_repository,
     build_meetings_service,
+    build_upcoming_meetings_source,
+    resolve_calendar_mailbox,
 )
 from app.modules.meetings.persistence.database import get_sessionmaker
 from app.modules.meetings.persistence.feedback_repository import FeedbackRepository
@@ -84,3 +87,19 @@ def get_correction_service() -> CorrectionService:
 
 
 CorrectionServiceDep = Annotated[CorrectionService, Depends(get_correction_service)]
+
+
+def get_upcoming_meetings_source() -> UpcomingMeetingsSourcePort | None:
+    return build_upcoming_meetings_source()
+
+
+UpcomingMeetingsSourceDep = Annotated[
+    UpcomingMeetingsSourcePort | None, Depends(get_upcoming_meetings_source)
+]
+
+
+def get_calendar_mailbox() -> str | None:
+    return resolve_calendar_mailbox()
+
+
+CalendarMailboxDep = Annotated[str | None, Depends(get_calendar_mailbox)]

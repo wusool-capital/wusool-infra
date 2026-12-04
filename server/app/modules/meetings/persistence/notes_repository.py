@@ -5,13 +5,18 @@ transaction boundary.
 Implements `application.ports.notes.NotesRepositoryPort`.
 """
 
+from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import update
+from sqlalchemy import text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import func
 
 from app.models import Note
+from app.modules.crm import CoreNote, MirrorEvent, core_mirror
+
+_BUYER_ENTRY_SQL = "SELECT legacy_entry_id FROM buyer_roles WHERE id = :id"
+_SELLER_ENTRY_SQL = "SELECT legacy_entry_id FROM seller_roles WHERE id = :id"
 
 
 class NotesRepository:
@@ -56,6 +61,10 @@ class NotesRepository:
         async with self._session.begin_nested():
             self._session.add(note)
             await self._session.flush()
+        if note_id is not None:
+            await self._mirror_to_core(
+                note, buyer_role_id=buyer_role_id, seller_role_id=seller_role_id
+            )
         return note.id
 
     async def update_content(self, note_id: UUID, content: str) -> None:
@@ -70,3 +79,33 @@ class NotesRepository:
         await self._session.execute(
             update(Note).where(Note.id == note_id).values(removed_at=func.now())
         )
+        await core_mirror(
+            self._session, MirrorEvent(actor_kind="system", source="scribe")
+        ).remove_note(str(note_id))
+
+    async def _mirror_to_core(
+        self, note: Note, *, buyer_role_id: UUID | None, seller_role_id: UUID | None
+    ) -> None:
+        """Only a note that reached Attio has the key `core.notes` is keyed on."""
+        mirror = core_mirror(self._session, MirrorEvent(actor_kind="system", source="scribe"))
+        await mirror.upsert_note(
+            CoreNote(
+                attio_record_id=str(note.id),
+                note_type=note.note_type.lower(),
+                content=note.content,
+                primary_role=note.primary_role.lower() if note.primary_role else None,
+                noted_at=datetime.now(UTC),
+                organization_attio_id=note.organization_id,
+                buyer_role_attio_entry_id=await self._legacy_entry_id(
+                    _BUYER_ENTRY_SQL, buyer_role_id
+                ),
+                seller_role_attio_entry_id=await self._legacy_entry_id(
+                    _SELLER_ENTRY_SQL, seller_role_id
+                ),
+            )
+        )
+
+    async def _legacy_entry_id(self, sql: str, row_id: UUID | None) -> str | None:
+        if row_id is None:
+            return None
+        return (await self._session.execute(text(sql), {"id": row_id})).scalar_one_or_none()

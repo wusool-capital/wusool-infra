@@ -8,8 +8,8 @@ from app.modules.ddl_commands.scripts import attio_sync_full_resync as full_resy
 
 @pytest.fixture(autouse=True)
 def recorded_runs(monkeypatch):
-    """`run()` records each pass in `attio_sync_state`, which would write to
-    whatever `DATABASE_URL` points at. Stub it and keep what it was told."""
+    """`run()` records each pass in `attio_sync_state` and runs the core gap
+    report, both against whatever `DATABASE_URL` points at. Stub them."""
     runs = SimpleNamespace(calls=[], crashes=[])
 
     async def record_run(summary, total_ok, total_failed, duration):
@@ -18,8 +18,13 @@ def recorded_runs(monkeypatch):
     async def record_crash(exc, duration):
         runs.crashes.append(exc)
 
+    async def no_gaps() -> int:
+        return 0
+
     monkeypatch.setattr(full_resync, "_record_run", record_run)
     monkeypatch.setattr(full_resync, "_record_crash", record_crash)
+    # The core gap report reads the database too; its own tests cover it.
+    monkeypatch.setattr(full_resync, "run_core_gap_report", no_gaps)
     return runs
 
 
@@ -78,7 +83,7 @@ async def test_streaming_entity_writes_each_page_before_fetching_the_next(monkey
         events.append("fetch-2")
         yield [{"attio_id": "b", "raw_attio": {"page": 2}}]
 
-    async def write(model, rows):
+    async def write(model, rows, **kwargs):
         events.append(f"write-{rows[0]['attio_id']}")
         return len(rows), 0, {rows[0]["attio_id"]: rows[0]["raw_attio"]}
 
@@ -123,7 +128,7 @@ def test_chunk_empty_list() -> None:
 async def test_write_batches_concurrently_aggregates_across_pages(monkeypatch) -> None:
     calls = []
 
-    async def fake_upsert_batch_with_retry(model, page, page_label=""):
+    async def fake_upsert_batch_with_retry(model, page, page_label="", **kwargs):
         calls.append(page)
         return len(page), 0, {row["attio_id"]: row["raw_attio"] for row in page}
 
@@ -143,7 +148,7 @@ async def test_write_batches_concurrently_aggregates_across_pages(monkeypatch) -
 
 
 async def test_write_and_verify_flags_count_mismatch(monkeypatch) -> None:
-    async def fake_write_batches(model, rows):
+    async def fake_write_batches(model, rows, **kwargs):
         return len(rows), 0, {r["attio_id"]: r["raw_attio"] for r in rows}
 
     async def fake_count(table):
@@ -163,7 +168,7 @@ async def test_write_and_verify_flags_count_mismatch(monkeypatch) -> None:
 
 
 async def test_write_and_verify_flags_content_mismatch(monkeypatch) -> None:
-    async def fake_write_batches(model, rows):
+    async def fake_write_batches(model, rows, **kwargs):
         # Simulate the DB returning a different raw_attio than what was sent.
         return len(rows), 0, {"a": {"v": "WRONG"}}
 
@@ -181,7 +186,7 @@ async def test_write_and_verify_flags_content_mismatch(monkeypatch) -> None:
 
 
 async def test_write_and_verify_passes_when_everything_matches(monkeypatch) -> None:
-    async def fake_write_batches(model, rows):
+    async def fake_write_batches(model, rows, **kwargs):
         return len(rows), 0, {r["attio_id"]: r["raw_attio"] for r in rows}
 
     async def fake_count(table):
@@ -242,7 +247,7 @@ async def test_run_raises_systemexit_on_any_failure(monkeypatch) -> None:
         lambda api_key: _FakeAttioClient(),
     )
 
-    async def no_users(client):
+    async def no_users(client, *args):
         return 0
 
     async def empty_page(client, path):
@@ -251,20 +256,22 @@ async def test_run_raises_systemexit_on_any_failure(monkeypatch) -> None:
     async def no_ids(table):
         return set()
 
-    async def noop_write(model, table, rows, expected_count, verify_count=True):
+    async def noop_write(model, table, rows, expected_count, verify_count=True, **kwargs):
         return 0, 0
 
     async def noop_reconcile(client, list_slug, entries, build_params):
         return [], 0
 
-    async def noop_streaming(client, model, table, path, mapper, seen_ids=None, verify_count=True):
+    async def noop_streaming(
+        client, model, table, path, mapper, seen_ids=None, verify_count=True, **kwargs
+    ):
         return 0, 0
 
     monkeypatch.setattr(full_resync.upsert, "sync_all_users", no_users)
     monkeypatch.setattr(full_resync, "_page_through", empty_page)
     monkeypatch.setattr(full_resync, "_sync_streaming_entity", noop_streaming)
 
-    async def _no_reconcile(table, live_ids):
+    async def _no_reconcile(table, live_ids, *args):
         return 0
 
     monkeypatch.setattr(full_resync, "_reconcile_deletions", _no_reconcile)
@@ -283,7 +290,7 @@ async def test_run_raises_systemexit_when_a_table_has_failures(monkeypatch) -> N
         lambda api_key: _FakeAttioClient(),
     )
 
-    async def no_users(client):
+    async def no_users(client, *args):
         return 0
 
     async def one_record_page(client, path):
@@ -292,10 +299,12 @@ async def test_run_raises_systemexit_when_a_table_has_failures(monkeypatch) -> N
     async def no_ids(table):
         return set()
 
-    async def failing_write(model, table, rows, expected_count, verify_count=True):
+    async def failing_write(model, table, rows, expected_count, verify_count=True, **kwargs):
         return 0, 1
 
-    async def noop_streaming(client, model, table, path, mapper, seen_ids=None, verify_count=True):
+    async def noop_streaming(
+        client, model, table, path, mapper, seen_ids=None, verify_count=True, **kwargs
+    ):
         return 0, 0
 
     monkeypatch.setattr(full_resync.upsert, "sync_all_users", no_users)
@@ -308,7 +317,7 @@ async def test_run_raises_systemexit_when_a_table_has_failures(monkeypatch) -> N
     # local Postgres, which then broke an unrelated e2e test's row count).
     monkeypatch.setattr(full_resync, "_sync_streaming_entity", noop_streaming)
 
-    async def _no_reconcile(table, live_ids):
+    async def _no_reconcile(table, live_ids, *args):
         return 0
 
     monkeypatch.setattr(full_resync, "_reconcile_deletions", _no_reconcile)
@@ -330,7 +339,7 @@ async def test_run_continues_past_a_failed_entity_listing(monkeypatch) -> None:
         lambda api_key: _FakeAttioClient(),
     )
 
-    async def no_users(client):
+    async def no_users(client, *args):
         return 0
 
     async def flaky_page(client, path):
@@ -347,12 +356,12 @@ async def test_run_continues_past_a_failed_entity_listing(monkeypatch) -> None:
     # This test is about run() surviving a failed listing, not about
     # reconciliation -- which has its own tests below and would otherwise try
     # to open a real connection here.
-    async def no_reconcile(table, live_ids):
+    async def no_reconcile(table, live_ids, *args):
         return 0
 
     write_calls = []
 
-    async def recording_batch(model, rows):
+    async def recording_batch(model, rows, **kwargs):
         write_calls.append(model.__tablename__)
         return len(rows), 0, {row["attio_id"]: row["raw_attio"] for row in rows}
 
@@ -381,7 +390,7 @@ async def test_run_reports_users_sync_failure(monkeypatch) -> None:
         lambda api_key: _FakeAttioClient(),
     )
 
-    async def failing_users(client):
+    async def failing_users(client, *args):
         raise RuntimeError("boom")
 
     async def empty_page(client, path):
@@ -390,7 +399,7 @@ async def test_run_reports_users_sync_failure(monkeypatch) -> None:
     async def no_ids(table):
         return set()
 
-    async def noop_write(model, table, rows, expected_count, verify_count=True):
+    async def noop_write(model, table, rows, expected_count, verify_count=True, **kwargs):
         return 0, 0
 
     async def noop_reconcile(client, list_slug, entries, build_params):
@@ -405,7 +414,7 @@ async def test_run_reports_users_sync_failure(monkeypatch) -> None:
     # This test is about the users step failing; reconciliation now reads the
     # live row count even on the zero-ids path, which would open a real
     # connection here.
-    async def _no_reconcile(table, live_ids):
+    async def _no_reconcile(table, live_ids, *args):
         return 0
 
     monkeypatch.setattr(full_resync, "_reconcile_deletions", _no_reconcile)
@@ -450,7 +459,7 @@ async def test_streaming_entity_skips_out_of_scope_records(monkeypatch) -> None:
     async def pages(client, path):
         yield page
 
-    async def write(model, rows):
+    async def write(model, rows, **kwargs):
         return len(rows), 0, {}
 
     async def count(table):
@@ -611,7 +620,7 @@ async def test_streaming_entity_collects_ids_for_reconciliation(monkeypatch) -> 
         yield [{"id": {"record_id": "org-1"}}, {"id": {"record_id": "org-2"}}]
         yield [{"id": {"record_id": "org-3"}}]
 
-    async def write(model, rows):
+    async def write(model, rows, **kwargs):
         return (len(rows), 0, {})
 
     async def count(table):
@@ -658,7 +667,7 @@ async def test_pending_deletions_do_not_fail_before_reconciliation(monkeypatch) 
     async def pages(client, path):
         yield [{"id": {"record_id": "a"}}, {"id": {"record_id": "b"}}]
 
-    async def write(model, rows):
+    async def write(model, rows, **kwargs):
         return (len(rows), 0, {})
 
     async def count(table):
@@ -821,3 +830,30 @@ async def test_record_crash_never_raises(monkeypatch) -> None:
     _fake_persistence(monkeypatch, record_error=RuntimeError("db down"))
 
     await _real_record_crash(RuntimeError("attio down"), 1.0)  # must not raise
+
+
+async def test_the_core_gap_report_is_skipped_while_the_dual_write_is_off(monkeypatch) -> None:
+    calls = []
+
+    async def failing_report() -> int:
+        calls.append("report")
+        return 1
+
+    monkeypatch.setattr(full_resync, "run_core_gap_report", failing_report)
+    monkeypatch.setattr(full_resync, "core_dual_write_enabled", lambda: False)
+
+    assert await full_resync._check_core_gaps() is False
+    assert calls == []
+
+
+async def test_the_core_gap_report_runs_and_can_fail_once_the_dual_write_is_on(monkeypatch) -> None:
+    outcomes = iter([1, 0])
+
+    async def report() -> int:
+        return next(outcomes)
+
+    monkeypatch.setattr(full_resync, "run_core_gap_report", report)
+    monkeypatch.setattr(full_resync, "core_dual_write_enabled", lambda: True)
+
+    assert await full_resync._check_core_gaps() is True
+    assert await full_resync._check_core_gaps() is False

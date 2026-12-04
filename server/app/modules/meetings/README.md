@@ -68,6 +68,15 @@ the `CorrectorLLM` port) per batch, and drops any suggestion with an unknown
 `segment_id`, an `original` that doesn't match the segment, or a no-op
 `suggested`.
 
+`GET /desktop/calendar/upcoming` lists the person's meetings that haven't
+ended, soonest first, for Scribe's home screen and menu-bar panel. Nothing
+is stored. The source sits behind the `UpcomingMeetingsSourcePort` port and
+is picked in `bootstrap.py` from `APP_ENV`: development serves
+`providers/seed/` sample meetings, and production answers
+`{"connected": false}` until a Google Calendar source is added. The person
+comes from `bootstrap.resolve_calendar_mailbox`, a fixed demo mailbox in
+development until Google sign-in (AZM-213) names them.
+
 ## Structure
 
 _New to this codebase's layering? See [the modular monolith guide](../../../../docs/internal/dev/MODULAR_MONOLITH_GUIDE.md)._
@@ -128,6 +137,11 @@ records `meeting.deleted`, each linked to the `meetings` row and attributed to t
 Scribe install (a device, not a person). They are anchored on
 the meeting's organization, or on the meeting itself when it has none, and are
 written through `app.modules.activities` on the same session as the meeting.
+
+The same writes also mirror into the `core` schema through the crm core mirror, in
+the same transaction. A meeting goes to `comms.meetings`, keyed on its install and
+recording id, so a meeting without an install id is not mirrored. Each note goes to
+`core.notes`, and each delete marks its row removed.
 
 ## Setup
 

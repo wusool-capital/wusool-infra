@@ -4,6 +4,10 @@ import type { BuyerCreate } from './BuyerCreate'
 import type { BuyerRoleView } from './BuyerRoleView'
 import type { ProblemDetail } from './ProblemDetail'
 
+export type AddBuyerHeaders = {
+  'Idempotency-Key'?: string | (null | null);
+};
+
 export type AddBuyerStatus201 = BuyerRoleView;
 
 /**
@@ -72,7 +76,7 @@ export type AddBuyerOptions = {
   body: AddBuyerBody;
   path?: never;
   query?: never;
-  headers?: never;
+  headers?: AddBuyerHeaders;
 };
 
 export type AddBuyerResponses = {

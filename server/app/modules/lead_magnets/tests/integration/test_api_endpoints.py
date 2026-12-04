@@ -302,13 +302,14 @@ def test_get_started_sector_other_only_lands_in_description_when_sector_is_other
     from app.modules.lead_magnets.api.dependencies import get_session
     from app.modules.lead_magnets.api.get_started import endpoints as get_started_endpoints
     from app.modules.lead_magnets.api.router import router
+    from app.modules.lead_magnets.domain.shared.tool_run import StartedRun
 
     captured: list[dict] = []
 
     class _FakeService:
-        async def record(self, *, tool, payload, email, domain):
+        async def record_run(self, *, tool, payload, email, domain):
             captured.append(payload)
-            return uuid.uuid4()
+            return StartedRun(id=uuid.uuid4(), created=True)
 
     def _fake_build_submission_service(session):
         return _FakeService()

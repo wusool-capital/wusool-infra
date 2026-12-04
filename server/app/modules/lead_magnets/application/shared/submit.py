@@ -33,7 +33,12 @@ from app.modules.lead_magnets.application.shared.email_dispatch import (
 from app.modules.lead_magnets.application.shared.ports import AttioWriterPort, ToolRunsPort
 from app.modules.lead_magnets.domain.shared.dedup import idempotency_key
 from app.modules.lead_magnets.domain.shared.email_content import is_valid_email
-from app.modules.lead_magnets.domain.shared.tool_run import SubjectRefs, Tool, ToolRunRecord
+from app.modules.lead_magnets.domain.shared.tool_run import (
+    StartedRun,
+    SubjectRefs,
+    Tool,
+    ToolRunRecord,
+)
 from app.modules.notifications import EmailSenderPort
 from app.modules.utilities.domain.json_types import JsonObject
 
@@ -84,6 +89,22 @@ class SubmissionService:
         to the rest of the pipeline.
         """
         return await self._tool_runs.start(
+            tool=tool,
+            payload=payload,
+            idempotency_key=idempotency_key(email=email, domain=domain),
+        )
+
+    async def record_run(
+        self,
+        *,
+        tool: Tool,
+        payload: JsonObject,
+        email: str | None,
+        domain: str | None,
+    ) -> StartedRun:
+        """`record`, plus whether the row is new. Lets an endpoint skip the
+        background work for an exact retry the first request already runs."""
+        return await self._tool_runs.start_run(
             tool=tool,
             payload=payload,
             idempotency_key=idempotency_key(email=email, domain=domain),
