@@ -192,7 +192,6 @@ class CoreOrganization:
     twitter_follower_count: int | None = None
     source_place_id: str | None = None
     is_active: bool = True
-    is_test: bool = False
     avatar_url: str | None = None
     # The id the record had in the old Attio workspace, kept for lookups by that id.
     legacy_attio_id: str | None = None
@@ -220,7 +219,6 @@ class CorePerson:
     twitter_url: str | None = None
     twitter_follower_count: int | None = None
     avatar_url: str | None = None
-    is_test: bool = False
     legacy_attio_id: str | None = None
     # Attio option titles of the multi-select `role`, resolved to `ref` codes by the mirror.
     roles: tuple[str, ...] = ()
@@ -232,7 +230,6 @@ class CoreBuyerRole:
     attio_entry_id: str
     organization_attio_id: str
     is_active: bool = True
-    is_test: bool = False
     # The entry's own `legacy_entry_id` attribute, not `attio_entry_id`; None when Attio has none.
     legacy_entry_id: str | None = None
     model: str | None = None
@@ -268,7 +265,6 @@ class CoreSellerRole:
     attio_entry_id: str
     organization_attio_id: str
     is_active: bool = True
-    is_test: bool = False
     # The entry's own `legacy_entry_id` attribute, not `attio_entry_id`; None when Attio has none.
     legacy_entry_id: str | None = None
     # Attio option titles, resolved to `ref` codes by the mirror.
@@ -349,7 +345,6 @@ class CoreMandate:
     contract_signed_on: date | None = None
     exclusivity_on: date | None = None
     expected_close_on: date | None = None
-    is_test: bool = False
     legacy_attio_id: str | None = None
     interaction_stats: CoreMandateStats | None = None
 
@@ -365,7 +360,6 @@ class CoreNote:
     person_attio_id: str | None = None
     buyer_role_attio_entry_id: str | None = None
     seller_role_attio_entry_id: str | None = None
-    is_test: bool = False
     legacy_note_id: str | None = None
 
 

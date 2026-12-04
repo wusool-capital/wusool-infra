@@ -73,7 +73,6 @@ Some Attio fields have no public column, so they reach `core` from the raw Attio
 | `legacy_note_id` on note | `legacy_note_id` on `core.notes` |
 | `legacy_entry_id` on buyer role and seller role | `legacy_entry_id` on `core.buyer_roles` and `core.seller_roles` |
 | `avatar_url` on organizations | `avatar_url` on `core.organizations` |
-| `is_test` on each of the six entities | `is_test` on the matching core table, false when Attio has none |
 | `role` on person | `core.person_roles`, through the reference data |
 
 A role's `legacy_entry_id` is Attio's own attribute, the entry's id in the old workspace. The

@@ -126,8 +126,7 @@ in the caller's transaction, after the public write:
 - Attio's own fields that the public tables do not carry are mapped from the raw record:
   `legacy_attio_id` to organizations, people and mandates, `legacy_note_id` to notes, and the
   entry's `legacy_entry_id` attribute to buyer and seller roles. That attribute is not the
-  current entry id, which stays in `attio_entry_id`. `avatar_url` goes to organizations, and
-  `is_test` (false when absent) to every mirrored entity. A duplicate `legacy_attio_id` is
+  current entry id, which stays in `attio_entry_id`. `avatar_url` goes to organizations. A duplicate `legacy_attio_id` is
   skipped as `constraint_violation`.
 - Interaction rollups are written beside their parent, in the same savepoint, to
   `core.organization_interaction_stats`, `core.person_interaction_stats` and

@@ -412,7 +412,7 @@ def test_empty_title_lists_project_to_empty_tuples() -> None:
     assert record.sectors == ()
 
 
-def test_organization_reads_avatar_legacy_id_and_test_flag_from_attio() -> None:
+def test_organization_reads_avatar_legacy_id_from_attio() -> None:
     record = project_organization(
         _blank_params(
             OrganizationParams.__annotations__.keys(),
@@ -427,14 +427,12 @@ def test_organization_reads_avatar_legacy_id_and_test_flag_from_attio() -> None:
             raw=_raw(
                 avatar_url=[{"value": "https://cdn.example/logo.png"}],
                 legacy_attio_id=[{"value": "old-org-1"}],
-                is_test=[{"value": True}],
             ),
         )
     )
 
     assert record.avatar_url == "https://cdn.example/logo.png"
     assert record.legacy_attio_id == "old-org-1"
-    assert record.is_test is True
 
 
 def test_organization_without_those_attributes_is_null_and_not_test() -> None:
@@ -454,7 +452,6 @@ def test_organization_without_those_attributes_is_null_and_not_test() -> None:
 
     assert record.avatar_url is None
     assert record.legacy_attio_id is None
-    assert record.is_test is False
 
 
 def test_person_roles_are_the_role_titles_without_the_job_title_fallback() -> None:
@@ -467,16 +464,13 @@ def test_person_roles_are_the_role_titles_without_the_job_title_fallback() -> No
     assert project_person(params).roles == ("Founder", "LP")
 
 
-def test_person_reads_legacy_id_and_test_flag_from_attio() -> None:
+def test_person_reads_legacy_id_from_attio() -> None:
     params = _person_params(email=[])
-    params["raw_attio"] = _raw(
-        legacy_attio_id=[{"value": "old-person-1"}], is_test=[{"value": True}]
-    )
+    params["raw_attio"] = _raw(legacy_attio_id=[{"value": "old-person-1"}])
 
     record = project_person(params)
 
     assert record.legacy_attio_id == "old-person-1"
-    assert record.is_test is True
 
 
 def test_person_without_those_attributes_has_no_roles_or_legacy_id() -> None:
@@ -484,17 +478,15 @@ def test_person_without_those_attributes_has_no_roles_or_legacy_id() -> None:
 
     assert record.roles == ()
     assert record.legacy_attio_id is None
-    assert record.is_test is False
 
 
-def test_mandate_reads_legacy_id_and_test_flag_from_attio() -> None:
+def test_mandate_reads_legacy_id_from_attio() -> None:
     params = _deal_params(seller_id=None, buyer_id=None)
-    params["raw_attio"] = _raw(legacy_attio_id=[{"value": "old-deal-1"}], is_test=[{"value": True}])
+    params["raw_attio"] = _raw(legacy_attio_id=[{"value": "old-deal-1"}])
 
     record = project_mandate(params)
 
     assert record.legacy_attio_id == "old-deal-1"
-    assert record.is_test is True
 
 
 def test_buyer_role_legacy_entry_id_is_the_attribute_not_the_entry_id() -> None:
@@ -502,7 +494,7 @@ def test_buyer_role_legacy_entry_id_is_the_attribute_not_the_entry_id() -> None:
         **_blank_params(
             BuyerRoleParams.__annotations__.keys(),
             {"target_region": [], "target_country": []},
-            raw=_raw(legacy_entry_id=[{"value": "old-entry-9"}], is_test=[{"value": True}]),
+            raw=_raw(legacy_entry_id=[{"value": "old-entry-9"}]),
         ),
         "legacy_entry_id": "current-entry",
     }
@@ -511,7 +503,6 @@ def test_buyer_role_legacy_entry_id_is_the_attribute_not_the_entry_id() -> None:
 
     assert record.attio_entry_id == "current-entry"
     assert record.legacy_entry_id == "old-entry-9"
-    assert record.is_test is True
 
 
 def test_buyer_role_without_a_legacy_entry_attribute_is_null() -> None:
@@ -525,7 +516,6 @@ def test_buyer_role_without_a_legacy_entry_attribute_is_null() -> None:
     record = project_buyer_role(params)
 
     assert record.legacy_entry_id is None
-    assert record.is_test is False
 
 
 def test_seller_role_legacy_entry_id_is_the_attribute_not_the_entry_id() -> None:
@@ -533,7 +523,7 @@ def test_seller_role_legacy_entry_id_is_the_attribute_not_the_entry_id() -> None
         **_blank_params(
             SellerRoleParams.__annotations__.keys(),
             {"sector": []},
-            raw=_raw(legacy_entry_id=[{"value": "old-entry-7"}], is_test=[{"value": True}]),
+            raw=_raw(legacy_entry_id=[{"value": "old-entry-7"}]),
         ),
         "legacy_entry_id": "current-entry",
     }
@@ -542,7 +532,6 @@ def test_seller_role_legacy_entry_id_is_the_attribute_not_the_entry_id() -> None
 
     assert record.attio_entry_id == "current-entry"
     assert record.legacy_entry_id == "old-entry-7"
-    assert record.is_test is True
 
 
 def test_seller_role_without_a_legacy_entry_attribute_is_null() -> None:
@@ -554,10 +543,9 @@ def test_seller_role_without_a_legacy_entry_attribute_is_null() -> None:
     record = project_seller_role(params)
 
     assert record.legacy_entry_id is None
-    assert record.is_test is False
 
 
-def test_note_reads_legacy_note_id_and_test_flag_from_attio() -> None:
+def test_note_reads_legacy_note_id_from_attio() -> None:
     record = project_note(
         {
             "id": "note-1",
@@ -570,9 +558,8 @@ def test_note_reads_legacy_note_id_and_test_flag_from_attio() -> None:
             "primary_role": None,
             "content": None,
             "created_at": None,
-            "raw_attio": _raw(legacy_note_id=[{"value": "old-note-3"}], is_test=[{"value": True}]),
+            "raw_attio": _raw(legacy_note_id=[{"value": "old-note-3"}]),
         }
     )
 
     assert record.legacy_note_id == "old-note-3"
-    assert record.is_test is True

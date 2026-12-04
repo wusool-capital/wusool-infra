@@ -959,7 +959,7 @@ async def _role_codes(session: AsyncSession, person: str) -> list[str]:
     return list(rows.scalars().all())
 
 
-async def test_legacy_ids_avatar_and_test_flag_land_on_their_rows(
+async def test_legacy_ids_and_avatar_land_on_their_rows(
     db_session: AsyncSession, dual_write_on: None
 ) -> None:
     org, person, note = f"org-{uuid.uuid4()}", f"person-{uuid.uuid4()}", f"note-{uuid.uuid4()}"
@@ -972,13 +972,10 @@ async def test_legacy_ids_avatar_and_test_flag_land_on_their_rows(
             name="Legacy Co",
             avatar_url="https://cdn.example/org.png",
             legacy_attio_id=legacy_org,
-            is_test=True,
         )
     )
     await mirror.upsert_person(
-        CorePerson(
-            attio_record_id=person, full_name="Legacy", legacy_attio_id=legacy_person, is_test=True
-        )
+        CorePerson(attio_record_id=person, full_name="Legacy", legacy_attio_id=legacy_person)
     )
     await mirror.upsert_note(
         CoreNote(
@@ -987,28 +984,26 @@ async def test_legacy_ids_avatar_and_test_flag_land_on_their_rows(
             content="Legacy",
             noted_at=datetime(2026, 12, 1, tzinfo=UTC),
             legacy_note_id=legacy_note,
-            is_test=True,
         )
     )
 
     org_row = await db_session.execute(
         text(
-            "SELECT avatar_url, legacy_attio_id, is_test FROM core.organizations "
-            "WHERE attio_record_id = :k"
+            "SELECT avatar_url, legacy_attio_id FROM core.organizations WHERE attio_record_id = :k"
         ),
         {"k": org},
     )
     person_row = await db_session.execute(
-        text("SELECT legacy_attio_id, is_test FROM core.people WHERE attio_record_id = :k"),
+        text("SELECT legacy_attio_id FROM core.people WHERE attio_record_id = :k"),
         {"k": person},
     )
     note_row = await db_session.execute(
-        text("SELECT legacy_note_id, is_test FROM core.notes WHERE attio_record_id = :k"),
+        text("SELECT legacy_note_id FROM core.notes WHERE attio_record_id = :k"),
         {"k": note},
     )
-    assert tuple(org_row.one()) == ("https://cdn.example/org.png", legacy_org, True)
-    assert tuple(person_row.one()) == (legacy_person, True)
-    assert tuple(note_row.one()) == (legacy_note, True)
+    assert tuple(org_row.one()) == ("https://cdn.example/org.png", legacy_org)
+    assert tuple(person_row.one()) == (legacy_person,)
+    assert tuple(note_row.one()) == (legacy_note,)
 
 
 async def test_a_duplicate_legacy_attio_id_is_skipped_not_raised(
@@ -1054,7 +1049,6 @@ async def test_role_legacy_entry_id_is_the_attio_attribute_not_the_entry_id(
             attio_entry_id=buyer,
             organization_attio_id=org,
             legacy_entry_id="old-buyer",
-            is_test=True,
         )
     )
     await mirror.upsert_seller_role(
@@ -1070,15 +1064,12 @@ async def test_role_legacy_entry_id_is_the_attio_attribute_not_the_entry_id(
 
     rows = await db_session.execute(
         text(
-            "SELECT attio_entry_id, legacy_entry_id, is_test FROM core.buyer_roles "
+            "SELECT attio_entry_id, legacy_entry_id FROM core.buyer_roles "
             "WHERE attio_entry_id = ANY(:keys) ORDER BY attio_entry_id"
         ),
         {"keys": [buyer, bare]},
     )
-    assert {row[0]: (row[1], row[2]) for row in rows} == {
-        buyer: ("old-buyer", True),
-        bare: (None, False),
-    }
+    assert {row[0]: row[1] for row in rows} == {buyer: "old-buyer", bare: None}
     seller_legacy = (
         await db_session.execute(
             text("SELECT legacy_entry_id FROM core.seller_roles WHERE attio_entry_id = :k"),
@@ -1088,9 +1079,7 @@ async def test_role_legacy_entry_id_is_the_attio_attribute_not_the_entry_id(
     assert seller_legacy == "old-seller"
 
 
-async def test_mandate_legacy_attio_id_and_test_flag_land(
-    db_session: AsyncSession, dual_write_on: None
-) -> None:
+async def test_mandate_legacy_attio_id_lands(db_session: AsyncSession, dual_write_on: None) -> None:
     title = f"Stage {uuid.uuid4()}"
     await _seed_ref_stage(db_session, title)
     owner, seller, deal = f"member-{uuid.uuid4()}", f"org-{uuid.uuid4()}", f"deal-{uuid.uuid4()}"
@@ -1111,16 +1100,15 @@ async def test_mandate_legacy_attio_id_and_test_flag_land(
             client_attio_id=seller,
             stage_title=title,
             legacy_attio_id=legacy,
-            is_test=True,
         )
     )
 
     assert outcome is MirrorOutcome.WRITTEN
     row = await db_session.execute(
-        text("SELECT legacy_attio_id, is_test FROM core.mandates WHERE attio_record_id = :k"),
+        text("SELECT legacy_attio_id FROM core.mandates WHERE attio_record_id = :k"),
         {"k": deal},
     )
-    assert tuple(row.one()) == (legacy, True)
+    assert tuple(row.one()) == (legacy,)
 
 
 async def test_person_roles_land_once_ref_is_seeded(
