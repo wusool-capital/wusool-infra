@@ -22,6 +22,22 @@ def get_settings() -> AuthSettings:
     return AuthSettings()
 
 
+class GoogleSignInSettings(SecretsManagerSettings):
+    """Sign in with Google for the Engine. Unset leaves Google sign-in off."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    google_oauth_client_id: str | None = None
+    google_oauth_client_secret: SecretStr | None = None
+    # Only accounts in this Workspace domain are admitted.
+    google_hosted_domain: str = "wusoolcapital.com"
+
+
+@lru_cache
+def get_google_sign_in_settings() -> GoogleSignInSettings:
+    return GoogleSignInSettings()
+
+
 class AccessSettings(SecretsManagerSettings):
     """Cloudflare Access in front of the Engine. Unset leaves the Engine API off."""
 
