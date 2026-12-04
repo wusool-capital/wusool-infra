@@ -17,10 +17,35 @@ from app.modules.crm.api.schemas import (
     SellerRoleView,
     TeamMemberView,
 )
+from app.modules.crm.application.ports.core_mirror import CoreMirrorPort
 from app.modules.crm.application.ports.roles import RoleWriterPort
 from app.modules.crm.application.service import CrmService
 from app.modules.crm.bootstrap import configure_role_writer, crm_service
+from app.modules.crm.domain.core_records import (
+    CoreBuyerRole,
+    CoreMandate,
+    CoreMeeting,
+    CoreNote,
+    CoreOrganization,
+    CorePerson,
+    CoreSellerRole,
+    CoreUser,
+    MirrorEntity,
+    MirrorEvent,
+    MirrorOutcome,
+    MirrorTally,
+    SkipCode,
+    SkipReason,
+    TallyLine,
+    ref_missing,
+)
 from app.modules.crm.domain.roles import BuyersPage, SellersPage
+from app.modules.crm.persistence.core_mirror import (
+    NoopCoreMirror,
+    SqlAlchemyCoreMirror,
+    core_dual_write_enabled,
+    core_mirror,
+)
 from app.modules.utilities.api.problems import ProblemDetail
 
 __all__ = [
@@ -30,7 +55,28 @@ __all__ = [
     "BuyerQuery",
     "BuyerRoleView",
     "BuyersPage",
+    "CoreBuyerRole",
+    "CoreMandate",
+    "CoreMeeting",
+    "CoreMirrorPort",
+    "CoreNote",
+    "CoreOrganization",
+    "CorePerson",
+    "CoreSellerRole",
+    "CoreUser",
     "CrmService",
+    "MirrorEntity",
+    "MirrorEvent",
+    "MirrorOutcome",
+    "MirrorTally",
+    "SkipCode",
+    "SkipReason",
+    "TallyLine",
+    "NoopCoreMirror",
+    "SqlAlchemyCoreMirror",
+    "core_dual_write_enabled",
+    "core_mirror",
+    "ref_missing",
     "PersonView",
     "RoleWriterPort",
     "ProblemDetail",

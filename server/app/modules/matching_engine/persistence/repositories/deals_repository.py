@@ -11,6 +11,7 @@ from app.modules.activities import (
     ActivitySource,
     SqlAlchemyDealStageRecorder,
 )
+from app.modules.crm import CoreMandate, MirrorEvent, core_mirror
 from app.modules.matching_engine.domain.matching.deals import DealRecord
 
 
@@ -41,6 +42,19 @@ class DealRepository:
             },
         )
         await self._session.execute(stmt)
+        # An approval has no owner to hand over, so the core mandate is skipped
+        # until the next Attio sync fills it in.
+        await core_mirror(
+            self._session, MirrorEvent(actor_kind="system", source="engine")
+        ).upsert_mandate(
+            CoreMandate(
+                attio_record_id=deal.attio_id,
+                name=deal.name,
+                side="sell",
+                client_attio_id=deal.seller_attio_id,
+                stage_title=deal.stage,
+            )
+        )
         await self._stages.record_change(
             deal_attio_id=deal.attio_id,
             previous_stage=previous_stage,

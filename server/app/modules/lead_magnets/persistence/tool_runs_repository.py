@@ -38,6 +38,7 @@ from app.modules.activities import (
     SqlAlchemyActivityRecorder,
     SubjectType,
 )
+from app.modules.crm import MirrorEvent, core_mirror
 from app.modules.lead_magnets.domain.insights_report.sync_job import REPORT_SYNC
 from app.modules.lead_magnets.domain.shared.tool_run import (
     Stage,
@@ -174,10 +175,12 @@ class ToolRunsRepository:
         """Step 5. Seeds the mirror's parent rows first so the subject FKs
         are satisfiable — see this module's README on the ordering trap.
         """
+        mirror = core_mirror(self._session, MirrorEvent(actor_kind="system", source="engine"))
         if subjects.org_attio_id is not None and subjects.org_name is not None:
             # Already `ON CONFLICT DO NOTHING`, with the webhook-race
             # rationale documented on the method itself.
             await self._organizations.create(subjects.org_attio_id, subjects.org_name)
+            await mirror.ensure_organization(subjects.org_attio_id, subjects.org_name)
 
         if subjects.person_attio_id is not None and subjects.person_name is not None:
             await self._session.execute(
@@ -185,6 +188,7 @@ class ToolRunsRepository:
                 .values(attio_id=subjects.person_attio_id, name=subjects.person_name)
                 .on_conflict_do_nothing(index_elements=["attio_id"])
             )
+            await mirror.ensure_person(subjects.person_attio_id, subjects.person_name)
 
         values: dict[str, object] = {
             "status": status,

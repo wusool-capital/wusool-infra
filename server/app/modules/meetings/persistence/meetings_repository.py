@@ -15,11 +15,13 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Meeting
+from app.modules.crm import MirrorEvent, core_mirror
 from app.modules.meetings.domain.meeting_record import (
     MeetingRecord,
     MeetingStatus,
     MeetingSyncStatus,
 )
+from app.modules.meetings.persistence.core_mapping import to_core_meeting
 from app.modules.meetings.persistence.mappers import to_meeting_record, to_meeting_status
 from app.modules.utilities.domain.json_types import JsonObject
 
@@ -93,7 +95,9 @@ class MeetingsRepository:
         )
         self._session.add(meeting)
         await self._session.flush()
-        return to_meeting_record(meeting)
+        record = to_meeting_record(meeting)
+        await self._mirror_to_core(record.id)
+        return record
 
     async def mark_completed(
         self,
@@ -118,6 +122,7 @@ class MeetingsRepository:
             .where(Meeting.id == meeting_id, Meeting.removed_at.is_(None))
             .values(**values)
         )
+        await self._mirror_to_core(meeting_id)
 
     async def mark_failed(self, meeting_id: UUID, *, reason: str) -> None:
         """Merges `failure_reason` into `metadata_` via Postgres's JSONB
@@ -134,6 +139,7 @@ class MeetingsRepository:
                 metadata_=Meeting.metadata_.op("||")(cast({"failure_reason": reason}, JSONB)),
             )
         )
+        await self._mirror_to_core(meeting_id)
 
     async def set_note_id(self, meeting_id: UUID, *, note_id: UUID) -> None:
         await self._session.execute(
@@ -141,6 +147,16 @@ class MeetingsRepository:
             .where(Meeting.id == meeting_id, Meeting.removed_at.is_(None))
             .values(note_id=note_id)
         )
+        await self._mirror_to_core(meeting_id)
+
+    async def _mirror_to_core(self, meeting_id: UUID) -> None:
+        """Mirrors the meeting's current state into `comms.meetings`, in this transaction."""
+        record = await self.get_by_id(meeting_id)
+        core = None if record is None else to_core_meeting(record)
+        if core is not None:
+            await core_mirror(
+                self._session, MirrorEvent(actor_kind="system", source="scribe")
+            ).upsert_meeting(core)
 
     async def recover_stalled(self, meeting_id: UUID, *, cutoff: datetime) -> bool:
         """Conditional UPDATE that doubles as the concurrency lock: only the

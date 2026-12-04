@@ -88,11 +88,17 @@ if [[ "$STATUS" == Pending || "$STATUS" == InProgress || "$STATUS" == Delayed ]]
 fi
 
 echo '--- resync stdout ---'
-aws ssm get-command-invocation --command-id "$CMD" --instance-id "$IID" \
-  --query StandardOutputContent --output text || echo '(could not retrieve stdout)'
+RESYNC_STDOUT=$(aws ssm get-command-invocation --command-id "$CMD" --instance-id "$IID" \
+  --query StandardOutputContent --output text || echo '(could not retrieve stdout)')
+printf '%s\n' "$RESYNC_STDOUT"
 echo '--- resync stderr ---'
 aws ssm get-command-invocation --command-id "$CMD" --instance-id "$IID" \
   --query StandardErrorContent --output text || echo '(could not retrieve stderr)'
+
+# The core gap report prints a JSON verdict; flag it so the notify step can name the cause.
+if [[ -n "${GITHUB_OUTPUT:-}" ]] && grep -q '"passed": false' <<<"$RESYNC_STDOUT"; then
+  echo 'core_gap=true' >> "$GITHUB_OUTPUT"
+fi
 
 if [[ "$STATUS" != Success ]]; then
   echo "::error::nightly full resync ended in status: $STATUS" >&2

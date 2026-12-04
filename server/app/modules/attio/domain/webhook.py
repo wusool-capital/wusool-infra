@@ -34,3 +34,5 @@ class WebhookEvent:
     event_type: str
     id: WebhookEventId = field(default_factory=WebhookEventId)
     actor: WebhookActor | None = None
+    # The delivery exactly as received, kept in the core event log; None outside the route.
+    raw: bytes | None = None

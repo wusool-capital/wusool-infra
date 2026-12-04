@@ -1,0 +1,228 @@
+"""Pure mapping from public attio_sync params to core records."""
+
+from datetime import date
+from decimal import Decimal
+
+from app.modules.crm import CoreMandate
+from app.modules.ddl_commands.persistence.core_projection import (
+    normalised_email,
+    normalised_emails,
+    project_mandate,
+    project_note,
+    project_organization,
+    project_person,
+    registrable_domain,
+    registrable_domains,
+    usd,
+)
+
+
+def test_usd_keeps_only_usd_amounts() -> None:
+    assert usd({"amount": 1234.5, "currency": "USD"}) == Decimal("1234.5")
+    assert usd({"amount": 10.0, "currency": None}) == Decimal("10.0")
+    assert usd({"amount": 10.0, "currency": "AED"}) is None
+    assert usd(None) is None
+
+
+def test_registrable_domain_strips_scheme_path_and_subdomains() -> None:
+    assert registrable_domain("https://www.acme.co.uk/about") == "acme.co.uk"
+    assert registrable_domain("Acme.COM") == "acme.com"
+
+
+def test_registrable_domain_rejects_non_domains() -> None:
+    assert registrable_domain("") is None
+    assert registrable_domain("localhost") is None
+
+
+def test_registrable_domains_dedupe_and_keep_order() -> None:
+    assert registrable_domains(["acme.com", "www.acme.com", "acme.co"]) == (
+        "acme.com",
+        "acme.co",
+    )
+
+
+def test_normalised_email_validates_and_lowercases() -> None:
+    assert normalised_email("Jane.Doe@Acme.com") == "jane.doe@acme.com"
+    assert normalised_email("not-an-email") is None
+
+
+def test_normalised_emails_drop_invalid_and_duplicates() -> None:
+    assert normalised_emails(["A@x.com", "bad", "a@x.com", "b@x.com"]) == (
+        "a@x.com",
+        "b@x.com",
+    )
+
+
+def test_project_organization_maps_public_fields_onto_core() -> None:
+    record = project_organization(
+        {
+            "attio_id": "org-1",
+            "name": "Acme",
+            "description": None,
+            "type": [],
+            "client_type": "Fundraising, M&A",
+            "sector_focus": [],
+            "stage_focus": [],
+            "geographic_focus": [],
+            "hq_country": "UAE",
+            "region": "GCC",
+            "domains": ["https://www.acme.com", "acme.co"],
+            "categories": [],
+            "relationship_status": "Active",
+            "connection_strength": None,
+            "owner_attio_id": "member-1",
+            "last_interaction_at": None,
+            "first_interaction_at": None,
+            "next_interaction_at": None,
+            "first_email_interaction_at": None,
+            "last_email_interaction_at": None,
+            "first_calendar_interaction_at": None,
+            "last_calendar_interaction_at": None,
+            "next_calendar_interaction_at": None,
+            "last_interaction_channel": None,
+            "last_interaction_subject": None,
+            "last_interaction_owner": None,
+            "strongest_connection_user": None,
+            "funding_raised": {"amount": 5000000.0, "currency": "USD"},
+            "estimated_arr": None,
+            "raw_attio": {},
+            "angellist": None,
+            "facebook": None,
+            "instagram": None,
+            "twitter": None,
+            "twitter_follower_count": 42,
+            "foundation_date": date(2015, 1, 1),
+            "ticket_size": "1-5m",
+            "lead_source": None,
+            "lead_source_detail": None,
+            "is_active": None,
+            "employee_range": None,
+            "linkedin": "https://linkedin.com/company/acme",
+            "logo_url": None,
+            "source_place_id": None,
+        }
+    )
+
+    assert record.attio_record_id == "org-1"
+    assert record.domains == ("acme.com", "acme.co")
+    assert record.funding_raised_usd == Decimal("5000000.0")
+    assert record.client_type_text == "Fundraising, M&A"
+    assert record.founded_on == date(2015, 1, 1)
+    assert record.ticket_size_text == "1-5m"
+    assert record.owner_attio_id == "member-1"
+    assert record.is_active is True
+
+
+def test_project_person_keeps_valid_emails_only() -> None:
+    params = _person_params(email=["Jane@Acme.com", "broken"])
+
+    record = project_person(params)
+
+    assert record.emails == ("jane@acme.com",)
+    assert record.full_name == "Jane"
+
+
+def test_project_mandate_treats_a_seller_as_the_client_when_present() -> None:
+    record = project_mandate(_deal_params(seller_id="org-seller", buyer_id="org-buyer"))
+
+    assert record.side == "sell"
+    assert record.client_attio_id == "org-seller"
+
+
+def test_project_mandate_falls_back_to_the_buyer_side() -> None:
+    record = project_mandate(_deal_params(seller_id=None, buyer_id="person-1"))
+
+    assert record.side == "buy"
+    assert record.client_attio_id == "person-1"
+
+
+def test_project_mandate_without_either_party_has_no_side() -> None:
+    record = project_mandate(_deal_params(seller_id=None, buyer_id=None))
+
+    assert record == CoreMandate(
+        attio_record_id="deal-1",
+        name="Deal",
+        owner_attio_id="member-1",
+        stage_title="Stage",
+        deal_value_usd=None,
+        estimated_deal_value_usd=None,
+    )
+
+
+def test_project_note_lowercases_type_and_role() -> None:
+    record = project_note(
+        {
+            "id": "note-1",
+            "attio_id": "note-1",
+            "organization_id": None,
+            "person_id": None,
+            "buyer_role_entry_id": None,
+            "seller_role_entry_id": None,
+            "note_type": "Meeting",
+            "primary_role": "Buyer",
+            "content": None,
+            "created_at": None,
+        }
+    )
+
+    assert record.note_type == "meeting"
+    assert record.primary_role == "buyer"
+    assert record.content == ""
+    assert record.noted_at is None
+
+
+def _person_params(*, email: list[str]) -> dict[str, object]:
+    return {
+        "attio_id": "person-1",
+        "name": "Jane",
+        "role": None,
+        "company_attio_id": None,
+        "email": email,
+        "linkedin": None,
+        "relationship_status": None,
+        "connection_strength": None,
+        "owner_attio_id": None,
+        "last_interaction_at": None,
+        "first_interaction_at": None,
+        "next_interaction_at": None,
+        "first_email_interaction_at": None,
+        "last_email_interaction_at": None,
+        "first_calendar_interaction_at": None,
+        "last_calendar_interaction_at": None,
+        "next_calendar_interaction_at": None,
+        "last_interaction_channel": None,
+        "last_interaction_subject": None,
+        "last_interaction_owner": None,
+        "strongest_connection_user": None,
+        "lead_source": None,
+        "lead_source_detail": None,
+        "job_title": None,
+        "contact_type": None,
+        "phone": None,
+        "avatar_url": None,
+        "angellist": None,
+        "facebook": None,
+        "instagram": None,
+        "twitter": None,
+        "twitter_follower_count": None,
+        "raw_attio": {},
+    }
+
+
+def _deal_params(*, seller_id: str | None, buyer_id: str | None) -> dict[str, object]:
+    return {
+        "attio_id": "deal-1",
+        "name": "Deal",
+        "stage": "Stage",
+        "owner_attio_id": "member-1",
+        "buyer_id": buyer_id,
+        "seller_id": seller_id,
+        "deal_status": None,
+        "value": None,
+        "estimated_deal_value_usd": None,
+        "mandate_start_date": None,
+        "mandate_expiry_date": None,
+        "contract_signed_date": None,
+        "exclusivity_date": None,
+        "expected_close_date": None,
+    }

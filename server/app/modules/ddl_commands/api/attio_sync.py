@@ -105,6 +105,7 @@ _logger = logging.getLogger("app.modules.ddl_commands.attio_sync")
 
 def _to_domain(event: AttioWebhookEvent) -> WebhookEvent:
     return WebhookEvent(
+        raw=event.model_dump_json().encode(),
         event_type=event.event_type,
         id=WebhookEventId(
             workspace_id=event.id.workspace_id,

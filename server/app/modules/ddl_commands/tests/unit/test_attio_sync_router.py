@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+from dataclasses import replace
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -63,7 +64,9 @@ def test_valid_signature_acks_200_and_dispatches(monkeypatch) -> None:
     )
 
     assert response.status_code == 200
-    assert calls == [
+    # The delivery is kept verbatim for the core event log; the rest is what was sent.
+    assert calls[0].raw is not None
+    assert [replace(call, raw=None) for call in calls] == [
         WebhookEvent(
             event_type="record.created",
             id=WebhookEventId(object_id="o1", record_id="r1"),
