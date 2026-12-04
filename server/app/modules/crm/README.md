@@ -116,6 +116,12 @@ in the caller's transaction, after the public write:
   in Attio (`CoreMandate.creator_attio_id`), decided on 4 Dec. With neither, it is skipped
   as `owner_missing`.
 - An update is guarded by a diff, so an unchanged row writes nothing.
+- Link sets are written from Attio option titles: organization types, sector, stage and
+  geographic focus and categories, buyer geographies and target sector, and seller sectors.
+  A title resolves through `ref.attio_option_map`, and geographies also through the country
+  and region titles. A changed set replaces the old links and records a `record_changes`
+  row on the parent. A title `ref` cannot map is skipped and counted as
+  `ref_missing:attio_option_map`, and the parent still writes.
 - Each changed row records an event, `<entity>.synced` or `<entity>.removed`, through `events`,
   before its update.
 - Kill switch: `CRM_CORE_DUAL_WRITE`, default `false`. While it is off, `core_mirror()`
@@ -124,8 +130,8 @@ in the caller's transaction, after the public write:
 Callers live in other modules: the Attio webhook projector and the nightly resync in
 `ddl_commands`, deal approval in `matching_engine`, organization and person stubs
 in `lead_magnets`, and meetings and notes in `meetings`. The Engine's own role writes reach
-`core` through the Attio webhook, because they write Attio first. Interactions and the
-junction tables are not mirrored.
+`core` through the Attio webhook, because they write Attio first. Interactions and person
+roles are not mirrored.
 
 ## Layout
 

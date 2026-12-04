@@ -316,6 +316,11 @@ as Attio ids, and money keeps only USD, since core has no currency column.
 `scripts/core_gap_report.py` compares live public rows with their core rows, entity by
 entity, on the Attio key. It counts rows missing on either side, `removed_at` mismatches
 and field mismatches, and prints the result as JSON with up to five sample keys per entity.
+Link sets are compared too. For organizations, buyer roles and seller roles, each live row's
+Attio titles are resolved through `ref` and compared with its core link codes. A row whose
+codes differ is a mismatch. Titles `ref` cannot map yet are counted as `unresolved_titles`,
+and do not count. A buyer role's target sector is compared the same way.
+
 A live deal is reported as `expected_missing`, and does not count, when its stage `ref`
 cannot resolve yet or it has no owner. Its owner is Deal Owner, or else the workspace
 member who created it (`raw_attio` `created_by`), matched in `core.users`; an API-token

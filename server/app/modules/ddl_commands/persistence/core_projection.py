@@ -117,6 +117,11 @@ def project_organization(params: OrganizationParams) -> CoreOrganization:
         region=params["region"],
         owner_attio_id=params["owner_attio_id"],
         domains=registrable_domains(params["domains"]),
+        types=tuple(params["type"]),
+        sector_focus=tuple(params["sector_focus"]),
+        stage_focus=tuple(params["stage_focus"]),
+        geographic_focus=tuple(params["geographic_focus"]),
+        categories=tuple(params["categories"]),
         relationship_status=params["relationship_status"],
         connection_strength=params["connection_strength"],
         employee_range=params["employee_range"],
@@ -189,6 +194,9 @@ def project_buyer_role(params: BuyerRoleParams) -> CoreBuyerRole:
         ticket_size_text=params["ticket_size"],
         key_contact_attio_id=params["key_contact_attio_id"],
         last_mandate_briefing_on=params["last_mandate_briefing_date"],
+        target_regions=tuple(params["target_region"]),
+        target_countries=tuple(params["target_country"]),
+        target_vertical=params["target_vertical"],
     )
 
 
@@ -197,6 +205,7 @@ def project_seller_role(params: SellerRoleParams) -> CoreSellerRole:
         attio_entry_id=params["legacy_entry_id"],
         organization_attio_id=params["org_attio_id"],
         is_active=params["is_active"],
+        sectors=tuple(params["sector"]),
         outreach_tier=params["outreach_tier"],
         appetite_signal=params["appetite_signal"],
         relationship_status=params["relationship_status"],

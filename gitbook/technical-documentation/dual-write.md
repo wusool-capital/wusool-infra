@@ -29,7 +29,7 @@ to `0`.
 | Website lead tools | Name-only organization and person rows, so their links resolve |
 | WusoolScribe meetings and notes | Meetings (only with a desktop install ID), and notes |
 
-Interactions and the junction tables are not mirrored. Changes from the Engine,
+Interactions are not mirrored. Changes from the Engine,
 Slack, MCP and the interactions engine reach `core` through the Attio webhook,
 because those writes go to Attio first.
 
@@ -40,10 +40,26 @@ A row is skipped, not failed, when the core schema cannot hold it yet:
 - `ref_missing:<table>`: a reference table, such as a deal stage, is not seeded.
 - `parent_missing:<parent>`: the row's organization or person is not in `core` yet.
 - `owner_missing`: a deal has no owner, so its mandate cannot be written.
+- `ref_missing:attio_option_map`: an Attio option title has no reference code yet. Only that
+  link is skipped, and its row is still written.
 - `invalid_value` and `constraint_violation`: a value breaks a core rule.
 
 The nightly resync logs a tally of each entity's written, unchanged and skipped
 rows, with the skip reason. The public write is never rolled back for a skip.
+
+## Links to reference data
+
+Organization types, sector, stage and geographic focus, and categories are linked to the
+reference data. So are a buyer role's target regions, countries and sector, and a seller
+role's sectors. Each link holds a reference code, not an Attio title.
+
+A title becomes a code through the Attio option map in the reference data. Geographies also
+match country and region names. The reference data is seeded separately, so until then these
+links stay empty and each unmatched title is counted as skipped. Once it is seeded, the next
+sync fills the links, with no change to the code.
+
+A changed set replaces the old links, and the organization or role records the change as one
+event. An unchanged set writes nothing.
 
 ## Events
 
@@ -61,6 +77,9 @@ row. For each entity it counts:
 - rows missing from `core`, or in `core` but not in the public tables,
 - rows whose `removed_at` differs,
 - rows whose shared fields differ.
+
+It also compares the links. A title the reference data cannot map yet is expected, and does not
+count against the threshold.
 
 Every mandate needs an owner. When a deal's **Deal Owner** is empty in Attio, the
 person who created the deal in Attio becomes its owner. A deal created by the
@@ -87,6 +106,7 @@ infrastructure alerts topic. Its first step is in the runbook
 ## Code
 
 `server/app/modules/crm/persistence/core_mirror.py` (the mirror),
+`server/app/modules/crm/persistence/core_links.py` (the link tables),
 `server/app/modules/ddl_commands/persistence/core_projection.py` (the mapping from
 Attio records), and `server/app/modules/ddl_commands/scripts/core_gap_report.py`
 (the report). The event log is in `server/app/modules/events/`.

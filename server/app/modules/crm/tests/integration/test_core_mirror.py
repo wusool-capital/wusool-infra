@@ -24,6 +24,7 @@ from app.modules.crm import (
     core_mirror,
 )
 from app.modules.crm.config import get_settings
+from app.modules.crm.domain.core_records import CONSTRAINT_VIOLATION, OPTION_MAP_MISSING
 
 
 @pytest.fixture
@@ -432,3 +433,243 @@ async def test_person_emails_follow_the_person_and_drop_collisions(
         .all()
     )
     assert owners == [first]
+
+
+async def _seed_link_refs(session: AsyncSession, prefix: str) -> None:
+    """Two sectors, a global geography, and the Attio titles that map to them."""
+    await session.execute(
+        text(
+            "INSERT INTO ref.sectors (code, label) VALUES "
+            "(:fintech, :fintech_label), (:health, :health_label)"
+        ),
+        {
+            "fintech": f"{prefix}_fintech",
+            "fintech_label": f"{prefix} fintech",
+            "health": f"{prefix}_health",
+            "health_label": f"{prefix} health",
+        },
+    )
+    await session.execute(
+        text("INSERT INTO ref.geographies (code, label, kind) VALUES (:code, :label, 'global')"),
+        {"code": f"{prefix}_global", "label": f"{prefix} global"},
+    )
+    await session.execute(
+        text(
+            "INSERT INTO ref.attio_option_map "
+            "(attio_parent, attio_attribute, attio_option_title, ref_table, ref_code) "
+            "VALUES ('organizations', 'sector_focus', :fintech_title, 'ref.sectors', :fintech), "
+            "('organizations', 'sector_focus', :health_title, 'ref.sectors', :health), "
+            "('organizations', 'geographic_focus', :geo_title, 'ref.geographies', :geo), "
+            "('buyer_role', 'target_region', :geo_title, 'ref.geographies', :geo), "
+            "('buyer_role', 'target_vertical', :fintech_title, 'ref.sectors', :fintech), "
+            "('seller_role', 'sector', :health_title, 'ref.sectors', :health)"
+        ),
+        {
+            "fintech_title": f"{prefix} Fintech title",
+            "health_title": f"{prefix} Health title",
+            "geo_title": f"{prefix} Global title",
+            "fintech": f"{prefix}_fintech",
+            "health": f"{prefix}_health",
+            "geo": f"{prefix}_global",
+        },
+    )
+
+
+async def test_links_are_counted_while_ref_is_empty_and_the_parent_still_writes(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    attio_id = f"org-{uuid.uuid4()}"
+    mirror = core_mirror(db_session, _event())
+
+    outcome = await mirror.upsert_organization(
+        CoreOrganization(
+            attio_record_id=attio_id,
+            name="Unseeded",
+            types=("VC",),
+            sector_focus=("Fintech",),
+        )
+    )
+
+    assert outcome is MirrorOutcome.WRITTEN
+    assert (
+        mirror.tally.count(MirrorEntity.ORGANIZATION, MirrorOutcome.SKIPPED, OPTION_MAP_MISSING)
+        == 2
+    )
+    assert (
+        await _scalar(
+            db_session,
+            "SELECT count(*) FROM core.organization_sector_focus j "
+            "JOIN core.organizations o ON o.id = j.organization_id WHERE o.attio_record_id = :k",
+            k=attio_id,
+        )
+        == 0
+    )
+
+
+async def test_seeded_links_land_and_an_unchanged_set_writes_nothing(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    prefix = f"lk{uuid.uuid4().hex[:8]}"
+    await _seed_link_refs(db_session, prefix)
+    attio_id = f"org-{uuid.uuid4()}"
+    org = CoreOrganization(
+        attio_record_id=attio_id,
+        name="Linked",
+        sector_focus=(f"{prefix} Fintech title",),
+        geographic_focus=(f"{prefix} Global title",),
+    )
+    assert await core_mirror(db_session, _event()).upsert_organization(org) is MirrorOutcome.WRITTEN
+
+    sectors = await db_session.execute(
+        text(
+            "SELECT j.sector_code FROM core.organization_sector_focus j "
+            "JOIN core.organizations o ON o.id = j.organization_id WHERE o.attio_record_id = :k"
+        ),
+        {"k": attio_id},
+    )
+    assert sectors.scalars().all() == [f"{prefix}_fintech"]
+
+    rerun_key = f"test:{uuid.uuid4()}"
+    second = core_mirror(db_session, _event(rerun_key))
+    assert await second.upsert_organization(org) is MirrorOutcome.UNCHANGED
+    assert (
+        await _scalar(
+            db_session,
+            "SELECT count(*) FROM audit.events WHERE idempotency_key LIKE :k",
+            k=f"{rerun_key}:%",
+        )
+        == 0
+    )
+
+
+async def test_a_changed_link_set_replaces_links_and_records_the_parent(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    prefix = f"lk{uuid.uuid4().hex[:8]}"
+    await _seed_link_refs(db_session, prefix)
+    attio_id = f"org-{uuid.uuid4()}"
+    mirror = core_mirror(db_session, _event())
+    await mirror.upsert_organization(
+        CoreOrganization(
+            attio_record_id=attio_id, name="Moves", sector_focus=(f"{prefix} Fintech title",)
+        )
+    )
+
+    changed_key = f"test:{uuid.uuid4()}"
+    outcome = await core_mirror(db_session, _event(changed_key)).upsert_organization(
+        CoreOrganization(
+            attio_record_id=attio_id, name="Moves", sector_focus=(f"{prefix} Health title",)
+        )
+    )
+
+    assert outcome is MirrorOutcome.WRITTEN
+    codes = await db_session.execute(
+        text(
+            "SELECT j.sector_code FROM core.organization_sector_focus j "
+            "JOIN core.organizations o ON o.id = j.organization_id WHERE o.attio_record_id = :k"
+        ),
+        {"k": attio_id},
+    )
+    assert codes.scalars().all() == [f"{prefix}_health"]
+    changes = await db_session.execute(
+        text(
+            "SELECT rc.old_value, rc.new_value FROM audit.record_changes rc "
+            "JOIN core.organizations o ON o.id = rc.record_id "
+            "JOIN audit.events e ON e.id = rc.event_id "
+            "WHERE o.attio_record_id = :k AND rc.field_code = 'sector_focus' "
+            "AND e.idempotency_key LIKE :key ORDER BY rc.created_at"
+        ),
+        {"k": attio_id, "key": f"{changed_key}:%"},
+    )
+    assert [tuple(row) for row in changes.all()] == [(f"{prefix}_fintech", f"{prefix}_health")]
+
+
+async def test_buyer_role_geographies_and_sector_resolve_and_count_unknown_titles(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    prefix = f"lk{uuid.uuid4().hex[:8]}"
+    await _seed_link_refs(db_session, prefix)
+    org_id = f"org-{uuid.uuid4()}"
+    entry = f"entry-{uuid.uuid4()}"
+    mirror = core_mirror(db_session, _event())
+    await mirror.upsert_organization(CoreOrganization(attio_record_id=org_id, name="Buyer Co"))
+
+    outcome = await mirror.upsert_buyer_role(
+        CoreBuyerRole(
+            attio_entry_id=entry,
+            organization_attio_id=org_id,
+            target_regions=(f"{prefix} Global title", "Unknown region"),
+            target_vertical=f"{prefix} Fintech title",
+        )
+    )
+
+    assert outcome is MirrorOutcome.WRITTEN
+    assert (
+        mirror.tally.count(MirrorEntity.BUYER_ROLE, MirrorOutcome.SKIPPED, OPTION_MAP_MISSING) == 1
+    )
+    geographies = await db_session.execute(
+        text(
+            "SELECT g.geography_code FROM core.buyer_role_geographies g "
+            "JOIN core.buyer_roles b ON b.id = g.buyer_role_id WHERE b.attio_entry_id = :k"
+        ),
+        {"k": entry},
+    )
+    assert geographies.scalars().all() == [f"{prefix}_global"]
+    sector = await _scalar(
+        db_session,
+        "SELECT count(*) FROM core.buyer_roles WHERE attio_entry_id = :k "
+        f"AND target_sector_code = '{prefix}_fintech'",
+        k=entry,
+    )
+    assert sector == 1
+
+
+async def test_seller_role_sectors_land_from_the_sector_titles(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    prefix = f"lk{uuid.uuid4().hex[:8]}"
+    await _seed_link_refs(db_session, prefix)
+    org_id = f"org-{uuid.uuid4()}"
+    entry = f"entry-{uuid.uuid4()}"
+    mirror = core_mirror(db_session, _event())
+    await mirror.upsert_organization(CoreOrganization(attio_record_id=org_id, name="Seller Co"))
+
+    outcome = await mirror.upsert_seller_role(
+        CoreSellerRole(
+            attio_entry_id=entry,
+            organization_attio_id=org_id,
+            sectors=(f"{prefix} Health title",),
+        )
+    )
+
+    assert outcome is MirrorOutcome.WRITTEN
+    sectors = await db_session.execute(
+        text(
+            "SELECT s.sector_code FROM core.seller_role_sectors s "
+            "JOIN core.seller_roles r ON r.id = s.seller_role_id WHERE r.attio_entry_id = :k"
+        ),
+        {"k": entry},
+    )
+    assert sectors.scalars().all() == [f"{prefix}_health"]
+
+
+async def test_second_buyer_role_without_a_sector_hits_the_org_sector_index(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    org_id = f"org-{uuid.uuid4()}"
+    mirror = core_mirror(db_session, _event())
+    await mirror.upsert_organization(CoreOrganization(attio_record_id=org_id, name="Two Roles"))
+
+    first = await mirror.upsert_buyer_role(
+        CoreBuyerRole(attio_entry_id=f"entry-{uuid.uuid4()}", organization_attio_id=org_id)
+    )
+    second = await mirror.upsert_buyer_role(
+        CoreBuyerRole(attio_entry_id=f"entry-{uuid.uuid4()}", organization_attio_id=org_id)
+    )
+
+    assert first is MirrorOutcome.WRITTEN
+    assert second is MirrorOutcome.SKIPPED
+    assert (
+        mirror.tally.count(MirrorEntity.BUYER_ROLE, MirrorOutcome.SKIPPED, CONSTRAINT_VIOLATION)
+        == 1
+    )

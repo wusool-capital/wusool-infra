@@ -40,6 +40,14 @@ from app.modules.crm.domain.core_records import (
     ref_missing,
 )
 from app.modules.crm.domain.roles import BuyersPage, SellersPage
+from app.modules.crm.persistence.core_links import (
+    BUYER_TARGET_SECTOR,
+    CORE_LINKS,
+    CodeSource,
+    LinkSpec,
+    junction_codes,
+    resolve_codes,
+)
 from app.modules.crm.persistence.core_mirror import (
     NoopCoreMirror,
     SqlAlchemyCoreMirror,
@@ -59,11 +67,15 @@ __all__ = [
     "CoreMandate",
     "CoreMeeting",
     "CoreMirrorPort",
+    "LinkSpec",
     "CoreNote",
     "CoreOrganization",
     "CorePerson",
     "CoreSellerRole",
     "CoreUser",
+    "CodeSource",
+    "BUYER_TARGET_SECTOR",
+    "CORE_LINKS",
     "CrmService",
     "MirrorEntity",
     "MirrorEvent",
@@ -76,7 +88,9 @@ __all__ = [
     "SqlAlchemyCoreMirror",
     "core_dual_write_enabled",
     "core_mirror",
+    "junction_codes",
     "ref_missing",
+    "resolve_codes",
     "PersonView",
     "RoleWriterPort",
     "ProblemDetail",

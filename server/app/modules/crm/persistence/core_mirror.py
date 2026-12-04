@@ -23,6 +23,7 @@ from app.modules.crm.config import get_settings
 from app.modules.crm.domain.core_records import (
     CONSTRAINT_VIOLATION,
     INVALID_VALUE,
+    OPTION_MAP_MISSING,
     OWNER_MISSING,
     CoreBuyerRole,
     CoreMandate,
@@ -39,6 +40,21 @@ from app.modules.crm.domain.core_records import (
     SkipReason,
     parent_missing,
     ref_missing,
+)
+from app.modules.crm.persistence.core_links import (
+    BUYER_ROLE_GEOGRAPHIES,
+    BUYER_TARGET_SECTOR,
+    ORGANIZATION_CATEGORIES,
+    ORGANIZATION_GEOGRAPHIC_FOCUS,
+    ORGANIZATION_SECTOR_FOCUS,
+    ORGANIZATION_STAGE_FOCUS,
+    ORGANIZATION_TYPE,
+    SELLER_ROLE_SECTORS,
+    LinkPlan,
+    LinkTitles,
+    apply_links,
+    plan_links,
+    resolve_codes,
 )
 from app.modules.events import EventInput, EventLinks, SqlAlchemyEventRecorder
 
@@ -138,8 +154,8 @@ class SqlAlchemyCoreMirror:
 
     async def _record(
         self, entity: MirrorEntity, action: str, links: EventLinks, row_id: UUID
-    ) -> None:
-        await SqlAlchemyEventRecorder(self._session).record(
+    ) -> UUID:
+        return await SqlAlchemyEventRecorder(self._session).record(
             EventInput(
                 event_type=f"{entity}.{action}",
                 actor_kind=self._event.actor_kind,
@@ -164,6 +180,7 @@ class SqlAlchemyCoreMirror:
         schema: str = "core",
         synced_at: bool = False,
         children: _Children | None = None,
+        links: tuple[LinkTitles, ...] = (),
         ensure_only: bool = False,
     ) -> MirrorOutcome:
         qualified = f"{schema}.{table}"
@@ -173,9 +190,11 @@ class SqlAlchemyCoreMirror:
         if found is None:
             row_id, created = await self._insert_or_find(qualified, insert_cols, find_where, params)
             if created:
-                await self._record(entity, "synced", links_for(row_id), row_id)
+                plans = await self._link_plans(entity, links, row_id)
+                event_id = await self._record(entity, "synced", links_for(row_id), row_id)
                 if children is not None:
                     await children.apply(row_id)
+                await apply_links(self._session, plans, event_id=event_id)
                 return MirrorOutcome.WRITTEN
             found = row_id
         if ensure_only:
@@ -189,10 +208,12 @@ class SqlAlchemyCoreMirror:
             )
         ).scalar_one()
         children_changed = children is not None and await children.differs(found)
-        if not row_changed and not children_changed:
+        plans = await self._link_plans(entity, links, found)
+        links_changed = any(plan.changed for plan in plans)
+        if not row_changed and not children_changed and not links_changed:
             return MirrorOutcome.UNCHANGED
 
-        await self._record(entity, "synced", links_for(found), found)
+        event_id = await self._record(entity, "synced", links_for(found), found)
         if row_changed:
             sets = [f"{n} = {e}" for n, e in columns]
             if synced_at:
@@ -203,7 +224,18 @@ class SqlAlchemyCoreMirror:
             )
         if children is not None and children_changed:
             await children.apply(found)
+        await apply_links(self._session, plans, event_id=event_id)
         return MirrorOutcome.WRITTEN
+
+    async def _link_plans(
+        self, entity: MirrorEntity, links: tuple[LinkTitles, ...], parent_id: UUID
+    ) -> tuple[LinkPlan, ...]:
+        """Each unresolved title is counted as a skip; the parent row is not skipped."""
+        plans = await plan_links(self._session, links, parent_id)
+        for plan in plans:
+            for _ in range(plan.unresolved):
+                self._skip(entity, OPTION_MAP_MISSING)
+        return plans
 
     async def _insert_or_find(
         self,
@@ -464,6 +496,15 @@ class SqlAlchemyCoreMirror:
                 links_for=lambda org_id: EventLinks(organization_id=org_id),
                 synced_at=True,
                 children=self._domain_children(organization.domains),
+                links=(
+                    LinkTitles(spec=ORGANIZATION_TYPE, titles=organization.types),
+                    LinkTitles(spec=ORGANIZATION_SECTOR_FOCUS, titles=organization.sector_focus),
+                    LinkTitles(spec=ORGANIZATION_STAGE_FOCUS, titles=organization.stage_focus),
+                    LinkTitles(
+                        spec=ORGANIZATION_GEOGRAPHIC_FOCUS, titles=organization.geographic_focus
+                    ),
+                    LinkTitles(spec=ORGANIZATION_CATEGORIES, titles=organization.categories),
+                ),
             ),
         )
 
@@ -580,7 +621,8 @@ class SqlAlchemyCoreMirror:
         )
         if org_id is None:
             return self._skip(entity, parent_missing("organization"))
-        params = _buyer_role_params(role, org_id)
+        sector_code = await self._target_sector_code(entity, role.target_vertical)
+        params = _buyer_role_params(role, org_id, sector_code)
         return await self._guarded(
             entity,
             role.attio_entry_id,
@@ -592,8 +634,23 @@ class SqlAlchemyCoreMirror:
                 columns=_buyer_role_columns(),
                 links_for=lambda _id: EventLinks(organization_id=org_id),
                 synced_at=True,
+                links=(
+                    LinkTitles(
+                        spec=BUYER_ROLE_GEOGRAPHIES,
+                        titles=(*role.target_regions, *role.target_countries),
+                    ),
+                ),
             ),
         )
+
+    async def _target_sector_code(self, entity: MirrorEntity, title: str | None) -> str | None:
+        """Null while `ref` does not map the title; the role still writes."""
+        if title is None:
+            return None
+        code = (await resolve_codes(self._session, BUYER_TARGET_SECTOR, (title,)))[title]
+        if code is None:
+            self._skip(entity, OPTION_MAP_MISSING)
+        return code
 
     async def remove_buyer_role(self, attio_entry_id: str) -> MirrorOutcome:
         entity = MirrorEntity.BUYER_ROLE
@@ -629,6 +686,7 @@ class SqlAlchemyCoreMirror:
                 columns=_seller_role_columns(),
                 links_for=lambda _id: EventLinks(organization_id=org_id),
                 synced_at=True,
+                links=(LinkTitles(spec=SELLER_ROLE_SECTORS, titles=role.sectors),),
             ),
         )
 
@@ -948,11 +1006,14 @@ def _person_params(person: CorePerson) -> dict[str, BindValue]:
     }
 
 
-def _buyer_role_params(role: CoreBuyerRole, org_id: UUID) -> dict[str, BindValue]:
+def _buyer_role_params(
+    role: CoreBuyerRole, org_id: UUID, target_sector_code: str | None
+) -> dict[str, BindValue]:
     return {
         "attio_entry_id": role.attio_entry_id,
         "legacy_entry_id": role.attio_entry_id,
         "organization_id": org_id,
+        "target_sector_code": target_sector_code,
         "is_active": role.is_active,
         "model": role.model,
         "mandate_status": role.mandate_status,
@@ -984,6 +1045,7 @@ def _buyer_role_columns() -> Columns:
         ("attio_entry_id", ":attio_entry_id"),
         ("legacy_entry_id", ":legacy_entry_id"),
         ("organization_id", ":organization_id"),
+        ("target_sector_code", ":target_sector_code"),
         ("is_active", ":is_active"),
         ("model", ":model"),
         ("mandate_status", ":mandate_status"),

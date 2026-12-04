@@ -1,17 +1,26 @@
 """Pure mapping from public attio_sync params to core records."""
 
+from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal
+from typing import cast
 
 from app.modules.crm import CoreMandate
+from app.modules.ddl_commands.persistence.attio_sync_types import (
+    BuyerRoleParams,
+    OrganizationParams,
+    SellerRoleParams,
+)
 from app.modules.ddl_commands.persistence.core_projection import (
     deal_creator,
     normalised_email,
     normalised_emails,
+    project_buyer_role,
     project_mandate,
     project_note,
     project_organization,
     project_person,
+    project_seller_role,
     registrable_domain,
     registrable_domains,
     usd,
@@ -256,3 +265,63 @@ def test_project_mandate_carries_the_creator_for_the_owner_fallback() -> None:
     record = project_mandate(params)  # type: ignore[arg-type]
 
     assert (record.owner_attio_id, record.creator_attio_id) == (None, "creator-1")
+
+
+def _blank_params[T](fields: Iterable[str], lists: dict[str, list[str]]) -> T:
+    """Every field empty, the title lists set, as the typed params dict the projection reads."""
+    params: dict[str, list[str] | None] = dict.fromkeys(fields)
+    params.update(lists)
+    return cast(T, params)
+
+
+def test_project_organization_keeps_each_title_list_in_order() -> None:
+    record = project_organization(
+        _blank_params(
+            OrganizationParams.__annotations__.keys(),
+            {
+                "domains": [],
+                "type": ["VC", "PE"],
+                "sector_focus": ["Fintech"],
+                "stage_focus": ["Seed", "Series A"],
+                "geographic_focus": ["MENA"],
+                "categories": ["Data"],
+            },
+        )
+    )
+
+    assert record.types == ("VC", "PE")
+    assert record.sector_focus == ("Fintech",)
+    assert record.stage_focus == ("Seed", "Series A")
+    assert record.geographic_focus == ("MENA",)
+    assert record.categories == ("Data",)
+
+
+def test_project_buyer_role_keeps_target_titles() -> None:
+    record = project_buyer_role(
+        _blank_params(
+            BuyerRoleParams.__annotations__.keys(),
+            {
+                "target_region": ["MENA", "Africa"],
+                "target_country": ["Egypt"],
+            },
+        )
+    )
+
+    assert record.target_regions == ("MENA", "Africa")
+    assert record.target_countries == ("Egypt",)
+
+
+def test_project_seller_role_keeps_sector_titles() -> None:
+    record = project_seller_role(
+        _blank_params(SellerRoleParams.__annotations__.keys(), {"sector": ["Retail", "Food"]})
+    )
+
+    assert record.sectors == ("Retail", "Food")
+
+
+def test_empty_title_lists_project_to_empty_tuples() -> None:
+    record = project_seller_role(
+        _blank_params(SellerRoleParams.__annotations__.keys(), {"sector": []})
+    )
+
+    assert record.sectors == ()

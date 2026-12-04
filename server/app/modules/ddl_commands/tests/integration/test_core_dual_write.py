@@ -13,7 +13,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models import Organization
 from app.modules.attio import WebhookActor, WebhookEvent
-from app.modules.crm import MirrorEvent, MirrorOutcome, MirrorTally, core_mirror
+from app.modules.crm import (
+    CoreBuyerRole,
+    CoreOrganization,
+    MirrorEvent,
+    MirrorOutcome,
+    MirrorTally,
+    core_mirror,
+)
 from app.modules.crm.config import get_settings as get_crm_settings
 from app.modules.ddl_commands.persistence import attio_sync as upsert
 from app.modules.ddl_commands.persistence.core_projection import BatchMirror, project_organization
@@ -355,3 +362,89 @@ def _entity(value: str) -> Any:  # noqa: ANN401 - a MirrorEntity member
     from app.modules.crm import MirrorEntity
 
     return MirrorEntity(value)
+
+
+async def _seed_sector(session: AsyncSession, prefix: str) -> None:
+    await session.execute(
+        text("INSERT INTO ref.sectors (code, label) VALUES (:code, :label)"),
+        {"code": f"{prefix}_sector", "label": f"{prefix} sector"},
+    )
+    await session.execute(
+        text(
+            "INSERT INTO ref.attio_option_map "
+            "(attio_parent, attio_attribute, attio_option_title, ref_table, ref_code) "
+            "VALUES ('organizations', 'sector_focus', :title, 'ref.sectors', :code), "
+            "('buyer_role', 'target_vertical', :title, 'ref.sectors', :code)"
+        ),
+        {"title": f"{prefix} title", "code": f"{prefix}_sector"},
+    )
+
+
+async def test_gap_report_flags_a_link_mismatch_and_ignores_unresolved_titles(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    prefix = f"gap{uuid.uuid4().hex[:8]}"
+    await _seed_sector(db_session, prefix)
+    linked = f"org-{uuid.uuid4()}"
+    unknown = f"org-{uuid.uuid4()}"
+    await db_session.execute(
+        text(
+            "INSERT INTO organizations (attio_id, name, sector_focus) "
+            "VALUES (:id, 'Linked', CAST(ARRAY[:title] AS text[]))"
+        ),
+        {"id": linked, "title": f"{prefix} title"},
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO organizations (attio_id, name, sector_focus) "
+            "VALUES (:id, 'Unknown', CAST(ARRAY['No such title'] AS text[]))"
+        ),
+        {"id": unknown},
+    )
+    mirror = core_mirror(
+        db_session,
+        MirrorEvent(actor_kind="system", source="engine", idempotency_key=f"t:{uuid.uuid4()}"),
+    )
+    await mirror.upsert_organization(CoreOrganization(attio_record_id=linked, name="Linked"))
+    await mirror.upsert_organization(CoreOrganization(attio_record_id=unknown, name="Unknown"))
+
+    report = await build_report(db_session, threshold=0)
+
+    organizations = next(g for g in report.links if g.entity == "organizations")
+    assert linked in organizations.sample_keys
+    assert unknown not in organizations.sample_keys
+    assert organizations.unresolved_titles >= 1
+    assert report.passed is False
+
+
+async def test_gap_report_flags_a_buyer_sector_that_core_does_not_carry(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    prefix = f"gap{uuid.uuid4().hex[:8]}"
+    await _seed_sector(db_session, prefix)
+    org = f"org-{uuid.uuid4()}"
+    entry = f"entry-{uuid.uuid4()}"
+    await db_session.execute(
+        text("INSERT INTO organizations (attio_id, name) VALUES (:id, 'Buyer Org')"),
+        {"id": org},
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO buyer_roles (legacy_entry_id, org_attio_id, target_vertical) "
+            "VALUES (:entry, :org, :title)"
+        ),
+        {"entry": entry, "org": org, "title": f"{prefix} title"},
+    )
+    await core_mirror(
+        db_session,
+        MirrorEvent(actor_kind="system", source="engine", idempotency_key=f"t:{uuid.uuid4()}"),
+    ).upsert_organization(CoreOrganization(attio_record_id=org, name="Buyer Org"))
+    await core_mirror(
+        db_session,
+        MirrorEvent(actor_kind="system", source="engine", idempotency_key=f"t:{uuid.uuid4()}"),
+    ).upsert_buyer_role(CoreBuyerRole(attio_entry_id=entry, organization_attio_id=org))
+
+    report = await build_report(db_session, threshold=0)
+
+    buyers = next(g for g in report.links if g.entity == "buyer_roles")
+    assert entry in buyers.sample_keys

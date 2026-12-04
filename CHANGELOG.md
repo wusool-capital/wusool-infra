@@ -17,6 +17,7 @@ for current production evidence and open handover items.
 - Engine API: `GET` and `PATCH /api/v1/me` read and edit the signed-in person's profile, roles and permissions. `POST /api/v1/auth/logout` signs out.
 - `Idempotency-Key` on `POST /api/v1/buyer-roles` and `POST /api/v1/seller-roles`. A retry with the same key returns the first result and does not create a second role.
 - Organization and person search for the Engine: `GET /api/v1/organizations?q=` and `GET /api/v1/people?q=`.
+- Dual write fills the `core` link tables: organization types and focus, categories, buyer geographies and target sector, and seller sectors. Attio titles become reference codes through `ref`. A title `ref` cannot map yet is skipped and counted, and its row still writes. The core gap report compares these links.
 
 ### Changed
 

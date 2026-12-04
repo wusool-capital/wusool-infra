@@ -62,6 +62,8 @@ def ref_missing(table: str) -> SkipReason:
 OWNER_MISSING = SkipReason(code=SkipCode.OWNER_MISSING)
 INVALID_VALUE = SkipReason(code=SkipCode.INVALID_VALUE)
 CONSTRAINT_VIOLATION = SkipReason(code=SkipCode.CONSTRAINT_VIOLATION)
+# A title Attio sent that `ref.attio_option_map` cannot resolve yet; the parent still writes.
+OPTION_MAP_MISSING = ref_missing("attio_option_map")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -133,6 +135,12 @@ class CoreOrganization:
     region: str | None = None
     owner_attio_id: str | None = None
     domains: tuple[str, ...] = ()
+    # Attio option titles; the mirror resolves them to `ref` codes.
+    types: tuple[str, ...] = ()
+    sector_focus: tuple[str, ...] = ()
+    stage_focus: tuple[str, ...] = ()
+    geographic_focus: tuple[str, ...] = ()
+    categories: tuple[str, ...] = ()
     relationship_status: str | None = None
     connection_strength: str | None = None
     employee_range: str | None = None
@@ -203,6 +211,10 @@ class CoreBuyerRole:
     ticket_size_text: str | None = None
     key_contact_attio_id: str | None = None
     last_mandate_briefing_on: date | None = None
+    # Attio option titles, resolved to `ref` codes by the mirror.
+    target_regions: tuple[str, ...] = ()
+    target_countries: tuple[str, ...] = ()
+    target_vertical: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -210,6 +222,8 @@ class CoreSellerRole:
     attio_entry_id: str
     organization_attio_id: str
     is_active: bool = True
+    # Attio option titles, resolved to `ref` codes by the mirror.
+    sectors: tuple[str, ...] = ()
     outreach_tier: str | None = None
     appetite_signal: str | None = None
     relationship_status: str | None = None
