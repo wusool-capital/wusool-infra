@@ -280,6 +280,15 @@ def _public_expression(attribute: str, scalar: bool) -> str:
     return f"ARRAY[{attribute}]" if scalar else attribute
 
 
+def _cell_titles(cell: Sequence[str | None] | str | None, source: CodeSource) -> list[str]:
+    """Titles in one public cell; comma-joined text splits on ', ' as public writes it."""
+    if not cell:
+        return []
+    if source.comma_joined:
+        return str(cell).split(", ")
+    return [title for title in cell if title is not None]
+
+
 async def _live_keys(session: AsyncSession, table: str, key: str) -> set[str]:
     rows = await session.execute(
         text(
@@ -306,7 +315,7 @@ async def _public_codes(
     titles: defaultdict[str, set[str]] = defaultdict(set)
     for row in rows:
         for cell in row[1:]:
-            titles[str(row[0])].update(title for title in (cell or ()) if title is not None)
+            titles[str(row[0])].update(_cell_titles(cell, source))
     every = sorted({title for group in titles.values() for title in group})
     codes = await resolve_codes(session, source, every)
     implied = {
@@ -366,7 +375,7 @@ async def _link_gap(
 
 async def _link_gaps(session: AsyncSession) -> tuple[LinkGap, ...]:
     gaps: list[LinkGap] = []
-    for table in ("organizations", "buyer_roles", "seller_roles"):
+    for table in ("organizations", "buyer_roles", "seller_roles", "person"):
         specs = [spec for spec in CORE_LINKS if spec.public_table == table]
         comparisons = [await _spec_comparison(session, spec) for spec in specs]
         if table == "buyer_roles":

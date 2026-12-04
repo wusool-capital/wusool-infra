@@ -51,6 +51,7 @@ from app.modules.crm.persistence.core_links import (
     ORGANIZATION_SECTOR_FOCUS,
     ORGANIZATION_STAGE_FOCUS,
     ORGANIZATION_TYPE,
+    PERSON_ROLES,
     SELLER_ROLE_SECTORS,
     LinkPlan,
     LinkTitles,
@@ -544,6 +545,9 @@ class SqlAlchemyCoreMirror:
             ("twitter_follower_count", ":twitter_follower_count"),
             ("source_place_id", ":source_place_id"),
             ("is_active", ":is_active"),
+            ("is_test", ":is_test"),
+            ("avatar_url", ":avatar_url"),
+            ("legacy_attio_id", ":legacy_attio_id"),
             ("removed_at", "NULL"),
         )
 
@@ -632,6 +636,8 @@ class SqlAlchemyCoreMirror:
             ("twitter_url", ":twitter_url"),
             ("twitter_follower_count", ":twitter_follower_count"),
             ("avatar_url", ":avatar_url"),
+            ("is_test", ":is_test"),
+            ("legacy_attio_id", ":legacy_attio_id"),
             ("removed_at", "NULL"),
         )
 
@@ -656,6 +662,7 @@ class SqlAlchemyCoreMirror:
                 synced_at=True,
                 children=self._email_children(person.emails),
                 stats=stats,
+                links=(LinkTitles(spec=PERSON_ROLES, titles=person.roles),),
             ),
         )
 
@@ -834,6 +841,8 @@ class SqlAlchemyCoreMirror:
             "contract_signed_on": mandate.contract_signed_on,
             "exclusivity_on": mandate.exclusivity_on,
             "expected_close_on": mandate.expected_close_on,
+            "is_test": mandate.is_test,
+            "legacy_attio_id": mandate.legacy_attio_id,
         }
         columns: Columns = (
             ("attio_record_id", ":attio_record_id"),
@@ -854,6 +863,8 @@ class SqlAlchemyCoreMirror:
             ("contract_signed_on", ":contract_signed_on"),
             ("exclusivity_on", ":exclusivity_on"),
             ("expected_close_on", ":expected_close_on"),
+            ("is_test", ":is_test"),
+            ("legacy_attio_id", ":legacy_attio_id"),
             ("removed_at", "NULL"),
         )
         stats = await self._mandate_stats_write(mandate.interaction_stats)
@@ -944,6 +955,8 @@ class SqlAlchemyCoreMirror:
             "person_id": person_id,
             "buyer_role_entry_id": note.buyer_role_attio_entry_id,
             "seller_role_entry_id": note.seller_role_attio_entry_id,
+            "is_test": note.is_test,
+            "legacy_note_id": note.legacy_note_id,
         }
         columns: Columns = (
             ("attio_record_id", ":attio_record_id"),
@@ -955,6 +968,8 @@ class SqlAlchemyCoreMirror:
             ("person_id", ":person_id"),
             ("buyer_role_id", _BUYER_ROLE_ID),
             ("seller_role_id", _SELLER_ROLE_ID),
+            ("is_test", ":is_test"),
+            ("legacy_note_id", ":legacy_note_id"),
             ("removed_at", "NULL"),
         )
         return await self._guarded(
@@ -1060,6 +1075,9 @@ def _organization_params(org: CoreOrganization) -> dict[str, BindValue]:
         "twitter_follower_count": org.twitter_follower_count,
         "source_place_id": org.source_place_id,
         "is_active": org.is_active,
+        "is_test": org.is_test,
+        "avatar_url": org.avatar_url,
+        "legacy_attio_id": org.legacy_attio_id,
     }
 
 
@@ -1083,6 +1101,8 @@ def _person_params(person: CorePerson) -> dict[str, BindValue]:
         "twitter_url": person.twitter_url,
         "twitter_follower_count": person.twitter_follower_count,
         "avatar_url": person.avatar_url,
+        "is_test": person.is_test,
+        "legacy_attio_id": person.legacy_attio_id,
     }
 
 
@@ -1091,10 +1111,11 @@ def _buyer_role_params(
 ) -> dict[str, BindValue]:
     return {
         "attio_entry_id": role.attio_entry_id,
-        "legacy_entry_id": role.attio_entry_id,
+        "legacy_entry_id": role.legacy_entry_id,
         "organization_id": org_id,
         "target_sector_code": target_sector_code,
         "is_active": role.is_active,
+        "is_test": role.is_test,
         "model": role.model,
         "mandate_status": role.mandate_status,
         "deal_structure": role.deal_structure,
@@ -1127,6 +1148,7 @@ def _buyer_role_columns() -> Columns:
         ("organization_id", ":organization_id"),
         ("target_sector_code", ":target_sector_code"),
         ("is_active", ":is_active"),
+        ("is_test", ":is_test"),
         ("model", ":model"),
         ("mandate_status", ":mandate_status"),
         ("deal_structure", ":deal_structure"),
@@ -1214,8 +1236,9 @@ _SELLER_ROLE_FIELDS: tuple[str, ...] = (
 def _seller_role_params(role: CoreSellerRole, org_id: UUID) -> dict[str, BindValue]:
     params: dict[str, BindValue] = {
         "attio_entry_id": role.attio_entry_id,
-        "legacy_entry_id": role.attio_entry_id,
+        "legacy_entry_id": role.legacy_entry_id,
         "organization_id": org_id,
+        "is_test": role.is_test,
     }
     for field in _SELLER_ROLE_FIELDS:
         params[field] = getattr(role, field)
@@ -1227,6 +1250,7 @@ def _seller_role_columns() -> Columns:
         ("attio_entry_id", ":attio_entry_id"),
         ("legacy_entry_id", ":legacy_entry_id"),
         ("organization_id", ":organization_id"),
+        ("is_test", ":is_test"),
         *((field, f":{field}") for field in _SELLER_ROLE_FIELDS),
         ("removed_at", "NULL"),
     )

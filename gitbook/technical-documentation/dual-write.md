@@ -51,8 +51,9 @@ rows, with the skip reason. The public write is never rolled back for a skip.
 ## Links to reference data
 
 Organization types, sector, stage and geographic focus, and categories are linked to the
-reference data. So are a buyer role's target regions, countries and sector, and a seller
-role's sectors. Each link holds a reference code, not an Attio title.
+reference data. So are a buyer role's target regions, countries and sector, a seller
+role's sectors, and a person's roles. Each link holds a reference code, not an Attio title.
+A person's roles come from the `role` multi-select only, not the job title.
 
 A title becomes a code through the Attio option map in the reference data. Geographies also
 match country and region names. The reference data is seeded separately, so until then these
@@ -61,6 +62,23 @@ sync fills the links, with no change to the code.
 
 A changed set replaces the old links, and the organization or role records the change as one
 event. An unchanged set writes nothing.
+
+## Attio fields in core
+
+Some Attio fields have no public column, so they reach `core` from the raw Attio record.
+
+| Attio field | Core column |
+| --- | --- |
+| `legacy_attio_id` on organizations, person and deal | `legacy_attio_id` on `core.organizations`, `core.people` and `core.mandates` |
+| `legacy_note_id` on note | `legacy_note_id` on `core.notes` |
+| `legacy_entry_id` on buyer role and seller role | `legacy_entry_id` on `core.buyer_roles` and `core.seller_roles` |
+| `avatar_url` on organizations | `avatar_url` on `core.organizations` |
+| `is_test` on each of the six entities | `is_test` on the matching core table, false when Attio has none |
+| `role` on person | `core.person_roles`, through the reference data |
+
+A role's `legacy_entry_id` is Attio's own attribute, the entry's id in the old workspace. The
+public column holds the current entry id instead, which core keeps as `attio_entry_id`. A legacy
+id that another record holds is skipped as a constraint violation. Mandates allow duplicates.
 
 ## Interaction stats
 
@@ -92,8 +110,9 @@ row. For each entity it counts:
 - rows whose `removed_at` differs,
 - rows whose shared fields differ.
 
-It also compares the links. A title the reference data cannot map yet is expected, and does not
-count against the threshold.
+It also compares the links, including person roles. A title the reference data cannot map yet is
+expected, and does not count against the threshold. A person's public role falls back to the job
+title, so a person with no role can show as a gap.
 
 Every mandate needs an owner. When a deal's **Deal Owner** is empty in Attio, the
 person who created the deal in Attio becomes its owner. A deal created by the

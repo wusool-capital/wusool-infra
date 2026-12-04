@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import cast
 
+from app.modules.attio.domain.records import AttioRecord
 from app.modules.crm import CoreInteractionStats, CoreMandate, CoreMandateStats
 from app.modules.ddl_commands.persistence.attio_sync_types import (
     BuyerRoleParams,
@@ -174,6 +175,7 @@ def test_project_note_lowercases_type_and_role() -> None:
             "primary_role": "Buyer",
             "content": None,
             "created_at": None,
+            "raw_attio": {},
         }
     )
 
@@ -338,11 +340,23 @@ def test_project_mandate_carries_the_creator_for_the_owner_fallback() -> None:
     assert (record.owner_attio_id, record.creator_attio_id) == (None, "creator-1")
 
 
-def _blank_params[T](fields: Iterable[str], lists: dict[str, list[str]]) -> T:
+def _blank_params[T](
+    fields: Iterable[str], lists: dict[str, list[str]], raw: AttioRecord | None = None
+) -> T:
     """Every field empty, the title lists set, as the typed params dict the projection reads."""
-    params: dict[str, list[str] | None] = dict.fromkeys(fields)
+    params: dict[str, object] = dict.fromkeys(fields)
     params.update(lists)
+    params["raw_attio"] = raw if raw is not None else cast(AttioRecord, {})
     return cast(T, params)
+
+
+def _raw(**slugs: list[dict[str, object]]) -> AttioRecord:
+    """A raw Attio record whose `values` hold each slug's entries, all active."""
+    values = {
+        slug: [{"active_until": None, **entry} for entry in entries]
+        for slug, entries in slugs.items()
+    }
+    return cast(AttioRecord, {"values": values})
 
 
 def test_project_organization_keeps_each_title_list_in_order() -> None:
@@ -396,3 +410,169 @@ def test_empty_title_lists_project_to_empty_tuples() -> None:
     )
 
     assert record.sectors == ()
+
+
+def test_organization_reads_avatar_legacy_id_and_test_flag_from_attio() -> None:
+    record = project_organization(
+        _blank_params(
+            OrganizationParams.__annotations__.keys(),
+            {
+                "domains": [],
+                "type": [],
+                "sector_focus": [],
+                "stage_focus": [],
+                "geographic_focus": [],
+                "categories": [],
+            },
+            raw=_raw(
+                avatar_url=[{"value": "https://cdn.example/logo.png"}],
+                legacy_attio_id=[{"value": "old-org-1"}],
+                is_test=[{"value": True}],
+            ),
+        )
+    )
+
+    assert record.avatar_url == "https://cdn.example/logo.png"
+    assert record.legacy_attio_id == "old-org-1"
+    assert record.is_test is True
+
+
+def test_organization_without_those_attributes_is_null_and_not_test() -> None:
+    record = project_organization(
+        _blank_params(
+            OrganizationParams.__annotations__.keys(),
+            {
+                "domains": [],
+                "type": [],
+                "sector_focus": [],
+                "stage_focus": [],
+                "geographic_focus": [],
+                "categories": [],
+            },
+        )
+    )
+
+    assert record.avatar_url is None
+    assert record.legacy_attio_id is None
+    assert record.is_test is False
+
+
+def test_person_roles_are_the_role_titles_without_the_job_title_fallback() -> None:
+    params = _person_params(email=[])
+    params["raw_attio"] = _raw(
+        role=[{"option": {"title": "Founder"}}, {"option": {"title": "LP"}}],
+        job_title=[{"value": "CEO"}],
+    )
+
+    assert project_person(params).roles == ("Founder", "LP")
+
+
+def test_person_reads_legacy_id_and_test_flag_from_attio() -> None:
+    params = _person_params(email=[])
+    params["raw_attio"] = _raw(
+        legacy_attio_id=[{"value": "old-person-1"}], is_test=[{"value": True}]
+    )
+
+    record = project_person(params)
+
+    assert record.legacy_attio_id == "old-person-1"
+    assert record.is_test is True
+
+
+def test_person_without_those_attributes_has_no_roles_or_legacy_id() -> None:
+    record = project_person(_person_params(email=[]))
+
+    assert record.roles == ()
+    assert record.legacy_attio_id is None
+    assert record.is_test is False
+
+
+def test_mandate_reads_legacy_id_and_test_flag_from_attio() -> None:
+    params = _deal_params(seller_id=None, buyer_id=None)
+    params["raw_attio"] = _raw(legacy_attio_id=[{"value": "old-deal-1"}], is_test=[{"value": True}])
+
+    record = project_mandate(params)
+
+    assert record.legacy_attio_id == "old-deal-1"
+    assert record.is_test is True
+
+
+def test_buyer_role_legacy_entry_id_is_the_attribute_not_the_entry_id() -> None:
+    params = {
+        **_blank_params(
+            BuyerRoleParams.__annotations__.keys(),
+            {"target_region": [], "target_country": []},
+            raw=_raw(legacy_entry_id=[{"value": "old-entry-9"}], is_test=[{"value": True}]),
+        ),
+        "legacy_entry_id": "current-entry",
+    }
+
+    record = project_buyer_role(params)
+
+    assert record.attio_entry_id == "current-entry"
+    assert record.legacy_entry_id == "old-entry-9"
+    assert record.is_test is True
+
+
+def test_buyer_role_without_a_legacy_entry_attribute_is_null() -> None:
+    params = {
+        **_blank_params(
+            BuyerRoleParams.__annotations__.keys(), {"target_region": [], "target_country": []}
+        ),
+        "legacy_entry_id": "current-entry",
+    }
+
+    record = project_buyer_role(params)
+
+    assert record.legacy_entry_id is None
+    assert record.is_test is False
+
+
+def test_seller_role_legacy_entry_id_is_the_attribute_not_the_entry_id() -> None:
+    params = {
+        **_blank_params(
+            SellerRoleParams.__annotations__.keys(),
+            {"sector": []},
+            raw=_raw(legacy_entry_id=[{"value": "old-entry-7"}], is_test=[{"value": True}]),
+        ),
+        "legacy_entry_id": "current-entry",
+    }
+
+    record = project_seller_role(params)
+
+    assert record.attio_entry_id == "current-entry"
+    assert record.legacy_entry_id == "old-entry-7"
+    assert record.is_test is True
+
+
+def test_seller_role_without_a_legacy_entry_attribute_is_null() -> None:
+    params = {
+        **_blank_params(SellerRoleParams.__annotations__.keys(), {"sector": []}),
+        "legacy_entry_id": "current-entry",
+    }
+
+    record = project_seller_role(params)
+
+    assert record.legacy_entry_id is None
+    assert record.is_test is False
+
+
+def test_note_reads_legacy_note_id_and_test_flag_from_attio() -> None:
+    record = project_note(
+        {
+            "id": "note-1",
+            "attio_id": "note-1",
+            "organization_id": None,
+            "person_id": None,
+            "buyer_role_entry_id": None,
+            "seller_role_entry_id": None,
+            "note_type": None,
+            "primary_role": None,
+            "content": None,
+            "created_at": None,
+            "raw_attio": _raw(legacy_note_id=[{"value": "old-note-3"}], is_test=[{"value": True}]),
+        }
+    )
+
+    assert record.legacy_note_id == "old-note-3"
+    assert record.is_test is True

@@ -117,11 +117,18 @@ in the caller's transaction, after the public write:
   as `owner_missing`.
 - An update is guarded by a diff, so an unchanged row writes nothing.
 - Link sets are written from Attio option titles: organization types, sector, stage and
-  geographic focus and categories, buyer geographies and target sector, and seller sectors.
+  geographic focus and categories, buyer geographies and target sector, seller sectors, and
+  person roles (`core.person_roles`, from the `role` multi-select only, not `job_title`).
   A title resolves through `ref.attio_option_map`, and geographies also through the country
   and region titles. A changed set replaces the old links and records a `record_changes`
   row on the parent. A title `ref` cannot map is skipped and counted as
   `ref_missing:attio_option_map`, and the parent still writes.
+- Attio's own fields that the public tables do not carry are mapped from the raw record:
+  `legacy_attio_id` to organizations, people and mandates, `legacy_note_id` to notes, and the
+  entry's `legacy_entry_id` attribute to buyer and seller roles. That attribute is not the
+  current entry id, which stays in `attio_entry_id`. `avatar_url` goes to organizations, and
+  `is_test` (false when absent) to every mirrored entity. A duplicate `legacy_attio_id` is
+  skipped as `constraint_violation`.
 - Interaction rollups are written beside their parent, in the same savepoint, to
   `core.organization_interaction_stats`, `core.person_interaction_stats` and
   `core.mandate_interaction_stats` (`persistence/core_stats.py`). Attio's `Email` and `Meeting`
@@ -137,8 +144,8 @@ in the caller's transaction, after the public write:
 Callers live in other modules: the Attio webhook projector and the nightly resync in
 `ddl_commands`, deal approval in `matching_engine`, organization and person stubs
 in `lead_magnets`, and meetings and notes in `meetings`. The Engine's own role writes reach
-`core` through the Attio webhook, because they write Attio first. Interaction rows and person
-roles are not mirrored. Only their rollup stats are.
+`core` through the Attio webhook, because they write Attio first. Interaction rows are not
+mirrored. Only their rollup stats are.
 
 ## Layout
 

@@ -26,6 +26,8 @@ class CodeSource:
     geography: bool = False
     # A single-select text attribute rather than a multiselect list.
     scalar: bool = False
+    # Public keeps the titles as one comma-joined text column, not an array.
+    comma_joined: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -121,6 +123,17 @@ SELLER_ROLE_SECTORS = LinkSpec(
     public_table="seller_roles",
     public_key="legacy_entry_id",
 )
+PERSON_ROLES = LinkSpec(
+    name="role",
+    source=CodeSource(attributes=("role",), ref_table="ref.person_roles", comma_joined=True),
+    junction="core.person_roles",
+    parent_column="person_id",
+    code_column="role_code",
+    core_table="core.people",
+    core_key="attio_record_id",
+    public_table="person",
+    public_key="attio_id",
+)
 CORE_LINKS = (
     ORGANIZATION_TYPE,
     ORGANIZATION_SECTOR_FOCUS,
@@ -129,6 +142,7 @@ CORE_LINKS = (
     ORGANIZATION_CATEGORIES,
     BUYER_ROLE_GEOGRAPHIES,
     SELLER_ROLE_SECTORS,
+    PERSON_ROLES,
 )
 # The buyer role's single sector code, a column on core.buyer_roles rather than a junction.
 BUYER_TARGET_SECTOR = CodeSource(
