@@ -289,13 +289,6 @@ def split_geographies(
     )
 
 
-@dataclass(frozen=True)
-class SignedInUser:
-    id: str
-    name: str
-    email: str
-
-
 class RoleNotFoundError(Exception):
     """No live role has this id."""
 

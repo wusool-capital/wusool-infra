@@ -2,7 +2,6 @@
 cursor paging, and writes sent through `ddl_commands` (Attio first, then Postgres).
 The `engine` module composes these into page views."""
 
-from app.modules.crm.api.dependencies import CurrentUser, require_user
 from app.modules.crm.api.problems import ProblemError, install_problem_handlers, problem
 from app.modules.crm.api.router import router
 from app.modules.crm.api.schemas import (
@@ -12,16 +11,17 @@ from app.modules.crm.api.schemas import (
     BuyerQuery,
     BuyerRoleView,
     PersonView,
-    ProblemDetail,
     SellerFilterOptionsView,
     SellerFilterQuery,
     SellerQuery,
     SellerRoleView,
     TeamMemberView,
 )
+from app.modules.crm.application.ports.roles import RoleWriterPort
 from app.modules.crm.application.service import CrmService
-from app.modules.crm.bootstrap import crm_service
-from app.modules.crm.domain.roles import BuyersPage, SellersPage, SignedInUser
+from app.modules.crm.bootstrap import configure_role_writer, crm_service
+from app.modules.crm.domain.roles import BuyersPage, SellersPage
+from app.modules.utilities.api.problems import ProblemDetail
 
 __all__ = [
     "ApiModel",
@@ -31,8 +31,8 @@ __all__ = [
     "BuyerRoleView",
     "BuyersPage",
     "CrmService",
-    "CurrentUser",
     "PersonView",
+    "RoleWriterPort",
     "ProblemDetail",
     "ProblemError",
     "SellerFilterOptionsView",
@@ -40,11 +40,10 @@ __all__ = [
     "SellerQuery",
     "SellerRoleView",
     "SellersPage",
-    "SignedInUser",
     "TeamMemberView",
+    "configure_role_writer",
     "crm_service",
     "install_problem_handlers",
     "problem",
-    "require_user",
     "router",
 ]

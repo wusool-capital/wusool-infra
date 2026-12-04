@@ -4,7 +4,6 @@ from fastapi.testclient import TestClient
 
 from app.modules.auth import AccessClaims
 from app.modules.crm import crm_service, install_problem_handlers
-from app.modules.crm.api import dependencies
 from app.modules.crm.domain.roles import (
     BuyerFilterOptions,
     BuyerFilters,
@@ -15,10 +14,11 @@ from app.modules.crm.domain.roles import (
     SellerFilters,
     SellerRole,
     SellersPage,
-    SignedInUser,
     TeamMember,
 )
 from app.modules.engine import router
+from app.modules.identity import SignedInUser, identity_service
+from app.modules.identity.api import dependencies
 
 _JULES = SignedInUser(id="u1", name="Jules", email="jules@wusoolcapital.com")
 _HEADERS = {"Cf-Access-Jwt-Assertion": "token"}
@@ -66,6 +66,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, _FakeService]:
     app.include_router(router)
     install_problem_handlers(app)
     app.dependency_overrides[crm_service] = lambda: service
+    app.dependency_overrides[identity_service] = lambda: service
 
     async def verify(_token: str) -> AccessClaims:
         return AccessClaims(email=_JULES.email, sub="s")

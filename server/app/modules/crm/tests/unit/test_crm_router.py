@@ -2,8 +2,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.modules.auth import AccessClaims, AccessKeysUnavailableError, AccessSignInError
-from app.modules.crm.api import dependencies, router
+from app.modules.auth import AccessClaims, AccessSignInError
+from app.modules.crm.api import router
 from app.modules.crm.api.problems import install_problem_handlers
 from app.modules.crm.application.service import CrmService
 from app.modules.crm.bootstrap import crm_service
@@ -12,7 +12,9 @@ from app.modules.crm.domain.roles import (
     InvalidRoleFieldsError,
     WriteLandedPartlyError,
 )
-from app.modules.crm.tests.unit.crm_fakes import JULES, FakeReader, FakeWriter
+from app.modules.crm.tests.unit.crm_fakes import JULES, FakeReader, FakeUsers, FakeWriter
+from app.modules.identity import IdentityService, identity_service
+from app.modules.identity.api import dependencies
 
 _TOKEN = {"Cf-Access-Jwt-Assertion": "token"}
 
@@ -25,6 +27,7 @@ def parts(monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, FakeReader, Fake
     app.include_router(router.router)
     install_problem_handlers(app)
     app.dependency_overrides[crm_service] = lambda: CrmService(reader, writer)
+    app.dependency_overrides[identity_service] = lambda: IdentityService(FakeUsers())
 
     async def verify(token: str) -> AccessClaims:
         if token != "token":
@@ -44,40 +47,6 @@ def test_a_request_without_a_token_is_401_problem_json(parts) -> None:
     assert response.status_code == 401
     assert response.headers["content-type"] == "application/problem+json"
     assert response.json()["code"] == "unauthenticated"
-
-
-def test_a_bad_token_is_401(parts) -> None:
-    client, _, _ = parts
-
-    response = client.get("/api/v1/me", headers={"Cf-Access-Jwt-Assertion": "nope"})
-
-    assert (response.status_code, response.json()["code"]) == (401, "invalid_token")
-
-
-def test_an_unknown_email_is_403(parts) -> None:
-    client, reader, _ = parts
-    reader.members.clear()
-
-    response = client.get("/api/v1/me", headers=_TOKEN)
-
-    assert (response.status_code, response.json()["code"]) == (403, "unknown_user")
-
-
-def test_an_unconfigured_server_is_503(parts, monkeypatch: pytest.MonkeyPatch) -> None:
-    client, _, _ = parts
-    monkeypatch.setattr(dependencies, "access_configured", lambda: False)
-
-    assert client.get("/api/v1/me", headers=_TOKEN).status_code == 503
-
-
-def test_me_returns_the_signed_in_person(parts) -> None:
-    client, _, _ = parts
-
-    assert client.get("/api/v1/me", headers=_TOKEN).json() == {
-        "id": JULES.id,
-        "name": "Jules",
-        "email": JULES.email,
-    }
 
 
 def test_the_list_uses_camel_case_and_passes_filters(parts) -> None:
@@ -214,19 +183,6 @@ def test_a_write_that_landed_partly_is_502_and_says_what_saved(parts) -> None:
         ["Attio organization"],
     )
     assert "Retry" in body["detail"]
-
-
-def test_a_key_fetch_outage_is_a_503_not_a_401(parts, monkeypatch: pytest.MonkeyPatch) -> None:
-    client, _, _ = parts
-
-    async def down(_token: str) -> AccessClaims:
-        raise AccessKeysUnavailableError("down")
-
-    monkeypatch.setattr(dependencies, "verify_access_jwt", down)
-
-    response = client.get("/api/v1/me", headers=_TOKEN)
-
-    assert (response.status_code, response.json()["code"]) == (503, "access_keys_unavailable")
 
 
 def test_a_new_seller_is_201_with_location_and_etag(parts) -> None:

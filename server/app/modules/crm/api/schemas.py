@@ -92,12 +92,6 @@ class TeamMemberView(ApiModel):
     name: str
 
 
-class MeView(ApiModel):
-    id: str
-    name: str
-    email: str
-
-
 class BuyerRoleView(ApiModel):
     id: str
     name: str
@@ -439,16 +433,3 @@ class SellerFilterQuery(_PageQuery):
 
 BuyerQuery = Annotated[BuyerFilterQuery, Query()]
 SellerQuery = Annotated[SellerFilterQuery, Query()]
-
-
-class ProblemDetail(BaseModel):
-    """RFC 9457 problem details; `code` is stable and meant for the Engine to branch on."""
-
-    type: str = "about:blank"
-    title: str
-    status: int
-    detail: str
-    code: str
-    errors: list[str] = Field(default_factory=list)
-    # What a failed multi-step write already saved.
-    landed: list[str] = Field(default_factory=list)

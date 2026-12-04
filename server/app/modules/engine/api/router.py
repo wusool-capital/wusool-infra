@@ -14,7 +14,6 @@ from app.modules.crm import (
     BuyerQuery,
     BuyerRoleView,
     CrmService,
-    CurrentUser,
     PersonView,
     ProblemDetail,
     SellerFilterOptionsView,
@@ -24,6 +23,7 @@ from app.modules.crm import (
     crm_service,
 )
 from app.modules.engine.api.schemas import BuyersUniverseView, Reserved, SellersUniverseView
+from app.modules.identity import CurrentUser
 
 _PROBLEMS: dict[int | str, dict[str, type[ProblemDetail]]] = {
     status: {"model": ProblemDetail} for status in (400, 401, 403, 422, 503)

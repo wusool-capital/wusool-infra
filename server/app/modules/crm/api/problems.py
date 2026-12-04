@@ -1,12 +1,8 @@
-"""RFC 9457 problem responses for `/api/v1`, one shape for every error."""
+"""crm's domain errors as RFC 9457 problems, on top of the shared handlers."""
 
 from fastapi import FastAPI, Request
-from fastapi.encoders import jsonable_encoder
-from fastapi.exception_handlers import request_validation_exception_handler
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import Response
 
-from app.modules.crm.api.schemas import ProblemDetail
 from app.modules.crm.domain.roles import (
     InvalidCursorError,
     InvalidRoleFieldsError,
@@ -15,44 +11,15 @@ from app.modules.crm.domain.roles import (
     StaleRoleError,
     WriteLandedPartlyError,
 )
+from app.modules.utilities.api.problems import (
+    ProblemDetail,
+    ProblemError,
+    install_base_problem_handlers,
+    problem,
+)
+from app.modules.utilities.api.problems import problem_response as _response
 
-PROBLEM_MEDIA_TYPE = "application/problem+json"
-API_PREFIX = "/api/v1"
-
-
-class ProblemError(Exception):
-    def __init__(self, problem: ProblemDetail) -> None:
-        super().__init__(problem.detail)
-        self.problem = problem
-
-
-def problem(
-    status: int,
-    code: str,
-    title: str,
-    detail: str,
-    *,
-    errors: list[str] | None = None,
-    landed: list[str] | None = None,
-) -> ProblemError:
-    return ProblemError(
-        ProblemDetail(
-            title=title,
-            status=status,
-            detail=detail,
-            code=code,
-            errors=errors or [],
-            landed=landed or [],
-        )
-    )
-
-
-def _response(problem_detail: ProblemDetail) -> JSONResponse:
-    return JSONResponse(
-        status_code=problem_detail.status,
-        content=jsonable_encoder(problem_detail),
-        media_type=PROBLEM_MEDIA_TYPE,
-    )
+__all__ = ["ProblemError", "install_problem_handlers", "problem"]
 
 
 def _partial_write(exc: WriteLandedPartlyError) -> ProblemDetail:
@@ -73,6 +40,8 @@ def _partial_write(exc: WriteLandedPartlyError) -> ProblemDetail:
 
 
 def install_problem_handlers(app: FastAPI) -> None:
+    install_base_problem_handlers(app)
+
     async def not_found(_request: Request, exc: Exception) -> Response:
         return _response(
             ProblemDetail(
@@ -132,33 +101,9 @@ def install_problem_handlers(app: FastAPI) -> None:
             )
         )
 
-    async def explicit(_request: Request, exc: Exception) -> Response:
-        assert isinstance(exc, ProblemError)
-        return _response(exc.problem)
-
-    async def validation(request: Request, exc: Exception) -> Response:
-        assert isinstance(exc, RequestValidationError)
-        if not request.url.path.startswith(API_PREFIX):
-            return await request_validation_exception_handler(request, exc)
-        errors = [
-            f"{'.'.join(str(part) for part in error['loc'][1:])}: {error['msg']}".lstrip(": ")
-            for error in exc.errors()
-        ]
-        return _response(
-            ProblemDetail(
-                title="Invalid request",
-                status=422,
-                detail="The request was not valid.",
-                code="invalid_request",
-                errors=errors,
-            )
-        )
-
     app.add_exception_handler(RoleNotFoundError, not_found)
     app.add_exception_handler(StaleRoleError, stale)
     app.add_exception_handler(RoleAlreadyExistsError, exists)
     app.add_exception_handler(InvalidRoleFieldsError, invalid_fields)
     app.add_exception_handler(WriteLandedPartlyError, partial)
     app.add_exception_handler(InvalidCursorError, invalid_cursor)
-    app.add_exception_handler(ProblemError, explicit)
-    app.add_exception_handler(RequestValidationError, validation)

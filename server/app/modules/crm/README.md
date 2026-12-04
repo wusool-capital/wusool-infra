@@ -11,16 +11,13 @@ It reads the existing tables (`buyer_roles`, `seller_roles`, `organizations`, `p
 
 | Method and path | Engine function |
 | --- | --- |
-| `GET /me` | `getCurrentUser` |
 | `GET`, `POST /buyer-roles` | `listBuyerRoles`, `addBuyer` |
 | `GET`, `PATCH /buyer-roles/{id}` | `getBuyerRole`, `updateBuyer` |
 | `GET`, `POST /seller-roles` | `listSellerRoles`, `addSeller` |
 | `GET`, `PATCH /seller-roles/{id}` | `getSellerRole`, `updateSeller` |
 
-- **Sign-in.** Every route needs the `Cf-Access-Jwt-Assertion` token Cloudflare Access adds.
-  `auth` verifies it; the token's email must match an active `users` row. 401 for a bad
-  token, 403 for an unknown email, 503 while `CF_ACCESS_TEAM_DOMAIN` and
-  `CF_ACCESS_ENGINE_AUD` are unset.
+- **Sign-in.** Every route depends on `identity`'s `CurrentUser`, which checks the
+  Cloudflare Access token. `GET /me` lives in `identity` (see its README).
 - **Lists.** Filters are the Engine's own URL params (`sector`, `geography`, `checkSize`,
   `minEbitda`, `revenue`, `ebitda`, `openToSelling`, `q`), plus `cursor` and `limit` (at
   most 100). Rows are ordered by company name then id. `matched` counts rows under the
@@ -87,9 +84,14 @@ Buyer or Seller details, read only.
 ## Layout
 
 `domain/` (frozen dataclasses and errors), `application/` (the service and the reader and
-writer ports), `persistence/` (the Postgres reader and its row mappers), `providers/` (the `ddl_commands`
-writer), `api/` (schemas, problems, sign-in dependency, router).
+writer ports), `persistence/` (the Postgres reader and its row mappers), `api/` (schemas,
+problems, router).
+
+The role writer, which sends writes through `ddl_commands`, lives in
+`ddl_commands/providers/crm/role_writer_adapter.py` and implements `RoleWriterPort`.
+`main.py` wires it with `configure_role_writer()`, because `ddl_commands` depends on `crm`
+and the reverse import would be a cycle.
 
 ## Dependencies
 
-`auth` and `ddl_commands` (root exports only), `utilities`.
+`identity` and `events` (root exports only), `utilities`. `ddl_commands` depends on `crm`, not the other way round.

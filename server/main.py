@@ -36,6 +36,7 @@ from slack_bolt.response import BoltResponse
 from slack_sdk.web.async_client import AsyncWebClient
 
 from app.modules.attio import attio_is_test
+from app.modules.crm import configure_role_writer
 from app.modules.crm import install_problem_handlers as install_crm_problem_handlers
 from app.modules.crm import router as crm_router
 from app.modules.ddl_commands.api.attio_sync import router as attio_sync_router
@@ -46,6 +47,7 @@ from app.modules.ddl_commands.api.slack.handlers import (
 from app.modules.ddl_commands.persistence.database import (
     import_all_models as import_ddl_commands_models,
 )
+from app.modules.ddl_commands.providers.crm.role_writer_adapter import DdlCommandsRoleWriter
 from app.modules.ddl_commands.providers.discovery.seller_draft_adapter import (
     DdlCommandsSellerDraftAdapter,
 )
@@ -72,6 +74,7 @@ from app.modules.enrichment.api.dependencies import configure_review_port
 from app.modules.enrichment.api.slack.handlers import (
     register_handlers as register_enrichment_handlers,
 )
+from app.modules.identity import router as identity_router
 from app.modules.interactions.bootstrap import run_interactions_forever
 from app.modules.lead_magnets.api.cors import LeadMagnetCors
 from app.modules.lead_magnets.api.router import router as lead_magnets_router
@@ -116,6 +119,8 @@ import_meetings_models()
 configure_review_port(DdlCommandsReviewAdapter())
 configure_seller_draft_port(DdlCommandsSellerDraftAdapter())
 configure_seller_writer_port(DdlCommandsSellerWriterAdapter())
+# `crm` never imports `ddl_commands` (the edge points the other way), so its writer is wired here.
+configure_role_writer(DdlCommandsRoleWriter())
 # `discrepancies` never imports `matching_engine` (the dependency edge
 # points the other way) — this is the composition root that already
 # imports both sides, so it wires the Port here.
@@ -242,6 +247,7 @@ app.include_router(lead_magnets_router)
 app.include_router(web_auth_router)
 app.include_router(find_match_web_router)
 # The Engine frontend's API (`engine-frontend/`), behind Cloudflare Access; off until configured.
+app.include_router(identity_router)
 app.include_router(crm_router)
 app.include_router(engine_router)
 install_crm_problem_handlers(app)

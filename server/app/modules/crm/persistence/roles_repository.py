@@ -43,7 +43,6 @@ from app.modules.crm.domain.roles import (
     SellerFilters,
     SellerRole,
     SellersPage,
-    SignedInUser,
     TeamMember,
     appetite_signals,
 )
@@ -104,16 +103,6 @@ def _words(text: str) -> list[str]:
 class PostgresRolesRepository:
     def __init__(self, sessionmaker: async_sessionmaker[AsyncSession]) -> None:
         self._sessionmaker = sessionmaker
-
-    async def member_by_email(self, email: str) -> SignedInUser | None:
-        async with self._sessionmaker() as session:
-            stmt = select(User).where(
-                func.lower(User.email) == email.lower(), User.active.is_(True)
-            )
-            user = (await session.execute(stmt.limit(1))).scalar_one_or_none()
-        if user is None:
-            return None
-        return SignedInUser(id=user.attio_id, name=user.name, email=email.lower())
 
     async def buyer(self, role_id: str) -> BuyerRole | None:
         parsed = _parse_id(role_id)

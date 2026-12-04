@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Header, Response
 
-from app.modules.crm.api.dependencies import CurrentUser, Service
+from app.modules.crm.api.dependencies import Service
 from app.modules.crm.api.problems import problem
 from app.modules.crm.api.schemas import (
     BuyerCreate,
@@ -13,8 +13,6 @@ from app.modules.crm.api.schemas import (
     BuyerRolePage,
     BuyerRoleView,
     BuyerUpdate,
-    MeView,
-    ProblemDetail,
     SellerCreate,
     SellerFilterOptionsView,
     SellerQuery,
@@ -22,6 +20,8 @@ from app.modules.crm.api.schemas import (
     SellerRoleView,
     SellerUpdate,
 )
+from app.modules.identity import CurrentUser
+from app.modules.utilities.api.problems import ProblemDetail
 
 _PROBLEMS: dict[int | str, dict[str, type[ProblemDetail]]] = {
     status: {"model": ProblemDetail}
@@ -46,11 +46,6 @@ def _require_if_match(if_match: str | None) -> str:
 
 def _etag(response: Response, etag: str) -> None:
     response.headers["ETag"] = f'"{etag}"'
-
-
-@router.get("/me", operation_id="getCurrentUser", response_model=MeView)
-async def get_me(user: CurrentUser) -> MeView:
-    return MeView(id=user.id, name=user.name, email=user.email)
 
 
 @router.get("/buyer-roles", operation_id="listBuyerRoles", response_model=BuyerRolePage)

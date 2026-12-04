@@ -10,8 +10,8 @@ from app.modules.crm.domain.roles import (
     NewBuyer,
     split_geographies,
 )
-from app.modules.crm.providers.ddl_commands_writer import buyer_add_row, buyer_edit_row
 from app.modules.crm.tests.unit.crm_fakes import JULES, FakeReader, FakeWriter
+from app.modules.ddl_commands.providers.crm.role_writer_adapter import buyer_add_row, buyer_edit_row
 
 _REGIONS = ("GCC", "Europe")
 _COUNTRIES = ("Qatar", "Oman")

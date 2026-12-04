@@ -73,6 +73,7 @@ integration() {
     app/modules/discovery/tests/integration \
     app/modules/discrepancies/tests/integration \
     app/modules/events/tests/integration \
+    app/modules/identity/tests/integration \
     app/modules/interactions/tests/integration \
     tests/integration
 }

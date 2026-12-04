@@ -30,9 +30,15 @@ then call `record(event)` **before** the `UPDATE`:
 
 ```python
 recorder = SqlAlchemyEventRecorder(session)
-await recorder.record(EventInput(event_type="organization.updated", actor_kind="attio",
-                                 source="attio", summary="Organization updated from Attio",
-                                 links=EventLinks(organization_id=org_id)))
+await recorder.record(
+    EventInput(
+        event_type="organization.updated",
+        actor_kind="attio",
+        source="attio",
+        summary="Organization updated from Attio",
+        links=EventLinks(organization_id=org_id),
+    )
+)
 await session.execute(update_statement)
 ```
 

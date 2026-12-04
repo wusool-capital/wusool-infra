@@ -242,17 +242,6 @@ async def test_single_role_reads_and_unknown_ids(repo: PostgresRolesRepository) 
     assert await repo.seller("00000000-0000-0000-0000-000000000000") is None
 
 
-async def test_sign_in_matches_email_case_insensitively_and_skips_inactive_people(
-    repo: PostgresRolesRepository,
-) -> None:
-    jules = await repo.member_by_email("jules@wusoolcapital.com")
-
-    assert jules is not None
-    assert (jules.id, jules.email) == ("u1", "jules@wusoolcapital.com")
-    assert await repo.member_by_email("gone@wusoolcapital.com") is None
-    assert await repo.member_by_email("nobody@wusoolcapital.com") is None
-
-
 async def test_a_blank_region_falls_back_to_hq_country_in_the_row_the_filter_and_the_options(
     repo: PostgresRolesRepository, db_session: AsyncSession
 ) -> None:
