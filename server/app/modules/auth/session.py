@@ -7,11 +7,18 @@ until when; whether that person is still allowed is checked on every request.
 from datetime import UTC, datetime, timedelta
 
 import jwt
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.modules.auth.config import get_google_sign_in_settings
 
 SESSION_COOKIE = "engine_session"
 _ALGORITHM = "HS256"
+
+
+class _Claims(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    sub: str = Field(min_length=1)
 
 
 def session_configured() -> bool:
@@ -36,7 +43,7 @@ def issue_session(email: str, *, now: datetime | None = None) -> str:
     if secret is None:
         raise RuntimeError("engine_session_secret is not set")
     expires = (now or datetime.now(UTC)) + timedelta(seconds=session_max_age())
-    claims = {"sub": email.lower(), "exp": expires}
+    claims: dict[str, str | datetime] = {"sub": email.lower(), "exp": expires}
     return jwt.encode(claims, secret.get_secret_value(), _ALGORITHM)
 
 
@@ -54,5 +61,7 @@ def read_session(token: str) -> str | None:
         )
     except jwt.PyJWTError:
         return None
-    subject = claims.get("sub")
-    return subject if isinstance(subject, str) and subject else None
+    try:
+        return _Claims.model_validate(claims).sub
+    except ValidationError:
+        return None

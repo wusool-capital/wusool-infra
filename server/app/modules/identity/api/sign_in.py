@@ -5,6 +5,7 @@ Hidden from the OpenAPI spec: the browser follows these redirects, no client cal
 
 import logging
 import secrets
+from dataclasses import dataclass
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Query, Request, Response, status
@@ -52,9 +53,16 @@ def _safe_next(path: str | None) -> str:
     return _HOME
 
 
-def _read_state(raw: str) -> tuple[str, str, str]:
+@dataclass(frozen=True)
+class _SignInState:
+    state: str
+    nonce: str
+    next_path: str
+
+
+def _read_state(raw: str) -> _SignInState:
     parts = raw.split("|", 2)
-    return (parts[0], parts[1], parts[2]) if len(parts) == 3 else ("", "", "")
+    return _SignInState(*parts) if len(parts) == 3 else _SignInState("", "", "")
 
 
 def _fail(reason: str) -> RedirectResponse:
@@ -108,19 +116,19 @@ async def google_callback(
     base = _enabled_base()
     if error is not None:
         return _fail("denied")
-    expected, nonce, next_path = _read_state(request.cookies.get(_STATE_COOKIE) or "")
-    if not code or not state or not expected or not secrets.compare_digest(state, expected):
+    saved = _read_state(request.cookies.get(_STATE_COOKIE) or "")
+    if not code or not state or not saved.state or not secrets.compare_digest(state, saved.state):
         return _fail("expired")
     try:
         identity = await google_identity_from_code(
-            code, redirect_uri=_callback_url(base), nonce=nonce
+            code, redirect_uri=_callback_url(base), nonce=saved.nonce
         )
     except GoogleSignInError as exc:
         logger.warning("google_sign_in_failed reason=%s", exc)
         return _fail("failed")
     if await service.sign_in(identity.email) is None:
         return _fail("unknown_user")
-    response = RedirectResponse(_safe_next(next_path), status.HTTP_303_SEE_OTHER)
+    response = RedirectResponse(_safe_next(saved.next_path), status.HTTP_303_SEE_OTHER)
     response.set_cookie(
         SESSION_COOKIE,
         issue_session(identity.email),

@@ -1,6 +1,6 @@
 // Serves the app and proxies /api/v1/* to the Toolkit, so the browser stays same-origin: no CORS.
 
-// With Google sign-in on, a visitor without a valid session cookie is sent to the Toolkit's Google login before any file is served.
+// With Google sign-in on, visitors without a valid session cookie go to Google login before any file.
 // With it off, Cloudflare Access is the only gate: it signs each request and the Toolkit checks that token itself.
 
 import { SESSION_COOKIE, SIGN_IN_COOKIE, cookieValue, hasSession } from "./session.ts";
