@@ -8,6 +8,16 @@ The project has no version tags: merges to `dev` and `prod` deploy their
  respective environments. See [Delivery status](gitbook/operations-and-handover/delivery-status.md)
 for current production evidence and open handover items.
 
+## 2026-12-05
+
+### Added
+
+- Two material cards for mandates, Deal memo and Buyer universe, so the backfill can carry Attio's deal memo and buyer universe flags (engine 0020).
+
+### Fixed
+
+- Every material card now has its statuses in the reference data. Without them no card could be saved, not even as Not started. Agreements move from drafted to sent and signed, documents from drafted to approved, and the data room goes live.
+
 ## 2026-12-04
 
 ### Added
