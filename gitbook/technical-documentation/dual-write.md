@@ -63,7 +63,8 @@ A person's roles come from the `role` multi-select only, not the job title.
 A title becomes a code through the Attio option map in the reference data. Geographies also
 match country and region names. The reference data is seeded by migration `a7d31e9c5f04`, so
 the links fill on the next sync. A title the seed does not map stays empty and is counted as
-skipped. Mandates land the same way: their stage titles resolve through the seeded stage map.
+skipped. A deal's stage title resolves through the stage map. A status-only title, such as
+Passed, sets the status and keeps the deal's last real stage, else Lead.
 
 A changed set replaces the old links, and the organization or role records the change as one
 event. An unchanged set writes nothing.
@@ -141,7 +142,7 @@ infrastructure alerts topic. Its first step is in the runbook
 4. Run the backfill.
 5. Set `CORE_GAP_THRESHOLD` back to `0`.
 
-Dev has no Attio webhook or nightly resync, so the flag mirrors only dev writes.
+Dev has no Attio webhook or nightly resync.
 
 ## Code
 
@@ -149,4 +150,4 @@ Dev has no Attio webhook or nightly resync, so the flag mirrors only dev writes.
 `server/app/modules/crm/persistence/core_links.py` (the link tables),
 `server/app/modules/ddl_commands/persistence/core_projection.py` (the mapping from
 Attio records), and `server/app/modules/ddl_commands/scripts/core_gap_report.py`
-(the report). The event log is in `server/app/modules/events/`.
+(the report).

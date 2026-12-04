@@ -91,14 +91,29 @@ _SELLER_ROLE_ID = (
 )
 
 _STAGE_CODE = (
-    "SELECT m.stage_code FROM ref.attio_stage_map m "
+    "SELECT COALESCE("
+    "(SELECT m.stage_code FROM ref.attio_stage_map m "
     "JOIN ref.mandate_stages s ON s.code = m.stage_code "
-    "WHERE m.attio_stage_title = :stage_title AND m.stage_code IS NOT NULL LIMIT 1"
+    "WHERE m.attio_stage_title = :stage_title AND m.stage_code IS NOT NULL LIMIT 1), "
+    # A status-only title (On Hold, Passed, Lost, Failed) keeps the deal's last real stage.
+    "(SELECT COALESCE("
+    "(SELECT c.stage_code FROM core.mandates c WHERE c.attio_record_id = :record_id), "
+    "(SELECT m.stage_code FROM public.deal_stage_events e "
+    "JOIN ref.attio_stage_map m ON m.attio_stage_title = e.to_stage AND m.stage_code IS NOT NULL "
+    "JOIN ref.mandate_stages s ON s.code = m.stage_code "
+    "WHERE e.deal_attio_id = :record_id ORDER BY e.ts DESC LIMIT 1), "
+    "'lead') "
+    "WHERE EXISTS (SELECT 1 FROM ref.attio_stage_map m WHERE m.attio_stage_title = :stage_title "
+    "AND m.stage_code IS NULL AND m.status_code IS NOT NULL)))"
 )
-# A stage title with a stage row fixes the stage. Its status comes from the
-# Attio deal status, or `active` when that is absent (ref.attio_stage_map DDL).
+# A status-only stage title sets the status; otherwise the Attio deal status does,
+# or `active` when that is absent (ref.attio_stage_map DDL).
 _STATUS_CODE = (
     "SELECT COALESCE("
+    "(SELECT m.status_code FROM ref.attio_stage_map m "
+    "JOIN ref.mandate_statuses t ON t.code = m.status_code "
+    "WHERE m.attio_stage_title = :stage_title AND m.stage_code IS NULL "
+    "AND m.status_code IS NOT NULL LIMIT 1), "
     "(SELECT m.status_code FROM ref.attio_stage_map m "
     "JOIN ref.mandate_statuses t ON t.code = m.status_code "
     "WHERE m.attio_stage_title = :status_title AND m.status_code IS NOT NULL LIMIT 1), "
@@ -909,7 +924,11 @@ class SqlAlchemyCoreMirror:
         ref = (
             await self._session.execute(
                 text(f"SELECT ({_STAGE_CODE}) AS stage_code, ({_STATUS_CODE}) AS status_code"),
-                {"stage_title": mandate.stage_title, "status_title": mandate.status_title},
+                {
+                    "stage_title": mandate.stage_title,
+                    "status_title": mandate.status_title,
+                    "record_id": mandate.attio_record_id,
+                },
             )
         ).one()
         if ref.stage_code is None:
