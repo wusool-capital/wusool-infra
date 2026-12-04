@@ -25,7 +25,7 @@ to `0`.
 | --- | --- |
 | Attio webhook: organizations, people, deals, notes, buyer and seller roles | Organizations, people, mandates, notes, buyer and seller roles |
 | Nightly resync | The same records in batches, plus workspace members as users |
-| Deal approval in matching | A mandate, once the deal has an owner |
+| Deal approval in matching | A mandate, through the Attio webhook that follows it |
 | Website lead tools | Name-only organization and person rows, so their links resolve |
 | WusoolScribe meetings and notes | Meetings (only with a desktop install ID), and notes |
 
@@ -61,9 +61,14 @@ row. For each entity it counts:
 - rows whose `removed_at` differs,
 - rows whose shared fields differ.
 
-A live deal whose stage the reference data cannot resolve yet is reported as an
-expected gap, and it does not count. A live deal with a known stage but no owner
-does count, because its mandate cannot be written without an owner.
+Every mandate needs an owner. When a deal's **Deal Owner** is empty in Attio, the
+person who created the deal in Attio becomes its owner. A deal created by the
+Toolkit's API token has no such person, so it keeps no owner.
+
+Two kinds of live deal are reported as expected gaps, and they do not count: a
+deal whose stage the reference data cannot resolve yet, and a deal with no owner
+from either source. Give such a deal an owner in Attio and it reaches `core` on
+its next sync.
 
 The report prints as JSON in the run log. When unexpected gaps are above
 `CORE_GAP_THRESHOLD`, the resync fails. The nightly workflow then sends the

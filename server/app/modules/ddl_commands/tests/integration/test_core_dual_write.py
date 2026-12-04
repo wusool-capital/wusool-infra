@@ -292,6 +292,29 @@ async def test_gap_report_flags_a_core_row_with_no_public_twin(
     assert report.passed is False
 
 
+async def test_gap_report_lists_a_deal_with_no_usable_owner_as_expected(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    deal = f"deal-{uuid.uuid4()}"
+    await db_session.execute(
+        text(
+            "INSERT INTO deals (attio_id, name, raw_attio) VALUES (:id, 'Ownerless', "
+            "CAST(:raw AS jsonb))"
+        ),
+        {
+            "id": deal,
+            "raw": '{"values": {"created_by": [{"referenced_actor_type": "api-token", '
+            '"referenced_actor_id": "token-1"}]}}',
+        },
+    )
+
+    report = await build_report(db_session, threshold=0)
+
+    deals = next(e for e in report.entities if e.entity == "deals")
+    assert deal not in deals.sample_keys
+    assert deals.expected_missing >= 1
+
+
 async def test_flag_off_writes_nothing_to_core(
     monkeypatch: pytest.MonkeyPatch,
     db_sessionmaker: async_sessionmaker[AsyncSession],

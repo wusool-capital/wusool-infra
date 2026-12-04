@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from app.modules.crm import CoreMandate
 from app.modules.ddl_commands.persistence.core_projection import (
+    deal_creator,
     normalised_email,
     normalised_emails,
     project_mandate,
@@ -225,4 +226,33 @@ def _deal_params(*, seller_id: str | None, buyer_id: str | None) -> dict[str, ob
         "contract_signed_date": None,
         "exclusivity_date": None,
         "expected_close_date": None,
+        "raw_attio": {},
     }
+
+
+def _created_by(actor_type: str) -> dict[str, object]:
+    return {
+        "values": {
+            "created_by": [
+                {"referenced_actor_type": actor_type, "referenced_actor_id": "creator-1"}
+            ]
+        }
+    }
+
+
+def test_deal_creator_is_the_member_who_created_the_deal() -> None:
+    assert deal_creator(_created_by("workspace-member")) == "creator-1"  # type: ignore[arg-type]
+
+
+def test_deal_creator_ignores_an_api_token_and_a_missing_value() -> None:
+    assert deal_creator(_created_by("api-token")) is None  # type: ignore[arg-type]
+    assert deal_creator({}) is None
+
+
+def test_project_mandate_carries_the_creator_for_the_owner_fallback() -> None:
+    params = {**_deal_params(seller_id="org-1", buyer_id=None), "owner_attio_id": None}
+    params["raw_attio"] = _created_by("workspace-member")
+
+    record = project_mandate(params)  # type: ignore[arg-type]
+
+    assert (record.owner_attio_id, record.creator_attio_id) == (None, "creator-1")

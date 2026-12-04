@@ -284,6 +284,54 @@ async def test_mandate_lands_once_ref_is_seeded(
     )
 
 
+async def test_a_deal_with_no_owner_takes_its_creator_and_without_one_is_skipped(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    title = f"Stage {uuid.uuid4()}"
+    await _seed_ref_stage(db_session, title)
+    creator = f"member-{uuid.uuid4()}"
+    seller = f"org-{uuid.uuid4()}"
+    mirror = core_mirror(db_session, _event())
+    await mirror.upsert_user(
+        CoreUser(
+            attio_workspace_member_id=creator,
+            email=f"{uuid.uuid4().hex}@acme.com",
+            full_name="Creator",
+            is_active=True,
+        )
+    )
+    await mirror.upsert_organization(CoreOrganization(attio_record_id=seller, name="Seller Co"))
+    await mirror.upsert_seller_role(
+        CoreSellerRole(attio_entry_id=f"entry-{uuid.uuid4()}", organization_attio_id=seller)
+    )
+    owned, orphaned = f"deal-{uuid.uuid4()}", f"deal-{uuid.uuid4()}"
+
+    def deal(key: str, creator_id: str | None) -> CoreMandate:
+        return CoreMandate(
+            attio_record_id=key,
+            name="Deal",
+            creator_attio_id=creator_id,
+            side="sell",
+            client_attio_id=seller,
+            stage_title=title,
+        )
+
+    written = await mirror.upsert_mandate(deal(owned, creator))
+    skipped = await mirror.upsert_mandate(deal(orphaned, None))
+
+    assert (written, skipped) == (MirrorOutcome.WRITTEN, MirrorOutcome.SKIPPED)
+    assert (
+        await _scalar(
+            db_session,
+            "SELECT count(*) FROM core.mandates m JOIN core.users u ON u.id = m.owner_user_id "
+            "WHERE m.attio_record_id = :k AND u.attio_workspace_member_id = :c",
+            k=owned,
+            c=creator,
+        )
+        == 1
+    )
+
+
 async def test_bad_value_is_skipped_and_the_session_stays_usable(
     db_session: AsyncSession, dual_write_on: None
 ) -> None:

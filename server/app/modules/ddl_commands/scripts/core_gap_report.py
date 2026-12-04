@@ -178,8 +178,23 @@ async def _notes(session: AsyncSession) -> tuple[_Snapshots, _Snapshots]:
     return _keyed(public), _keyed(core)
 
 
+# Mirrors the dual write: Deal Owner, else the workspace member who created the deal.
+_DEALS_WITHOUT_OWNER = text(
+    """
+    SELECT d.attio_id FROM deals d
+    WHERE d.removed_at IS NULL AND NOT EXISTS (
+      SELECT 1 FROM core.users u
+      WHERE u.attio_workspace_member_id = COALESCE(
+        d.owner_attio_id,
+        CASE WHEN d.raw_attio #>> '{values,created_by,0,referenced_actor_type}' = 'workspace-member'
+             THEN d.raw_attio #>> '{values,created_by,0,referenced_actor_id}' END))
+    """
+)
+
+
 async def _deals(session: AsyncSession) -> tuple[_Snapshots, _Snapshots, set[str]]:
-    """Also returns the keys of live deals whose stage `ref` cannot resolve yet."""
+    """Also returns the keys of live deals core cannot hold yet: an unmapped stage, or no
+    owner (neither Deal Owner nor the creating member is a known user)."""
     public_rows = (
         await session.execute(
             text("SELECT attio_id, removed_at IS NOT NULL, name, stage FROM deals")
@@ -198,6 +213,7 @@ async def _deals(session: AsyncSession) -> tuple[_Snapshots, _Snapshots, set[str
         str(r[0]): _Snapshot(removed=bool(r[1]), fields=_text_fields(r[2:3])) for r in public_rows
     }
     unresolved = {str(r[0]) for r in public_rows if not r[1] and r[3] not in resolvable}
+    unresolved |= {str(r[0]) for r in await session.execute(_DEALS_WITHOUT_OWNER)}
     core = (
         await session.execute(
             text(

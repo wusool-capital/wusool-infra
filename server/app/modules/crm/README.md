@@ -112,6 +112,9 @@ in the caller's transaction, after the public write:
   data that is not seeded, is skipped and counted, and the public write still commits. Skip
   codes are `ref_missing:<table>`, `parent_missing:<parent>`, `owner_missing`, `invalid_value`
   and `constraint_violation`.
+- A mandate's owner is its Deal Owner, or else the workspace member who created the deal
+  in Attio (`CoreMandate.creator_attio_id`), decided on 4 Dec. With neither, it is skipped
+  as `owner_missing`.
 - An update is guarded by a diff, so an unchanged row writes nothing.
 - Each changed row records an event, `<entity>.synced` or `<entity>.removed`, through `events`,
   before its update.

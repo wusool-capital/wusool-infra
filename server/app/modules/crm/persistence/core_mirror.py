@@ -623,12 +623,19 @@ class SqlAlchemyCoreMirror:
 
     async def upsert_mandate(self, mandate: CoreMandate) -> MirrorOutcome:
         entity = MirrorEntity.MANDATE
+        owner_key = mandate.owner_attio_id or mandate.creator_attio_id
         owner_id = await self._lookup(
             "SELECT id FROM core.users WHERE attio_workspace_member_id = :key LIMIT 1",
-            {"key": mandate.owner_attio_id},
+            {"key": owner_key},
         )
         if owner_id is None:
             return self._skip(entity, OWNER_MISSING)
+        if mandate.owner_attio_id is None:
+            _logger.info(
+                "core mirror: deal %s has no owner; using its creator %s",
+                mandate.attio_record_id,
+                owner_key,
+            )
 
         ref = (
             await self._session.execute(

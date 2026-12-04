@@ -17,6 +17,8 @@ from email_validator import EmailNotValidError, validate_email
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.attio import WebhookEvent
+from app.modules.attio.domain.records import AttioRecord
+from app.modules.attio.providers.attio import values as v
 from app.modules.attio.providers.attio.money import MoneyJson
 from app.modules.crm import (
     CoreBuyerRole,
@@ -251,6 +253,14 @@ def project_seller_role(params: SellerRoleParams) -> CoreSellerRole:
     )
 
 
+def deal_creator(record: AttioRecord) -> str | None:
+    """The workspace member who created the record; an API token is not a person."""
+    created = v.raw_items(v.vals(record), "created_by")
+    if not created or created[0].get("referenced_actor_type") != "workspace-member":
+        return None
+    return created[0].get("referenced_actor_id")
+
+
 def project_mandate(params: DealParams) -> CoreMandate:
     """A deal's client is its seller when it has one, otherwise its buyer."""
     if params["seller_id"] is not None:
@@ -263,6 +273,7 @@ def project_mandate(params: DealParams) -> CoreMandate:
         attio_record_id=params["attio_id"],
         name=params["name"],
         owner_attio_id=params["owner_attio_id"],
+        creator_attio_id=deal_creator(params["raw_attio"]),
         side=side,
         client_attio_id=client,
         stage_title=params["stage"],

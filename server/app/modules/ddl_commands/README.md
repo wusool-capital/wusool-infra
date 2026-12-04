@@ -316,9 +316,10 @@ as Attio ids, and money keeps only USD, since core has no currency column.
 `scripts/core_gap_report.py` compares live public rows with their core rows, entity by
 entity, on the Attio key. It counts rows missing on either side, `removed_at` mismatches
 and field mismatches, and prints the result as JSON with up to five sample keys per entity.
-A live deal whose stage `ref` cannot resolve yet is reported as `expected_missing` and does
-not count. A live deal with a resolvable stage but no owner still counts as a gap, because
-its mandate cannot be written without an owner.
+A live deal is reported as `expected_missing`, and does not count, when its stage `ref`
+cannot resolve yet or it has no owner. Its owner is Deal Owner, or else the workspace
+member who created it (`raw_attio` `created_by`), matched in `core.users`; an API-token
+creator gives no owner.
 
 The full resync runs the report after its own work, and it fails when the unexpected gaps
 exceed `CORE_GAP_THRESHOLD` (default `0`). The nightly workflow then sends the

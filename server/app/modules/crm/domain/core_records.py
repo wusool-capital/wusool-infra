@@ -273,6 +273,8 @@ class CoreMandate:
     attio_record_id: str
     name: str
     owner_attio_id: str | None = None
+    # Attio's `created_by` member; the owner when Deal Owner is empty (decided 4 Dec).
+    creator_attio_id: str | None = None
     side: str | None = None
     client_attio_id: str | None = None
     stage_title: str | None = None
