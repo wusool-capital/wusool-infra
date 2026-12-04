@@ -7,13 +7,16 @@ from dataclasses import dataclass
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import Depends, Header, params
+from fastapi import Cookie, Depends, Header, params
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.modules.auth import (
+    SESSION_COOKIE,
     AccessKeysUnavailableError,
     AccessSignInError,
     access_configured,
+    read_session,
+    session_configured,
     verify_access_jwt,
 )
 from app.modules.events import (
@@ -45,21 +48,16 @@ logger = logging.getLogger(__name__)
 Service = Annotated[IdentityService, Depends(identity_service)]
 
 
-async def require_user(
-    service: Service,
-    # Added by Cloudflare Access, never by the Engine's own code, so it stays out of the spec.
-    cf_access_jwt_assertion: Annotated[str | None, Header(include_in_schema=False)] = None,
-) -> SignedInUser:
-    if not access_configured():
-        raise problem(
-            503, "api_disabled", "Unavailable", "The Engine API is not configured on this server."
-        )
-    if not cf_access_jwt_assertion:
-        raise problem(
-            401, "unauthenticated", "Sign in required", "Sign in through Cloudflare Access."
-        )
+async def _signed_in_email(session_cookie: str | None, access_token: str | None) -> str:
+    # The Google session wins; the Access token stays valid while both sign-ins run.
+    if session_cookie:
+        email = read_session(session_cookie)
+        if email:
+            return email
+    if not access_token or not access_configured():
+        raise problem(401, "unauthenticated", "Sign in required", "Sign in to continue.")
     try:
-        claims = await verify_access_jwt(cf_access_jwt_assertion)
+        return (await verify_access_jwt(access_token)).email
     except AccessKeysUnavailableError as exc:
         raise problem(
             503,
@@ -71,7 +69,23 @@ async def require_user(
         raise problem(
             401, "invalid_token", "Sign in required", "The sign-in token is not valid."
         ) from exc
-    user = await service.sign_in(claims.email)
+
+
+async def require_user(
+    service: Service,
+    # Added by Cloudflare Access, never by the Engine's own code, so it stays out of the spec.
+    cf_access_jwt_assertion: Annotated[str | None, Header(include_in_schema=False)] = None,
+    engine_session: Annotated[
+        str | None, Cookie(alias=SESSION_COOKIE, include_in_schema=False)
+    ] = None,
+) -> SignedInUser:
+    if not (access_configured() or session_configured()):
+        raise problem(
+            503, "api_disabled", "Unavailable", "The Engine API is not configured on this server."
+        )
+    email = await _signed_in_email(engine_session, cf_access_jwt_assertion)
+    # Checked on every request, so a suspended person is locked out at once.
+    user = await service.sign_in(email)
     if user is None:
         raise problem(
             403,

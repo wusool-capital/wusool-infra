@@ -2,8 +2,9 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Header, Response
+from fastapi import APIRouter, Cookie, Header, Response
 
+from app.modules.auth import SESSION_COOKIE
 from app.modules.identity.api.dependencies import (
     CurrentAccess,
     CurrentUser,
@@ -12,6 +13,7 @@ from app.modules.identity.api.dependencies import (
     require,
 )
 from app.modules.identity.api.schemas import LogoutView, MeView, ProfilePatch
+from app.modules.identity.api.sign_in import router as sign_in_router
 from app.modules.identity.domain.permissions import Permission
 from app.modules.identity.domain.profile import Access, CoreProfile
 from app.modules.utilities.api.problems import ProblemDetail, problem
@@ -24,6 +26,7 @@ _PROBLEMS: dict[int | str, dict[str, type[ProblemDetail]]] = {
 LOGOUT_PATH = "/cdn-cgi/access/logout"
 
 router = APIRouter(prefix="/api/v1", tags=["identity"], responses=_PROBLEMS)
+router.include_router(sign_in_router)
 
 IfMatch = Annotated[str | None, Header()]
 
@@ -99,6 +102,16 @@ async def update_me(
     response_model=LogoutView,
     dependencies=[require(Permission.PROFILE_VIEW_OWN)],
 )
-async def log_out(unit: WriteUnitDep) -> LogoutView:
+async def log_out(
+    unit: WriteUnitDep,
+    response: Response,
+    engine_session: Annotated[
+        str | None, Cookie(alias=SESSION_COOKIE, include_in_schema=False)
+    ] = None,
+) -> LogoutView:
     await unit.record("user.logged_out", "Signed out")
-    return LogoutView(logout_url=LOGOUT_PATH)
+    if engine_session is None:
+        return LogoutView(logout_url=LOGOUT_PATH)
+    # A Google session has no Access logout page to visit; the cookie is the sign-in.
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return LogoutView(logout_url="/")

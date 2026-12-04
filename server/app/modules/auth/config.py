@@ -3,7 +3,7 @@ read; declared here so `auth` never depends on a consumer's settings."""
 
 from functools import lru_cache
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import SettingsConfigDict
 
 from app.modules.utilities import SecretsManagerSettings
@@ -31,6 +31,18 @@ class GoogleSignInSettings(SecretsManagerSettings):
     google_oauth_client_secret: SecretStr | None = None
     # Only accounts in this Workspace domain are admitted.
     google_hosted_domain: str = "wusoolcapital.com"
+    # Signs the Engine session cookie. Unset leaves Google sign-in off.
+    engine_session_secret: SecretStr | None = None
+    engine_session_hours: int = Field(default=8, ge=1)
+    # The Engine's own address: Google sends people back here, through the Worker.
+    engine_public_url: str | None = None
+
+    @field_validator("engine_session_secret")
+    @classmethod
+    def long_enough_secret(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value()) < 32:
+            raise ValueError("engine_session_secret must be at least 32 characters")
+        return value
 
 
 @lru_cache
