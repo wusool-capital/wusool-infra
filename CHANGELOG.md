@@ -24,6 +24,7 @@ for current production evidence and open handover items.
 
 ### Changed
 
+- The nightly resync runs the core gap report only while `CRM_CORE_DUAL_WRITE` is on. While it is off, nothing writes `core`, so every row would have read as a gap.
 - General Supply, the 11th Attio deal stage, is now the first stage in the Engine's stage list and in `ref.mandate_stages` (position 1). It is an early bucket, so a General Supply deal never counts as a mandate.
 - Buyer role reads show the company's type and "do not contact" flag from `core`. Seller role reads show the latest note linked to the role. Roles with no core row keep empty values.
 

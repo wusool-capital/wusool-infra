@@ -326,8 +326,9 @@ cannot resolve yet or it has no owner. Its owner is Deal Owner, or else the work
 member who created it (`raw_attio` `created_by`), matched in `core.users`; an API-token
 creator gives no owner.
 
-The full resync runs the report after its own work, and it fails when the unexpected gaps
-exceed `CORE_GAP_THRESHOLD` (default `0`). The nightly workflow then sends the
+The full resync runs the report after its own work, only while `CRM_CORE_DUAL_WRITE` is on
+(off, nothing writes core, so every row would read as a gap). It fails when the unexpected
+gaps exceed `CORE_GAP_THRESHOLD` (default `0`). The nightly workflow then sends the
 "Core mirror gap above threshold" notice instead of the generic failure notice.
 
 ## Deletions: Attio is the only place a record can be deleted
