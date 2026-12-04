@@ -51,6 +51,7 @@ from app.modules.crm.persistence.core_links import (
     ORGANIZATION_SECTOR_FOCUS,
     ORGANIZATION_STAGE_FOCUS,
     ORGANIZATION_TYPE,
+    PERSON_ROLES,
     SELLER_ROLE_SECTORS,
     LinkPlan,
     LinkTitles,
@@ -365,6 +366,29 @@ class SqlAlchemyCoreMirror:
     async def _lookup(self, sql: str, params: dict[str, BindValue]) -> UUID | None:
         return (await self._session.execute(text(sql), params)).scalar_one_or_none()
 
+    async def _free_legacy_id(
+        self, params: dict[str, BindValue], *, table: str, column: str, key_column: str
+    ) -> None:
+        """Drop a legacy id another row already holds, so only that column waits, not the row."""
+        value = params.get(column)
+        if value is None:
+            return
+        taken = await self._session.execute(
+            text(
+                f"SELECT 1 FROM core.{table} WHERE {column} = :value "
+                f"AND {key_column} IS DISTINCT FROM :key LIMIT 1"
+            ),
+            {"value": value, "key": params[key_column]},
+        )
+        if taken.first() is not None:
+            _logger.warning(
+                "core mirror: %s.%s %s is held by another row; written as NULL",
+                table,
+                column,
+                value,
+            )
+            params[column] = None
+
     # -- children ---------------------------------------------------------
 
     async def _claimed_elsewhere(
@@ -544,12 +568,17 @@ class SqlAlchemyCoreMirror:
             ("twitter_follower_count", ":twitter_follower_count"),
             ("source_place_id", ":source_place_id"),
             ("is_active", ":is_active"),
+            ("avatar_url", ":avatar_url"),
+            ("legacy_attio_id", ":legacy_attio_id"),
             ("removed_at", "NULL"),
         )
 
     async def upsert_organization(self, organization: CoreOrganization) -> MirrorOutcome:
         entity = MirrorEntity.ORGANIZATION
         params = _organization_params(organization)
+        await self._free_legacy_id(
+            params, table="organizations", column="legacy_attio_id", key_column="attio_record_id"
+        )
         stats = await self._interaction_write(
             table="core.organization_interaction_stats",
             key="organization_id",
@@ -632,12 +661,16 @@ class SqlAlchemyCoreMirror:
             ("twitter_url", ":twitter_url"),
             ("twitter_follower_count", ":twitter_follower_count"),
             ("avatar_url", ":avatar_url"),
+            ("legacy_attio_id", ":legacy_attio_id"),
             ("removed_at", "NULL"),
         )
 
     async def upsert_person(self, person: CorePerson) -> MirrorOutcome:
         entity = MirrorEntity.PERSON
         params = _person_params(person)
+        await self._free_legacy_id(
+            params, table="people", column="legacy_attio_id", key_column="attio_record_id"
+        )
         stats = await self._interaction_write(
             table="core.person_interaction_stats",
             key="person_id",
@@ -656,6 +689,11 @@ class SqlAlchemyCoreMirror:
                 synced_at=True,
                 children=self._email_children(person.emails),
                 stats=stats,
+                links=(
+                    ()
+                    if person.roles is None
+                    else (LinkTitles(spec=PERSON_ROLES, titles=person.roles),)
+                ),
             ),
         )
 
@@ -701,6 +739,9 @@ class SqlAlchemyCoreMirror:
             return self._skip(entity, parent_missing("organization"))
         sector_code = await self._target_sector_code(entity, role.target_vertical)
         params = _buyer_role_params(role, org_id, sector_code)
+        await self._free_legacy_id(
+            params, table="buyer_roles", column="legacy_entry_id", key_column="attio_entry_id"
+        )
         return await self._guarded(
             entity,
             role.attio_entry_id,
@@ -753,6 +794,9 @@ class SqlAlchemyCoreMirror:
         if org_id is None:
             return self._skip(entity, parent_missing("organization"))
         params = _seller_role_params(role, org_id)
+        await self._free_legacy_id(
+            params, table="seller_roles", column="legacy_entry_id", key_column="attio_entry_id"
+        )
         return await self._guarded(
             entity,
             role.attio_entry_id,
@@ -834,6 +878,7 @@ class SqlAlchemyCoreMirror:
             "contract_signed_on": mandate.contract_signed_on,
             "exclusivity_on": mandate.exclusivity_on,
             "expected_close_on": mandate.expected_close_on,
+            "legacy_attio_id": mandate.legacy_attio_id,
         }
         columns: Columns = (
             ("attio_record_id", ":attio_record_id"),
@@ -854,6 +899,7 @@ class SqlAlchemyCoreMirror:
             ("contract_signed_on", ":contract_signed_on"),
             ("exclusivity_on", ":exclusivity_on"),
             ("expected_close_on", ":expected_close_on"),
+            ("legacy_attio_id", ":legacy_attio_id"),
             ("removed_at", "NULL"),
         )
         stats = await self._mandate_stats_write(mandate.interaction_stats)
@@ -944,7 +990,11 @@ class SqlAlchemyCoreMirror:
             "person_id": person_id,
             "buyer_role_entry_id": note.buyer_role_attio_entry_id,
             "seller_role_entry_id": note.seller_role_attio_entry_id,
+            "legacy_note_id": note.legacy_note_id,
         }
+        await self._free_legacy_id(
+            params, table="notes", column="legacy_note_id", key_column="attio_record_id"
+        )
         columns: Columns = (
             ("attio_record_id", ":attio_record_id"),
             ("note_type", ":note_type"),
@@ -955,6 +1005,7 @@ class SqlAlchemyCoreMirror:
             ("person_id", ":person_id"),
             ("buyer_role_id", _BUYER_ROLE_ID),
             ("seller_role_id", _SELLER_ROLE_ID),
+            ("legacy_note_id", ":legacy_note_id"),
             ("removed_at", "NULL"),
         )
         return await self._guarded(
@@ -1060,6 +1111,8 @@ def _organization_params(org: CoreOrganization) -> dict[str, BindValue]:
         "twitter_follower_count": org.twitter_follower_count,
         "source_place_id": org.source_place_id,
         "is_active": org.is_active,
+        "avatar_url": org.avatar_url,
+        "legacy_attio_id": org.legacy_attio_id,
     }
 
 
@@ -1083,6 +1136,7 @@ def _person_params(person: CorePerson) -> dict[str, BindValue]:
         "twitter_url": person.twitter_url,
         "twitter_follower_count": person.twitter_follower_count,
         "avatar_url": person.avatar_url,
+        "legacy_attio_id": person.legacy_attio_id,
     }
 
 
@@ -1091,7 +1145,7 @@ def _buyer_role_params(
 ) -> dict[str, BindValue]:
     return {
         "attio_entry_id": role.attio_entry_id,
-        "legacy_entry_id": role.attio_entry_id,
+        "legacy_entry_id": role.legacy_entry_id,
         "organization_id": org_id,
         "target_sector_code": target_sector_code,
         "is_active": role.is_active,
@@ -1214,7 +1268,7 @@ _SELLER_ROLE_FIELDS: tuple[str, ...] = (
 def _seller_role_params(role: CoreSellerRole, org_id: UUID) -> dict[str, BindValue]:
     params: dict[str, BindValue] = {
         "attio_entry_id": role.attio_entry_id,
-        "legacy_entry_id": role.attio_entry_id,
+        "legacy_entry_id": role.legacy_entry_id,
         "organization_id": org_id,
     }
     for field in _SELLER_ROLE_FIELDS:

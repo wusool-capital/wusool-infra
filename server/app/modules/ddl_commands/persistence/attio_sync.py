@@ -1330,6 +1330,7 @@ def _note_params(data: AttioRecord) -> NoteParams:
         # Slug is note_created_at, not created_at -- Attio reserves
         # created_at as a protected system attribute on every custom object.
         "created_at": v.timestamp(values, "note_created_at"),
+        "raw_attio": data,
     }
 
 

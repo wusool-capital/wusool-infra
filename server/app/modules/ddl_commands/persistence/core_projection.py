@@ -180,6 +180,8 @@ def project_organization(params: OrganizationParams) -> CoreOrganization:
         twitter_follower_count=params["twitter_follower_count"],
         source_place_id=params["source_place_id"],
         is_active=params["is_active"] is not False,
+        avatar_url=_attio_text(params["raw_attio"], "avatar_url"),
+        legacy_attio_id=_attio_text(params["raw_attio"], "legacy_attio_id"),
         interaction_stats=project_interaction_stats(params),
     )
 
@@ -205,6 +207,8 @@ def project_person(params: PersonParams) -> CorePerson:
         twitter_url=params["twitter"],
         twitter_follower_count=params["twitter_follower_count"],
         avatar_url=params["avatar_url"],
+        legacy_attio_id=_attio_text(params["raw_attio"], "legacy_attio_id"),
+        roles=tuple(v.titles(v.vals(params["raw_attio"]), "role")),
         interaction_stats=project_interaction_stats(params),
     )
 
@@ -212,6 +216,7 @@ def project_person(params: PersonParams) -> CorePerson:
 def project_buyer_role(params: BuyerRoleParams) -> CoreBuyerRole:
     return CoreBuyerRole(
         attio_entry_id=params["legacy_entry_id"],
+        legacy_entry_id=_attio_text(params["raw_attio"], "legacy_entry_id"),
         organization_attio_id=params["org_attio_id"],
         is_active=params["is_active"],
         model=params["model"],
@@ -245,6 +250,7 @@ def project_buyer_role(params: BuyerRoleParams) -> CoreBuyerRole:
 def project_seller_role(params: SellerRoleParams) -> CoreSellerRole:
     return CoreSellerRole(
         attio_entry_id=params["legacy_entry_id"],
+        legacy_entry_id=_attio_text(params["raw_attio"], "legacy_entry_id"),
         organization_attio_id=params["org_attio_id"],
         is_active=params["is_active"],
         sectors=tuple(params["sector"]),
@@ -304,6 +310,12 @@ def project_seller_role(params: SellerRoleParams) -> CoreSellerRole:
     )
 
 
+def _attio_text(record: AttioRecord, slug: str) -> str | None:
+    """A text attribute the public row does not carry; None when Attio has none."""
+    value = v.first(v.vals(record), slug)
+    return None if value is None else str(value)
+
+
 def deal_creator(record: AttioRecord) -> str | None:
     """The workspace member who created the record; an API token is not a person."""
     created = v.raw_items(v.vals(record), "created_by")
@@ -336,6 +348,7 @@ def project_mandate(params: DealParams) -> CoreMandate:
         contract_signed_on=params["contract_signed_date"],
         exclusivity_on=params["exclusivity_date"],
         expected_close_on=params["expected_close_date"],
+        legacy_attio_id=_attio_text(params["raw_attio"], "legacy_attio_id"),
         interaction_stats=project_mandate_stats(params),
     )
 
@@ -352,6 +365,7 @@ def project_note(params: NoteParams) -> CoreNote:
         person_attio_id=params["person_id"],
         buyer_role_attio_entry_id=params["buyer_role_entry_id"],
         seller_role_attio_entry_id=params["seller_role_entry_id"],
+        legacy_note_id=_attio_text(params["raw_attio"], "legacy_note_id"),
     )
 
 

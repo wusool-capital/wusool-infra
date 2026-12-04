@@ -261,3 +261,4 @@ class NoteParams(TypedDict):
     primary_role: str | None
     content: str | None
     created_at: datetime | None
+    raw_attio: AttioRecord

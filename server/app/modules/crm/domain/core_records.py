@@ -192,6 +192,9 @@ class CoreOrganization:
     twitter_follower_count: int | None = None
     source_place_id: str | None = None
     is_active: bool = True
+    avatar_url: str | None = None
+    # The id the record had in the old Attio workspace, kept for lookups by that id.
+    legacy_attio_id: str | None = None
     interaction_stats: CoreInteractionStats | None = None
 
 
@@ -216,6 +219,10 @@ class CorePerson:
     twitter_url: str | None = None
     twitter_follower_count: int | None = None
     avatar_url: str | None = None
+    legacy_attio_id: str | None = None
+    # Attio option titles of the multi-select `role`, resolved to `ref` codes by the mirror.
+    # None leaves the person's role links as they are; a tuple replaces them.
+    roles: tuple[str, ...] | None = None
     interaction_stats: CoreInteractionStats | None = None
 
 
@@ -224,6 +231,8 @@ class CoreBuyerRole:
     attio_entry_id: str
     organization_attio_id: str
     is_active: bool = True
+    # The entry's own `legacy_entry_id` attribute, not `attio_entry_id`; None when Attio has none.
+    legacy_entry_id: str | None = None
     model: str | None = None
     mandate_status: str | None = None
     deal_structure: str | None = None
@@ -257,6 +266,8 @@ class CoreSellerRole:
     attio_entry_id: str
     organization_attio_id: str
     is_active: bool = True
+    # The entry's own `legacy_entry_id` attribute, not `attio_entry_id`; None when Attio has none.
+    legacy_entry_id: str | None = None
     # Attio option titles, resolved to `ref` codes by the mirror.
     sectors: tuple[str, ...] = ()
     outreach_tier: str | None = None
@@ -335,6 +346,7 @@ class CoreMandate:
     contract_signed_on: date | None = None
     exclusivity_on: date | None = None
     expected_close_on: date | None = None
+    legacy_attio_id: str | None = None
     interaction_stats: CoreMandateStats | None = None
 
 
@@ -349,6 +361,7 @@ class CoreNote:
     person_attio_id: str | None = None
     buyer_role_attio_entry_id: str | None = None
     seller_role_attio_entry_id: str | None = None
+    legacy_note_id: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -915,3 +915,284 @@ async def test_mandate_stats_land_with_a_written_mandate(
         "Strong",
         owner_id,
     )
+
+
+async def _seed_person_roles(session: AsyncSession, prefix: str) -> None:
+    """Three person roles and the Attio titles that map to them, under `person` / `role`."""
+    for code in ("founder", "lp", "advisor"):
+        await session.execute(
+            text("INSERT INTO ref.person_roles (code, label) VALUES (:code, :label)"),
+            {"code": f"{prefix}_{code}", "label": f"{prefix} {code}"},
+        )
+        await session.execute(
+            text(
+                "INSERT INTO ref.attio_option_map "
+                "(attio_parent, attio_attribute, attio_option_title, ref_table, ref_code) "
+                "VALUES ('person', 'role', :title, 'ref.person_roles', :code)"
+            ),
+            {"title": f"{prefix} {code} title", "code": f"{prefix}_{code}"},
+        )
+
+
+async def _role_codes(session: AsyncSession, person: str) -> list[str]:
+    rows = await session.execute(
+        text(
+            "SELECT j.role_code FROM core.person_roles j "
+            "JOIN core.people p ON p.id = j.person_id WHERE p.attio_record_id = :k "
+            "ORDER BY j.role_code"
+        ),
+        {"k": person},
+    )
+    return list(rows.scalars().all())
+
+
+async def test_legacy_ids_and_avatar_land_on_their_rows(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    org, person, note = f"org-{uuid.uuid4()}", f"person-{uuid.uuid4()}", f"note-{uuid.uuid4()}"
+    legacy_org, legacy_person, legacy_note = (f"old-{uuid.uuid4()}" for _ in range(3))
+    mirror = core_mirror(db_session, _event())
+
+    await mirror.upsert_organization(
+        CoreOrganization(
+            attio_record_id=org,
+            name="Legacy Co",
+            avatar_url="https://cdn.example/org.png",
+            legacy_attio_id=legacy_org,
+        )
+    )
+    await mirror.upsert_person(
+        CorePerson(attio_record_id=person, full_name="Legacy", legacy_attio_id=legacy_person)
+    )
+    await mirror.upsert_note(
+        CoreNote(
+            attio_record_id=note,
+            note_type="manual",
+            content="Legacy",
+            noted_at=datetime(2026, 12, 1, tzinfo=UTC),
+            legacy_note_id=legacy_note,
+        )
+    )
+
+    org_row = await db_session.execute(
+        text(
+            "SELECT avatar_url, legacy_attio_id FROM core.organizations WHERE attio_record_id = :k"
+        ),
+        {"k": org},
+    )
+    person_row = await db_session.execute(
+        text("SELECT legacy_attio_id FROM core.people WHERE attio_record_id = :k"),
+        {"k": person},
+    )
+    note_row = await db_session.execute(
+        text("SELECT legacy_note_id FROM core.notes WHERE attio_record_id = :k"),
+        {"k": note},
+    )
+    assert tuple(org_row.one()) == ("https://cdn.example/org.png", legacy_org)
+    assert tuple(person_row.one()) == (legacy_person,)
+    assert tuple(note_row.one()) == (legacy_note,)
+
+
+async def test_a_duplicate_legacy_id_writes_the_row_without_it(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    legacy, second_id = f"old-{uuid.uuid4()}", f"person-{uuid.uuid4()}"
+    mirror = core_mirror(db_session, _event())
+
+    first = await mirror.upsert_person(
+        CorePerson(
+            attio_record_id=f"person-{uuid.uuid4()}", full_name="First", legacy_attio_id=legacy
+        )
+    )
+    second = await mirror.upsert_person(
+        CorePerson(attio_record_id=second_id, full_name="Second", legacy_attio_id=legacy)
+    )
+
+    assert (first, second) == (MirrorOutcome.WRITTEN, MirrorOutcome.WRITTEN)
+    second_row = await db_session.execute(
+        text("SELECT full_name, legacy_attio_id FROM core.people WHERE attio_record_id = :k"),
+        {"k": second_id},
+    )
+    assert tuple(second_row.one()) == ("Second", None)
+
+
+async def test_a_duplicate_role_legacy_entry_id_writes_the_role_without_it(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    first_entry, second_entry = f"entry-{uuid.uuid4()}", f"entry-{uuid.uuid4()}"
+    mirror = core_mirror(db_session, _event())
+
+    # Core holds one live seller role per organization, so each role gets its own.
+    for entry in (first_entry, second_entry):
+        org = f"org-{uuid.uuid4()}"
+        await mirror.upsert_organization(CoreOrganization(attio_record_id=org, name="Dup Co"))
+        outcome = await mirror.upsert_seller_role(
+            CoreSellerRole(
+                attio_entry_id=entry, organization_attio_id=org, legacy_entry_id="old-dup"
+            )
+        )
+        assert outcome is MirrorOutcome.WRITTEN
+
+    rows = await db_session.execute(
+        text(
+            "SELECT attio_entry_id, legacy_entry_id FROM core.seller_roles "
+            "WHERE attio_entry_id = ANY(:keys)"
+        ),
+        {"keys": [first_entry, second_entry]},
+    )
+    assert dict(rows.tuples().all()) == {first_entry: "old-dup", second_entry: None}
+
+
+async def test_role_legacy_entry_id_is_the_attio_attribute_not_the_entry_id(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    org = f"org-{uuid.uuid4()}"
+    mirror = core_mirror(db_session, _event())
+    await mirror.upsert_organization(CoreOrganization(attio_record_id=org, name="Roles Co"))
+    buyer, seller, bare = (f"entry-{uuid.uuid4()}" for _ in range(3))
+
+    await mirror.upsert_buyer_role(
+        CoreBuyerRole(
+            attio_entry_id=buyer,
+            organization_attio_id=org,
+            legacy_entry_id="old-buyer",
+        )
+    )
+    await mirror.upsert_seller_role(
+        CoreSellerRole(
+            attio_entry_id=seller, organization_attio_id=org, legacy_entry_id="old-seller"
+        )
+    )
+    bare_org = f"org-{uuid.uuid4()}"
+    await mirror.upsert_organization(CoreOrganization(attio_record_id=bare_org, name="Bare Co"))
+    await mirror.upsert_buyer_role(
+        CoreBuyerRole(attio_entry_id=bare, organization_attio_id=bare_org)
+    )
+
+    rows = await db_session.execute(
+        text(
+            "SELECT attio_entry_id, legacy_entry_id FROM core.buyer_roles "
+            "WHERE attio_entry_id = ANY(:keys) ORDER BY attio_entry_id"
+        ),
+        {"keys": [buyer, bare]},
+    )
+    assert {row[0]: row[1] for row in rows} == {buyer: "old-buyer", bare: None}
+    seller_legacy = (
+        await db_session.execute(
+            text("SELECT legacy_entry_id FROM core.seller_roles WHERE attio_entry_id = :k"),
+            {"k": seller},
+        )
+    ).scalar_one()
+    assert seller_legacy == "old-seller"
+
+
+async def test_mandate_legacy_attio_id_lands(db_session: AsyncSession, dual_write_on: None) -> None:
+    title = f"Stage {uuid.uuid4()}"
+    await _seed_ref_stage(db_session, title)
+    owner, seller, deal = f"member-{uuid.uuid4()}", f"org-{uuid.uuid4()}", f"deal-{uuid.uuid4()}"
+    legacy = f"old-{uuid.uuid4()}"
+    await _seed_member(db_session, owner)
+    mirror = core_mirror(db_session, _event())
+    await mirror.upsert_organization(CoreOrganization(attio_record_id=seller, name="Seller Co"))
+    await mirror.upsert_seller_role(
+        CoreSellerRole(attio_entry_id=f"entry-{uuid.uuid4()}", organization_attio_id=seller)
+    )
+
+    outcome = await mirror.upsert_mandate(
+        CoreMandate(
+            attio_record_id=deal,
+            name="Deal",
+            owner_attio_id=owner,
+            side="sell",
+            client_attio_id=seller,
+            stage_title=title,
+            legacy_attio_id=legacy,
+        )
+    )
+
+    assert outcome is MirrorOutcome.WRITTEN
+    row = await db_session.execute(
+        text("SELECT legacy_attio_id FROM core.mandates WHERE attio_record_id = :k"),
+        {"k": deal},
+    )
+    assert tuple(row.one()) == (legacy,)
+
+
+async def test_person_roles_land_once_ref_is_seeded(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    prefix = f"pr{uuid.uuid4().hex[:8]}"
+    await _seed_person_roles(db_session, prefix)
+    person = f"person-{uuid.uuid4()}"
+
+    outcome = await core_mirror(db_session, _event()).upsert_person(
+        CorePerson(
+            attio_record_id=person,
+            full_name="Roled",
+            roles=(f"{prefix} founder title", f"{prefix} lp title"),
+        )
+    )
+
+    assert outcome is MirrorOutcome.WRITTEN
+    assert await _role_codes(db_session, person) == [f"{prefix}_founder", f"{prefix}_lp"]
+
+
+async def test_unseeded_person_role_titles_are_counted_and_the_person_still_writes(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    prefix = f"pr{uuid.uuid4().hex[:8]}"
+    await _seed_person_roles(db_session, prefix)
+    person = f"person-{uuid.uuid4()}"
+    mirror = core_mirror(db_session, _event())
+
+    outcome = await mirror.upsert_person(
+        CorePerson(
+            attio_record_id=person,
+            full_name="Partly roled",
+            roles=(f"{prefix} founder title", "Title nobody seeded"),
+        )
+    )
+
+    assert outcome is MirrorOutcome.WRITTEN
+    assert mirror.tally.count(MirrorEntity.PERSON, MirrorOutcome.SKIPPED, OPTION_MAP_MISSING) == 1
+    assert await _role_codes(db_session, person) == [f"{prefix}_founder"]
+
+
+async def test_a_changed_person_role_set_replaces_the_links(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    prefix = f"pr{uuid.uuid4().hex[:8]}"
+    await _seed_person_roles(db_session, prefix)
+    person = f"person-{uuid.uuid4()}"
+    await core_mirror(db_session, _event()).upsert_person(
+        CorePerson(
+            attio_record_id=person,
+            full_name="Moves",
+            roles=(f"{prefix} founder title", f"{prefix} lp title"),
+        )
+    )
+
+    changed_key = f"test:{uuid.uuid4()}"
+    outcome = await core_mirror(db_session, _event(changed_key)).upsert_person(
+        CorePerson(
+            attio_record_id=person,
+            full_name="Moves",
+            roles=(f"{prefix} lp title", f"{prefix} advisor title"),
+        )
+    )
+
+    assert outcome is MirrorOutcome.WRITTEN
+    assert await _role_codes(db_session, person) == [f"{prefix}_advisor", f"{prefix}_lp"]
+    changes = await db_session.execute(
+        text(
+            "SELECT rc.old_value, rc.new_value FROM audit.record_changes rc "
+            "JOIN core.people p ON p.id = rc.record_id "
+            "JOIN audit.events e ON e.id = rc.event_id "
+            "WHERE p.attio_record_id = :k AND rc.field_code = 'role' "
+            "AND e.idempotency_key LIKE :key"
+        ),
+        {"k": person, "key": f"{changed_key}:%"},
+    )
+    assert [tuple(row) for row in changes.all()] == [
+        (f"{prefix}_founder,{prefix}_lp", f"{prefix}_advisor,{prefix}_lp")
+    ]

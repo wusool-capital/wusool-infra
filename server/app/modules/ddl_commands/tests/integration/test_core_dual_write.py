@@ -16,6 +16,7 @@ from app.modules.attio import WebhookActor, WebhookEvent
 from app.modules.crm import (
     CoreBuyerRole,
     CoreOrganization,
+    CorePerson,
     MirrorEvent,
     MirrorOutcome,
     MirrorTally,
@@ -448,3 +449,160 @@ async def test_gap_report_flags_a_buyer_sector_that_core_does_not_carry(
 
     buyers = next(g for g in report.links if g.entity == "buyer_roles")
     assert entry in buyers.sample_keys
+
+
+async def _seed_person_roles(session: AsyncSession, prefix: str) -> None:
+    """Two person roles and the Attio `role` titles that map to them."""
+    for code in ("founder", "lp"):
+        await session.execute(
+            text("INSERT INTO ref.person_roles (code, label) VALUES (:code, :label)"),
+            {"code": f"{prefix}_{code}", "label": f"{prefix} {code}"},
+        )
+        await session.execute(
+            text(
+                "INSERT INTO ref.attio_option_map "
+                "(attio_parent, attio_attribute, attio_option_title, ref_table, ref_code) "
+                "VALUES ('person', 'role', :title, 'ref.person_roles', :code)"
+            ),
+            {"title": f"{prefix} {code} title", "code": f"{prefix}_{code}"},
+        )
+
+
+async def test_webhook_person_roles_and_legacy_ids_land_in_core(
+    monkeypatch: pytest.MonkeyPatch,
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+    dual_write_on: None,
+) -> None:
+    monkeypatch.setattr(upsert, "get_sessionmaker", lambda: db_sessionmaker)
+    prefix = f"pr{uuid.uuid4().hex[:8]}"
+    async with db_sessionmaker() as session:
+        await _seed_person_roles(session, prefix)
+        await session.commit()
+    org_id, person_id = f"org-{uuid.uuid4()}", f"person-{uuid.uuid4()}"
+    client = _Client(
+        {
+            f"/objects/organizations/records/{org_id}": {
+                "data": {
+                    "id": {"record_id": org_id},
+                    "values": {
+                        "name": [_item(value="Avatar Co")],
+                        "avatar_url": [_item(value="https://cdn.example/avatar.png")],
+                        "legacy_attio_id": [_item(value="old-org")],
+                    },
+                }
+            },
+            f"/objects/person/records/{person_id}": {
+                "data": {
+                    "id": {"record_id": person_id},
+                    "values": {
+                        "name": [_item(value="Jane")],
+                        "role": [
+                            _item(option={"title": f"{prefix} founder title"}),
+                            _item(option={"title": f"{prefix} lp title"}),
+                        ],
+                        "job_title": [_item(value="CEO")],
+                        "legacy_attio_id": [_item(value="old-person")],
+                    },
+                }
+            },
+        }
+    )
+    event = _event()
+
+    await upsert.sync_organization(client, org_id, event)
+    await upsert.sync_person(client, person_id, event)
+
+    async with db_sessionmaker() as session:
+        org = await session.execute(
+            text(
+                "SELECT avatar_url, legacy_attio_id FROM core.organizations "
+                "WHERE attio_record_id = :k"
+            ),
+            {"k": org_id},
+        )
+        assert tuple(org.one()) == ("https://cdn.example/avatar.png", "old-org")
+        person = await session.execute(
+            text("SELECT legacy_attio_id FROM core.people WHERE attio_record_id = :k"),
+            {"k": person_id},
+        )
+        assert person.scalar_one() == "old-person"
+        codes = await session.execute(
+            text(
+                "SELECT j.role_code FROM core.person_roles j "
+                "JOIN core.people p ON p.id = j.person_id WHERE p.attio_record_id = :k "
+                "ORDER BY j.role_code"
+            ),
+            {"k": person_id},
+        )
+        assert list(codes.scalars().all()) == [f"{prefix}_founder", f"{prefix}_lp"]
+
+
+async def test_webhook_buyer_role_legacy_entry_id_is_the_attribute_not_the_entry(
+    monkeypatch: pytest.MonkeyPatch,
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+    dual_write_on: None,
+) -> None:
+    monkeypatch.setattr(upsert, "get_sessionmaker", lambda: db_sessionmaker)
+    org_id, entry_id = f"org-{uuid.uuid4()}", f"entry-{uuid.uuid4()}"
+    entry = {
+        "id": {"entry_id": entry_id},
+        "parent_record_id": {"record_id": org_id},
+        "created_at": "2024-01-01T00:00:00Z",
+        "entry_values": {
+            "model": [_item(option={"title": "Financial"})],
+            "legacy_entry_id": [_item(value="old-entry-42")],
+        },
+    }
+    client = _Client(
+        {
+            f"/objects/organizations/records/{org_id}": {"data": _org_record(org_id, "Entry Co")},
+            f"/lists/buyer_role/entries/{entry_id}": {"data": entry},
+        }
+    )
+    client.add_entry_pages("buyer_role", [[entry]])
+    event = _event()
+
+    await upsert.sync_organization(client, org_id, event)
+    await upsert.sync_buyer_role(client, entry_id, event)
+
+    async with db_sessionmaker() as session:
+        core_legacy = await session.execute(
+            text("SELECT legacy_entry_id FROM core.buyer_roles WHERE attio_entry_id = :k"),
+            {"k": entry_id},
+        )
+        assert core_legacy.scalar_one() == "old-entry-42"
+        public_key = await session.execute(
+            text("SELECT count(*) FROM buyer_roles WHERE legacy_entry_id = :k"),
+            {"k": entry_id},
+        )
+        assert public_key.scalar_one() == 1
+
+
+async def test_gap_report_flags_a_person_role_that_core_does_not_carry(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    prefix = f"gap{uuid.uuid4().hex[:8]}"
+    await _seed_person_roles(db_session, prefix)
+    missing, matching = f"person-{uuid.uuid4()}", f"person-{uuid.uuid4()}"
+    for person, role in (
+        (missing, f"{prefix} founder title, {prefix} lp title"),
+        (matching, f"{prefix} founder title"),
+    ):
+        await db_session.execute(
+            text("INSERT INTO person (attio_id, name, role) VALUES (:id, 'Roled', :role)"),
+            {"id": person, "role": role},
+        )
+    mirror = core_mirror(
+        db_session,
+        MirrorEvent(actor_kind="system", source="engine", idempotency_key=f"t:{uuid.uuid4()}"),
+    )
+    await mirror.upsert_person(CorePerson(attio_record_id=missing, full_name="Roled"))
+    await mirror.upsert_person(
+        CorePerson(attio_record_id=matching, full_name="Roled", roles=(f"{prefix} founder title",))
+    )
+
+    report = await build_report(db_session, threshold=0)
+
+    people = next(g for g in report.links if g.entity == "person")
+    assert missing in people.sample_keys
+    assert matching not in people.sample_keys
