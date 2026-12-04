@@ -44,9 +44,14 @@ A row is skipped, not failed, when the core schema cannot hold it yet:
 - `ref_missing:attio_option_map`: an Attio option title has no reference code yet. Only that
   link is skipped, and its row is still written.
 - `invalid_value` and `constraint_violation`: a value breaks a core rule.
+- `database_error`: any other refusal, such as a missing grant.
 
 The nightly resync logs a tally of each entity's written, unchanged and skipped
-rows, with the skip reason. The public write is never rolled back for a skip.
+rows, with the skip reason. The public write is never rolled back for a skip:
+each core call runs in its own savepoint.
+
+The app role `wusool_app` deletes only where a migration grants it, and CI checks
+each table the app deletes from.
 
 ## Links to reference data
 
@@ -82,15 +87,15 @@ id that another record holds is skipped as a constraint violation. Mandates allo
 ## Interaction stats
 
 Each organization, person and deal carries the interactions engine's rollup. An organization
-or person records its first, last and next interaction. It also records its email and calendar
-touches, its last channel and subject, and its last owner. It records its strongest connection too.
+or person records its first, last and next interaction, email and calendar touches, last
+channel and subject, last owner and strongest connection.
 
-A deal records its last and next interaction. It also records its last subject and owner, and its
-connection strength. Each record has one stats row, written with the record.
+A deal records its last and next interaction, last subject and owner, and connection strength.
+Each record has one stats row, written with the record.
 
 The channel keeps only `email` or `meeting`. Owners and connections resolve to core users. An
 owner Attio does not know stays empty, and the record still writes. A stats row writes only when a
-value changes. Each changed value is recorded against the record, so the history shows what moved.
+value changes, and each change is recorded against the record.
 
 ## Events
 
@@ -117,10 +122,8 @@ Every mandate needs an owner. When a deal's **Deal Owner** is empty in Attio, th
 person who created the deal in Attio becomes its owner. A deal created by the
 Toolkit's API token has no such person, so it keeps no owner.
 
-Two kinds of live deal are reported as expected gaps, and they do not count. One
-is a deal whose stage the reference data cannot resolve yet. The other is a deal
-with no owner from either source. Give such a deal an owner in Attio and it reaches `core` on
-its next sync.
+A live deal with an unresolved stage, or with no owner from either source, is an expected
+gap and does not count. Give such a deal an owner in Attio and it reaches `core` on its next sync.
 
 The resync skips the report while `CRM_CORE_DUAL_WRITE` is off.
 

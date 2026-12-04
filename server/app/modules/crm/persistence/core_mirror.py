@@ -7,21 +7,24 @@ nothing. The event is recorded before any update, because the capture trigger
 refuses an update without one.
 """
 
+import functools
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from typing import cast
 from uuid import UUID, uuid4
 
 from sqlalchemy import text
-from sqlalchemy.exc import DataError, IntegrityError
+from sqlalchemy.exc import DataError, DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.crm.application.ports.core_mirror import CoreMirrorPort
 from app.modules.crm.config import get_settings
 from app.modules.crm.domain.core_records import (
     CONSTRAINT_VIOLATION,
+    DATABASE_ERROR,
     INVALID_VALUE,
     OPTION_MAP_MISSING,
     OWNER_MISSING,
@@ -109,6 +112,53 @@ class _Children:
 
     differs: Callable[[UUID], Awaitable[bool]]
     apply: Callable[[UUID], Awaitable[None]]
+
+
+# What the public mirror methods take: one record, or an Attio id plus a name.
+type _MirrorArg = (
+    CoreUser
+    | CoreOrganization
+    | CorePerson
+    | CoreBuyerRole
+    | CoreSellerRole
+    | CoreMandate
+    | CoreNote
+    | CoreMeeting
+    | str
+)
+
+
+def _contained[M: Callable[..., Coroutine[None, None, MirrorOutcome]]](
+    entity: MirrorEntity,
+) -> Callable[[M], M]:
+    """Run one mirror call in its own savepoint, so no core failure can abort the public write.
+
+    `_guarded` only covers the row write; lookups and legacy-id fixes run before it.
+    """
+
+    def wrap(method: M) -> M:
+        name = getattr(method, "__name__", "mirror call")
+
+        @functools.wraps(method)
+        async def run(
+            self: "SqlAlchemyCoreMirror", *args: _MirrorArg, **kwargs: _MirrorArg
+        ) -> MirrorOutcome:
+            try:
+                async with self._session.begin_nested():
+                    return await method(self, *args, **kwargs)
+            except DBAPIError as exc:
+                _logger.warning(
+                    "core mirror skipped %s in %s: %s sqlstate %s",
+                    entity,
+                    name,
+                    type(exc.orig).__name__,
+                    getattr(exc.orig, "sqlstate", None),
+                )
+                return self._skip(entity, DATABASE_ERROR)
+
+        return cast(M, run)
+
+    return wrap
 
 
 class SqlAlchemyCoreMirror:
@@ -511,6 +561,7 @@ class SqlAlchemyCoreMirror:
 
     # -- users ------------------------------------------------------------
 
+    @_contained(MirrorEntity.USER)
     async def upsert_user(self, user: CoreUser) -> MirrorOutcome:
         entity = MirrorEntity.USER
         if user.email is None:
@@ -573,6 +624,7 @@ class SqlAlchemyCoreMirror:
             ("removed_at", "NULL"),
         )
 
+    @_contained(MirrorEntity.ORGANIZATION)
     async def upsert_organization(self, organization: CoreOrganization) -> MirrorOutcome:
         entity = MirrorEntity.ORGANIZATION
         params = _organization_params(organization)
@@ -609,6 +661,7 @@ class SqlAlchemyCoreMirror:
             ),
         )
 
+    @_contained(MirrorEntity.ORGANIZATION)
     async def ensure_organization(self, attio_record_id: str, name: str) -> MirrorOutcome:
         entity = MirrorEntity.ORGANIZATION
         return await self._guarded(
@@ -625,6 +678,7 @@ class SqlAlchemyCoreMirror:
             ),
         )
 
+    @_contained(MirrorEntity.ORGANIZATION)
     async def remove_organization(self, attio_record_id: str) -> MirrorOutcome:
         entity = MirrorEntity.ORGANIZATION
         return await self._guarded(
@@ -665,6 +719,7 @@ class SqlAlchemyCoreMirror:
             ("removed_at", "NULL"),
         )
 
+    @_contained(MirrorEntity.PERSON)
     async def upsert_person(self, person: CorePerson) -> MirrorOutcome:
         entity = MirrorEntity.PERSON
         params = _person_params(person)
@@ -697,6 +752,7 @@ class SqlAlchemyCoreMirror:
             ),
         )
 
+    @_contained(MirrorEntity.PERSON)
     async def ensure_person(self, attio_record_id: str, full_name: str) -> MirrorOutcome:
         entity = MirrorEntity.PERSON
         return await self._guarded(
@@ -713,6 +769,7 @@ class SqlAlchemyCoreMirror:
             ),
         )
 
+    @_contained(MirrorEntity.PERSON)
     async def remove_person(self, attio_record_id: str) -> MirrorOutcome:
         entity = MirrorEntity.PERSON
         return await self._guarded(
@@ -729,6 +786,7 @@ class SqlAlchemyCoreMirror:
 
     # -- buyer and seller roles -------------------------------------------
 
+    @_contained(MirrorEntity.BUYER_ROLE)
     async def upsert_buyer_role(self, role: CoreBuyerRole) -> MirrorOutcome:
         entity = MirrorEntity.BUYER_ROLE
         org_id = await self._lookup(
@@ -771,6 +829,7 @@ class SqlAlchemyCoreMirror:
             self._skip(entity, OPTION_MAP_MISSING)
         return code
 
+    @_contained(MirrorEntity.BUYER_ROLE)
     async def remove_buyer_role(self, attio_entry_id: str) -> MirrorOutcome:
         entity = MirrorEntity.BUYER_ROLE
         return await self._guarded(
@@ -785,6 +844,7 @@ class SqlAlchemyCoreMirror:
             ),
         )
 
+    @_contained(MirrorEntity.SELLER_ROLE)
     async def upsert_seller_role(self, role: CoreSellerRole) -> MirrorOutcome:
         entity = MirrorEntity.SELLER_ROLE
         org_id = await self._lookup(
@@ -812,6 +872,7 @@ class SqlAlchemyCoreMirror:
             ),
         )
 
+    @_contained(MirrorEntity.SELLER_ROLE)
     async def remove_seller_role(self, attio_entry_id: str) -> MirrorOutcome:
         entity = MirrorEntity.SELLER_ROLE
         return await self._guarded(
@@ -828,6 +889,7 @@ class SqlAlchemyCoreMirror:
 
     # -- mandates ---------------------------------------------------------
 
+    @_contained(MirrorEntity.MANDATE)
     async def upsert_mandate(self, mandate: CoreMandate) -> MirrorOutcome:
         entity = MirrorEntity.MANDATE
         owner_key = mandate.owner_attio_id or mandate.creator_attio_id
@@ -952,6 +1014,7 @@ class SqlAlchemyCoreMirror:
             return parent_missing("buyer_role")
         return parent_missing("client")
 
+    @_contained(MirrorEntity.MANDATE)
     async def remove_mandate(self, attio_record_id: str) -> MirrorOutcome:
         entity = MirrorEntity.MANDATE
         return await self._guarded(
@@ -968,6 +1031,7 @@ class SqlAlchemyCoreMirror:
 
     # -- notes and meetings ----------------------------------------------
 
+    @_contained(MirrorEntity.NOTE)
     async def upsert_note(self, note: CoreNote) -> MirrorOutcome:
         entity = MirrorEntity.NOTE
         if note.noted_at is None:
@@ -1021,6 +1085,7 @@ class SqlAlchemyCoreMirror:
             ),
         )
 
+    @_contained(MirrorEntity.NOTE)
     async def remove_note(self, attio_record_id: str) -> MirrorOutcome:
         entity = MirrorEntity.NOTE
         return await self._guarded(
@@ -1040,6 +1105,7 @@ class SqlAlchemyCoreMirror:
             return None
         return await self._lookup(sql, {"key": key})
 
+    @_contained(MirrorEntity.MEETING)
     async def upsert_meeting(self, meeting: CoreMeeting) -> MirrorOutcome:
         entity = MirrorEntity.MEETING
         org_id = await self._lookup_optional(

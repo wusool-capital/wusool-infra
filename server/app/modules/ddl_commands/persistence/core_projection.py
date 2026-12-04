@@ -6,6 +6,7 @@ has no currency column.
 """
 
 import hashlib
+import logging
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -14,6 +15,7 @@ from decimal import Decimal
 import tldextract
 from email_validator import EmailNotValidError, validate_email
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.attio import WebhookEvent
@@ -47,6 +49,8 @@ from app.modules.ddl_commands.persistence.attio_sync_types import (
     SellerRoleParams,
 )
 from app.modules.events import RawInput, SqlAlchemyEventRecorder
+
+_logger = logging.getLogger(__name__)
 
 # No suffix-list download: the bundled snapshot keeps mirroring offline and deterministic.
 _EXTRACT = tldextract.TLDExtract(suffix_list_urls=())
@@ -443,11 +447,24 @@ async def webhook_mirror(session: AsyncSession, event: WebhookEvent) -> CoreMirr
         return NoopCoreMirror()
     body = webhook_event_bytes(event)
     digest = hashlib.sha256(body).hexdigest()
-    raw_input_id = await SqlAlchemyEventRecorder(session).record_raw_input(
-        RawInput(
-            source="attio_webhook", content_type="application/json", body=body, external_id=digest
+    try:
+        async with session.begin_nested():
+            raw_input_id = await SqlAlchemyEventRecorder(session).record_raw_input(
+                RawInput(
+                    source="attio_webhook",
+                    content_type="application/json",
+                    body=body,
+                    external_id=digest,
+                )
+            )
+    except DBAPIError as exc:
+        # The public write must still land; the nightly gap report surfaces the missing core rows.
+        _logger.warning(
+            "core mirror skipped webhook %s: raw input not stored, sqlstate %s",
+            digest,
+            getattr(exc.orig, "sqlstate", None),
         )
-    )
+        return NoopCoreMirror()
     return core_mirror(
         session,
         MirrorEvent(

@@ -606,3 +606,43 @@ async def test_gap_report_flags_a_person_role_that_core_does_not_carry(
     people = next(g for g in report.links if g.entity == "person")
     assert missing in people.sample_keys
     assert matching not in people.sample_keys
+
+
+async def test_a_core_write_the_database_refuses_still_commits_the_public_row(
+    monkeypatch: pytest.MonkeyPatch,
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+    dual_write_on: None,
+) -> None:
+    # The 2026-12-04 prod failure: a missing grant aborted the whole webhook sync.
+    monkeypatch.setattr(upsert, "get_sessionmaker", lambda: db_sessionmaker)
+    async with db_sessionmaker() as session:
+        await session.execute(text("RESET ROLE"))
+        await session.execute(text("REVOKE DELETE ON core.person_emails FROM wusool_app"))
+        await session.execute(text("SET LOCAL ROLE wusool_app"))
+        await session.commit()
+    person_id = f"person-{uuid.uuid4()}"
+    client = _Client(
+        {
+            f"/objects/person/records/{person_id}": {
+                "data": {
+                    "id": {"record_id": person_id},
+                    "values": {
+                        "name": [_item(value="Refused Jane")],
+                        "email": [_item(value="refused.jane@example.com")],
+                    },
+                }
+            }
+        }
+    )
+
+    await upsert.sync_person(client, person_id, _event())
+
+    async with db_sessionmaker() as session:
+        public = await session.execute(
+            text("SELECT name FROM person WHERE attio_id = :k"), {"k": person_id}
+        )
+        assert public.scalar_one() == "Refused Jane"
+        core = await session.execute(
+            text("SELECT count(*) FROM core.people WHERE attio_record_id = :k"), {"k": person_id}
+        )
+        assert core.scalar_one() == 0
