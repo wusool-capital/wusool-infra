@@ -38,6 +38,7 @@ class SkipCode(StrEnum):
     OWNER_MISSING = "owner_missing"
     INVALID_VALUE = "invalid_value"
     CONSTRAINT_VIOLATION = "constraint_violation"
+    DATABASE_ERROR = "database_error"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -62,6 +63,8 @@ def ref_missing(table: str) -> SkipReason:
 OWNER_MISSING = SkipReason(code=SkipCode.OWNER_MISSING)
 INVALID_VALUE = SkipReason(code=SkipCode.INVALID_VALUE)
 CONSTRAINT_VIOLATION = SkipReason(code=SkipCode.CONSTRAINT_VIOLATION)
+# Any other refusal, such as a missing grant: skipped so the public write still commits.
+DATABASE_ERROR = SkipReason(code=SkipCode.DATABASE_ERROR)
 # A title Attio sent that `ref.attio_option_map` cannot resolve yet; the parent still writes.
 OPTION_MAP_MISSING = ref_missing("attio_option_map")
 

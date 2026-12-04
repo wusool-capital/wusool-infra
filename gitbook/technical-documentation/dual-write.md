@@ -44,9 +44,16 @@ A row is skipped, not failed, when the core schema cannot hold it yet:
 - `ref_missing:attio_option_map`: an Attio option title has no reference code yet. Only that
   link is skipped, and its row is still written.
 - `invalid_value` and `constraint_violation`: a value breaks a core rule.
+- `database_error`: the database refused the core write for another reason, such as
+  a missing grant. The log names the error class and its SQL state.
 
 The nightly resync logs a tally of each entity's written, unchanged and skipped
-rows, with the skip reason. The public write is never rolled back for a skip.
+rows, with the skip reason. The public write is never rolled back for a skip:
+each core call runs in its own savepoint.
+
+The app connects as `wusool_app`, which may delete only from tables a migration
+grants. A new core delete needs that grant in its migration. CI runs the core tests
+as `wusool_app` and checks the grant for every table the app deletes from.
 
 ## Links to reference data
 

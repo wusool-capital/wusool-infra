@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.crm.config import get_settings
 from app.modules.utilities.persistence import engine as _engine
 from app.modules.utilities.persistence.registry import import_all_models
+from tests.app_role import act_as_app_role
 
 import_all_models()
 
@@ -25,6 +26,7 @@ async def db_session():
         pytest.skip(f"database not reachable: {exc}")
 
     trans = await conn.begin()
+    await act_as_app_role(conn)
     session = AsyncSession(bind=conn, join_transaction_mode="create_savepoint")
     try:
         yield session
