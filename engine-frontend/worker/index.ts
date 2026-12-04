@@ -42,6 +42,10 @@ export default {
       // The sign-in answers with redirects and cookies for the browser, so the Worker must not follow them.
       return fetch(proxied, { redirect: "manual" });
     }
+    // Without the secret every cookie looks invalid and sign-in would loop forever.
+    if (env.GOOGLE_SIGN_IN === "true" && !env.SESSION_SECRET) {
+      return new Response("Sign-in is not configured", { status: 503 });
+    }
     if (env.GOOGLE_SIGN_IN === "true" && !(await hasSession(request.headers.get("cookie"), env.SESSION_SECRET))) {
       const login = new URL(LOGIN_PATH, url.origin);
       login.searchParams.set("next", url.pathname + url.search);

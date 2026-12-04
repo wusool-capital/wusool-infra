@@ -63,17 +63,23 @@ class UserTokenSource:
             return issued.access_token
 
     async def _exchange(self, mailbox: str, refresh: str) -> _Issued:
-        response = await self._http.post(
-            _TOKEN_URI,
-            data={
-                "grant_type": "refresh_token",
-                "refresh_token": refresh,
-                "client_id": self._client_id,
-                "client_secret": self._client_secret,
-            },
-        )
+        try:
+            response = await self._http.post(
+                _TOKEN_URI,
+                data={
+                    "grant_type": "refresh_token",
+                    "refresh_token": refresh,
+                    "client_id": self._client_id,
+                    "client_secret": self._client_secret,
+                },
+            )
+        except httpx.HTTPError as exc:
+            raise GoogleAuthError(f"Google token call failed for {mailbox}") from exc
         if response.status_code == 200:
-            return _Issued.model_validate_json(response.content)
+            try:
+                return _Issued.model_validate_json(response.content)
+            except ValueError as exc:
+                raise GoogleAuthError(f"Google sent an unreadable token for {mailbox}") from exc
         if _error_code(response) == "invalid_grant":
             # Revoked, expired or password-changed: only the person can fix it.
             self._cache.pop(mailbox, None)

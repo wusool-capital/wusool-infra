@@ -40,7 +40,14 @@ def _callback_url(base: str) -> str:
 
 def _safe_next(path: str | None) -> str:
     # Only paths inside the app: anything else could bounce people to another site.
-    if path and path.startswith("/") and not path.startswith(("//", "/api")):
+    if (
+        path
+        and path.startswith("/")
+        and "\\" not in path
+        and not path.startswith("//")
+        and path != "/api"
+        and not path.startswith("/api/")
+    ):
         return path
     return _HOME
 

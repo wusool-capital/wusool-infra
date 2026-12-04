@@ -208,3 +208,18 @@ def test_logout_clears_the_session(parts, monkeypatch: pytest.MonkeyPatch) -> No
 
     assert (response.status_code, response.json()) == (200, {"logoutUrl": "/"})
     assert client.get("/api/v1/me").status_code == 401
+
+
+@pytest.mark.parametrize("target", ["/\evil.example.com", "/api"])
+def test_backslash_and_bare_api_return_paths_are_refused(
+    parts, monkeypatch: pytest.MonkeyPatch, target: str
+) -> None:
+    client, _ = parts
+    _fake_google(monkeypatch)
+    state = _login(client, target)
+
+    response = client.get(
+        "/api/v1/auth/google/callback", params={"code": "good-code", "state": state}
+    )
+
+    assert response.headers["location"] == "/"
