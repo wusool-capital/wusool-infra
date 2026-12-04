@@ -2,10 +2,13 @@
 
 Buyer and seller roles for the Engine frontend: reads with server-side filters, search
 and cursor paging, and writes sent through `ddl_commands` (Attio first, then Postgres).
-The `engine` module composes these reads into page payloads.
+The `engine` module composes these reads into page payloads. It also serves the
+organization and person look-ups, and mirrors its own role data into the `core`
+schema (see "Dual write to core").
 
 It reads the existing tables (`buyer_roles`, `seller_roles`, `organizations`, `person`,
-`users`). When the Phase 0 tables land, only `persistence/` changes.
+`users`) and, for a few role fields, the `core` tables. When the Phase 0 tables land, only
+`persistence/` changes.
 
 ## Endpoints (`/api/v1`)
 
@@ -15,9 +18,12 @@ It reads the existing tables (`buyer_roles`, `seller_roles`, `organizations`, `p
 | `GET`, `PATCH /buyer-roles/{id}` | `getBuyerRole`, `updateBuyer` |
 | `GET`, `POST /seller-roles` | `listSellerRoles`, `addSeller` |
 | `GET`, `PATCH /seller-roles/{id}` | `getSellerRole`, `updateSeller` |
+| `GET /organizations` | `listOrganizations` |
+| `GET /people` | `listPeople` |
 
 - **Sign-in.** Every route depends on `identity`'s `CurrentUser`, which checks the
-  Cloudflare Access token. `GET /me` lives in `identity` (see its README).
+  Cloudflare Access token, and on its `require` permission check. `GET /me` and
+  `PATCH /me` live in `identity` (see its README).
 - **Lists.** Filters are the Engine's own URL params (`sector`, `geography`, `checkSize`,
   `minEbitda`, `revenue`, `ebitda`, `openToSelling`, `q`), plus `cursor` and `limit` (at
   most 100). Rows are ordered by company name then id. `matched` counts rows under the
@@ -33,7 +39,13 @@ It reads the existing tables (`buyer_roles`, `seller_roles`, `organizations`, `p
 - **Add.** `POST /buyer-roles` and `POST /seller-roles` are 201 with `Location` and `ETag`. They use
   the same Attio-first path as Slack's `/add-buyer` and `/add-seller`. A company that already
   holds the role (a buyer role for the sector, or any seller role) is refused with 409
-  `buyer_exists` or `seller_exists`. The HQ is one of Attio's countries.
+  `buyer_exists` or `seller_exists`. The HQ is one of Attio's countries. An optional
+  `Idempotency-Key` header makes a retry safe; see `identity` for how repeats are answered.
+- **Look-ups.** `GET /organizations?q=` and `GET /people?q=` return cursor pages of live
+  rows, ordered by name then id. `q` matches every word of the name, ignoring case. `limit`
+  is 25 by default and at most 100. Organizations come back with `hq` and the first domain as
+  `website`. People come back with their organization's name, title and first email. Both
+  read `public` and need no core row.
 - **Errors.** RFC 9457 problem details with a stable `code`. A write that saved in Attio
   but failed in Postgres is 502 `partial_write`, with `landed` naming what saved; retrying
   the same edit finishes it.
@@ -55,8 +67,17 @@ checks each value against the field's options and type. Keys outside the catalog
 
 These are null (the Engine shows "—") and cannot be edited:
 
-- Buyer `type`, "Do not contact", sectors beyond the single `target_vertical`, and owner.
-- Seller owner, notes, sector edits and geography edits.
+- Buyer sectors beyond the single `target_vertical`, and owner.
+- Seller owner, sector edits and geography edits.
+
+Two fields come from `core`, and both are read only:
+
+- Buyer `type` is the company's organization types, joined as labels from
+  `core.organization_types`. Buyer `doNotContact` is `core.buyer_roles.do_not_contact`, which
+  no Attio attribute holds, so only the core tables do.
+- Seller `notes` is the latest `core.notes` row linked to the role. Sellers have no notes column.
+
+A role with no core row keeps the defaults: no type, `doNotContact` false, no notes.
 
 A buyer with no check size or no EBITDA floor recorded never matches a filter on it. A buyer
 with only one check-size bound counts as open-ended on the other side.
@@ -81,10 +102,33 @@ which Attio has no attribute for, so the Engine does not show it).
 A buyer's role-level sector is its target vertical (`sectors`). The role-level one is shown under
 Buyer or Seller details, read only.
 
+## Dual write to core
+
+`persistence/core_mirror.py` writes the `core` schema beside the public tables. Its
+`SqlAlchemyCoreMirror` implements `CoreMirrorPort` and writes each row keyed on its Attio id,
+in the caller's transaction, after the public write:
+
+- Each row runs in its own savepoint. A row the core rules refuse, or one that needs `ref`
+  data that is not seeded, is skipped and counted, and the public write still commits. Skip
+  codes are `ref_missing:<table>`, `parent_missing:<parent>`, `owner_missing`, `invalid_value`
+  and `constraint_violation`.
+- An update is guarded by a diff, so an unchanged row writes nothing.
+- Each changed row records an event, `<entity>.synced` or `<entity>.removed`, through `events`,
+  before its update.
+- Kill switch: `CRM_CORE_DUAL_WRITE`, default `false`. While it is off, `core_mirror()`
+  returns a no-op and nothing reaches `core`.
+
+Callers live in other modules: the Attio webhook projector and the nightly resync in
+`ddl_commands`, deal approval in `matching_engine`, organization and person stubs
+in `lead_magnets`, and meetings and notes in `meetings`. The Engine's own role writes reach
+`core` through the Attio webhook, because they write Attio first. Interactions and the
+junction tables are not mirrored.
+
 ## Layout
 
-`domain/` (frozen dataclasses and errors), `application/` (the service and the reader and
-writer ports), `persistence/` (the Postgres reader and its row mappers), `api/` (schemas,
+`domain/` (frozen dataclasses, errors, look-up hits, core record shapes), `application/`
+(the services and the reader, writer, look-up and core mirror ports), `persistence/` (the
+Postgres readers and writers, the core mirror and its row mappers), `api/` (schemas,
 problems, router).
 
 The role writer, which sends writes through `ddl_commands`, lives in

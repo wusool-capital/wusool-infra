@@ -14,7 +14,8 @@ instance. Its modules follow inward-only `domain → application → persistence
 → providers → api` layering, enforced by architecture tests.
 
 - **Attio** is the CRM of record. The Toolkit writes to Attio first; a
-  webhook and a nightly resync mirror Attio into PostgreSQL.
+  webhook and a nightly resync mirror Attio into PostgreSQL. With the dual write on,
+  they also fill the `core` schema, and a nightly report checks the two agree.
 - **PostgreSQL** runs on private RDS, reachable only from the application
   security groups.
 - **Amazon Bedrock** provides the AI models, and **Amazon SES** sends lead

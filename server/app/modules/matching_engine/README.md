@@ -45,7 +45,10 @@ or runs migrations itself — schema changes are the data engineer's call.
 Reads/writes `buyer_roles`, `seller_roles`, `organizations`, `meetings`,
 `match_scores`, `match_results` through its own repositories only. Approving
 a match also upserts the `deals` row for the Qualified deal it creates in
-Attio, and stamps `match_results.deal_attio_id`.
+Attio, and stamps `match_results.deal_attio_id`. It also upserts the core mandate
+through the crm core mirror, in the same transaction. That mandate is skipped until
+the deal has an owner and the `ref` stage data is seeded, and the next Attio sync
+fills it in.
 
 Each run and review decision also records an `activities` event
 (`match.run_completed`, `match.approved`, `match.rejected`) linked to the

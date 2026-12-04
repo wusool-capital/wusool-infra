@@ -8,8 +8,8 @@ from app.modules.ddl_commands.scripts import attio_sync_full_resync as full_resy
 
 @pytest.fixture(autouse=True)
 def recorded_runs(monkeypatch):
-    """`run()` records each pass in `attio_sync_state`, which would write to
-    whatever `DATABASE_URL` points at. Stub it and keep what it was told."""
+    """`run()` records each pass in `attio_sync_state` and runs the core gap
+    report, both against whatever `DATABASE_URL` points at. Stub them."""
     runs = SimpleNamespace(calls=[], crashes=[])
 
     async def record_run(summary, total_ok, total_failed, duration):
@@ -18,8 +18,13 @@ def recorded_runs(monkeypatch):
     async def record_crash(exc, duration):
         runs.crashes.append(exc)
 
+    async def no_gaps() -> int:
+        return 0
+
     monkeypatch.setattr(full_resync, "_record_run", record_run)
     monkeypatch.setattr(full_resync, "_record_crash", record_crash)
+    # The core gap report reads the database too; its own tests cover it.
+    monkeypatch.setattr(full_resync, "run_core_gap_report", no_gaps)
     return runs
 
 

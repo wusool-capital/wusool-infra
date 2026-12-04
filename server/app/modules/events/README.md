@@ -67,5 +67,5 @@ same transaction to a different event.
 ## Dependencies
 
 None. `events` imports no other business module, so any module can depend on
-it. The queue outbox (AZM-188) writes its message beside the event this module
-records.
+it. The planned queue outbox (AZM-188) will write its message beside the event this
+module records.

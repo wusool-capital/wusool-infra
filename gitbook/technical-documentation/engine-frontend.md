@@ -29,28 +29,11 @@ production Toolkit, so its edits change the real CRM.
    and Worker preview URLs are switched off in `engine-frontend/wrangler.jsonc`,
    because Access does not cover them.
 
-## Sign-in and the API
+## The Engine pages
 
-* Access adds a signed token, `Cf-Access-Jwt-Assertion`, to every request it
-  admits. The Toolkit checks the token's signature, audience and expiry against
-  the Access team's public keys. It never trusts the email header alone, so
-  calling the Toolkit directly gets a 401.
-* The token's email must match an active row in `users`. An unknown email gets a
-  403. There are no roles yet: every active team member can use the Engine.
-* The Toolkit needs two settings in its Secrets Manager secret:
-  `CF_ACCESS_TEAM_DOMAIN` (for example `wusoolcapital.cloudflareaccess.com`) and
-  `CF_ACCESS_ENGINE_AUD` (the `access_aud` output of the `engine-frontend`
-  stack). Until both are set, `/api/v1` answers 503.
-* `crm` serves `/api/v1/buyer-roles`, `/api/v1/seller-roles` and `/api/v1/me`. Adding a
-  buyer or seller uses the same Attio-first write as Slack's `/add-buyer` and `/add-seller`.
-  A duplicate domain is refused, and the HQ is picked from Attio's list of countries.
-  `engine` serves the page payloads, `/api/v1/views/buyers` and
-  `/api/v1/views/sellers`. Filters, search and order run on the Toolkit. Pages hold
-  up to 100 rows, and the "Show more" button loads the next page.
-* An edit needs the row's `ETag` in `If-Match`. If someone else changed the row,
-  the Toolkit refuses it with 412. The check is not atomic with the write, and an
-  Attio webhook echo can also change the version. Errors use the RFC 9457 problem
-  format.
+The API behind these pages, including sign-in and the error codes, is in
+[Wusool Engine API](engine-api.md).
+
 * The edit form has two sections: Buyer or Seller details, then Company details (a new record
   starts with the company). The company's sector and HQ country are editable. A buyer's target
   vertical is read only. Attio has no seller role sector, so a seller shows the company's. The
@@ -64,9 +47,6 @@ production Toolkit, so its edits change the real CRM.
   from Any to $1B+. The URL keeps the range in millions of dollars, such as `checkSize=0.2-5`.
 * Counts, filter options and the team list come with the first page of a list.
   "Show more" pages carry rows only.
-* A write goes to Attio first, then Postgres, and is recorded in `command_runs`
-  as `engine`. If Attio saves but Postgres fails, the Engine shows what saved and
-  the edit can be retried.
 * A removed person can keep an Access session for up to 24 hours.
 
 ## How it deploys
@@ -101,8 +81,12 @@ deploy of each environment. See
 * In live mode the nav links for demo pages are greyed out, and sign-in opens Buyers.
 * In live mode, Add to deal, New sell-side lead and the owner approach are
   greyed out until mandates and outreach are connected.
-* Some fields have no source column yet and show as not set: a buyer's type and
-  owner, and a seller's owner and notes. Their edit fields are locked.
+* Some fields have no source column yet and show as not set: a buyer's owner, and a
+  seller's owner. Their edit fields are locked.
+* A buyer's type and "do not contact" flag, and a seller's notes, are read only. They come
+  from the `core` schema, so they show as not set until the dual write has filled them
+  (see [Dual write to the core schema](dual-write.md)). A seller's notes show the latest
+  note linked to the role.
 * The edit and add forms also offer every other field the Slack commands take.
   Examples are a buyer's model, deal structure and EV ceiling, a seller's sell
   timeline and margins, and a company's description and funding. The Toolkit lists

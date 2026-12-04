@@ -8,6 +8,20 @@ The project has no version tags: merges to `dev` and `prod` deploy their
  respective environments. See [Delivery status](gitbook/operations-and-handover/delivery-status.md)
 for current production evidence and open handover items.
 
+## 2026-12-04
+
+### Added
+
+- Dual write to the new `core` schema, off by default behind `CRM_CORE_DUAL_WRITE`. The Attio webhook, nightly resync, deal approval, lead tools and Scribe fill their `core` rows in the same transaction (AZM-186). Each write is logged as an event. A row the core schema cannot hold is skipped and counted, and the public write still saves.
+- A nightly core gap report. After the full resync it compares the public and `core` rows, and the run fails when the unexpected gaps exceed `CORE_GAP_THRESHOLD` (default 0). The workflow then sends a "Core mirror gap" notice.
+- Engine API: `GET` and `PATCH /api/v1/me` read and edit the signed-in person's profile, roles and permissions. `POST /api/v1/auth/logout` signs out.
+- `Idempotency-Key` on `POST /api/v1/buyer-roles` and `POST /api/v1/seller-roles`. A retry with the same key returns the first result and does not create a second role.
+- Organization and person search for the Engine: `GET /api/v1/organizations?q=` and `GET /api/v1/people?q=`.
+
+### Changed
+
+- Buyer role reads show the company's type and "do not contact" flag from `core`. Seller role reads show the latest note linked to the role. Roles with no core row keep empty values.
+
 ## 2026-12-03
 
 ### Added

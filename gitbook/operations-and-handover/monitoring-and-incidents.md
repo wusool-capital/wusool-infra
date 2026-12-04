@@ -18,6 +18,7 @@ can't prove that recipients accepted them.
 | Toolkit history write failed | An activity, deal stage event, or command run row could not be written, at least once in 5 minutes | Email and Slack | None. The action itself succeeded, but the row is lost and can't be backfilled |
 | Nightly Attio resync failed | The production workflow run fails, including when no Toolkit instance is running | Email and Slack | None |
 | Nightly Attio resync heartbeat | No successful run for 30 hours, for example the workflow is disabled or never starts | Email and Slack | None |
+| Core mirror gap above threshold | The nightly resync finished, but the `core` schema disagrees with the public tables by more than `CORE_GAP_THRESHOLD`. Sent instead of the generic resync failure | Email and Slack | None |
 | Interactions Attio sync stale | No clean Attio write round for 30 minutes. Created in production | Email and Slack | None |
 | GuardDuty finding | Severity 4 or higher | **Email only** | None |
 | Security Hub finding | High or critical | **Email only** | None |
@@ -77,6 +78,10 @@ After resolving an incident, write a postmortem following
 - **Nightly resync failure:** keep the run URL and error, and check whether
   the real-time webhook carried on. Rerun only once you understand the
   failure, then reconcile Attio and PostgreSQL.
+- **Core mirror gap:** read the JSON core gap report in the run log. Deals
+  waiting on reference data are expected. Investigate the other gaps before
+  changing `CORE_GAP_THRESHOLD`. See the
+  [Dual write](../technical-documentation/dual-write.md) page.
 - **Lead email alarm:** find the log event and whether the visitor
   confirmation or team notice failed. Check the configured sender and
   recipient and SES delivery status. Don't recreate the lead; it is already in
