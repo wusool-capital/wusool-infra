@@ -122,6 +122,8 @@ is a deal whose stage the reference data cannot resolve yet. The other is a deal
 with no owner from either source. Give such a deal an owner in Attio and it reaches `core` on
 its next sync.
 
+The resync skips the report while `CRM_CORE_DUAL_WRITE` is off.
+
 The report prints as JSON in the run log. When unexpected gaps are above
 `CORE_GAP_THRESHOLD`, the resync fails. The nightly workflow then sends the
 **Core mirror gap above threshold (prod)** notice to the production
@@ -130,10 +132,13 @@ infrastructure alerts topic. Its first step is in the runbook
 
 ## Rollout order
 
-1. Seed the reference data that the deal stage and status mappings need.
-2. Turn the dual write on in dev, and check the gap report.
-3. Run the Attio data backfill into `core`.
-4. Keep the nightly gap report as the alarm for drift after that.
+1. Seed the reference data.
+2. Promote to prod with the dual write off.
+3. Turn it on in prod with a high `CORE_GAP_THRESHOLD`.
+4. Run the backfill.
+5. Set `CORE_GAP_THRESHOLD` back to `0`.
+
+Dev has no Attio webhook or nightly resync, so the flag mirrors only dev writes.
 
 ## Code
 

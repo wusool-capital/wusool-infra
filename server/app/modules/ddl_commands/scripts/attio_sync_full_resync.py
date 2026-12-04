@@ -47,7 +47,7 @@ from app.modules.attio import AttioClient, AttioClientProtocol, attio_is_test
 from app.modules.attio.config import get_settings as get_attio_settings
 from app.modules.attio.domain.records import AttioRecord
 from app.modules.attio.providers.attio.retry import post_with_retry
-from app.modules.crm import CoreMirrorPort, MirrorEvent, MirrorTally
+from app.modules.crm import CoreMirrorPort, MirrorEvent, MirrorTally, core_dual_write_enabled
 from app.modules.ddl_commands.config import get_settings
 from app.modules.ddl_commands.persistence import attio_sync as upsert
 from app.modules.ddl_commands.persistence.attio_sync_types import (
@@ -888,11 +888,19 @@ async def _run(client: AttioClientProtocol) -> None:
         duration,
     )
     await _record_run(summary, total_ok, total_failed, duration)
-    core_gap_failed = await run_core_gap_report() != 0
+    core_gap_failed = await _check_core_gaps()
 
     if total_failed or core_gap_failed:
         # Non-zero exit code — the SSM/GH Actions caller must see this as failed.
         raise SystemExit(1)
+
+
+async def _check_core_gaps() -> bool:
+    """Whether the gap report failed. Skipped while the dual write is off: all rows would gap."""
+    if not core_dual_write_enabled():
+        _logger.info("full resync: core gap report skipped, CRM_CORE_DUAL_WRITE is off")
+        return False
+    return await run_core_gap_report() != 0
 
 
 def _tally_json(tally: MirrorTally) -> str:

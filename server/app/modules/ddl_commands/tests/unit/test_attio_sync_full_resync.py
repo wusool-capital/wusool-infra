@@ -830,3 +830,30 @@ async def test_record_crash_never_raises(monkeypatch) -> None:
     _fake_persistence(monkeypatch, record_error=RuntimeError("db down"))
 
     await _real_record_crash(RuntimeError("attio down"), 1.0)  # must not raise
+
+
+async def test_the_core_gap_report_is_skipped_while_the_dual_write_is_off(monkeypatch) -> None:
+    calls = []
+
+    async def failing_report() -> int:
+        calls.append("report")
+        return 1
+
+    monkeypatch.setattr(full_resync, "run_core_gap_report", failing_report)
+    monkeypatch.setattr(full_resync, "core_dual_write_enabled", lambda: False)
+
+    assert await full_resync._check_core_gaps() is False
+    assert calls == []
+
+
+async def test_the_core_gap_report_runs_and_can_fail_once_the_dual_write_is_on(monkeypatch) -> None:
+    outcomes = iter([1, 0])
+
+    async def report() -> int:
+        return next(outcomes)
+
+    monkeypatch.setattr(full_resync, "run_core_gap_report", report)
+    monkeypatch.setattr(full_resync, "core_dual_write_enabled", lambda: True)
+
+    assert await full_resync._check_core_gaps() is True
+    assert await full_resync._check_core_gaps() is False
