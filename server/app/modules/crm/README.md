@@ -114,6 +114,9 @@ in the caller's transaction, after the public write:
   `owner_missing`, `invalid_value`, `constraint_violation` and `database_error`.
 - The app role `wusool_app` may delete only where a migration grants it. A new core delete
   needs that grant; `tests/integration/test_core_mirror_app_role.py` fails without it.
+- A deal whose stage title is a status (On Hold, Passed, Lost, Failed) takes that status and
+  keeps its last real stage: its current core stage, else the latest in `deal_stage_events`,
+  else `lead`.
 - A mandate's owner is its Deal Owner, or else the workspace member who created the deal
   in Attio (`CoreMandate.creator_attio_id`), decided on 4 Dec. With neither, it is skipped
   as `owner_missing`.
