@@ -231,8 +231,10 @@ async def _deals(session: AsyncSession) -> tuple[_Snapshots, _Snapshots, set[str
         str(r[0])
         for r in await session.execute(
             text(
+                # A status-only title resolves too: the deal keeps its last real stage.
                 "SELECT m.attio_stage_title FROM ref.attio_stage_map m "
-                "JOIN ref.mandate_stages s ON s.code = m.stage_code"
+                "LEFT JOIN ref.mandate_stages s ON s.code = m.stage_code "
+                "WHERE s.code IS NOT NULL OR (m.stage_code IS NULL AND m.status_code IS NOT NULL)"
             )
         )
     }
