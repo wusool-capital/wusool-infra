@@ -26,7 +26,9 @@ from app.modules.crm.domain.core_records import (
     OPTION_MAP_MISSING,
     OWNER_MISSING,
     CoreBuyerRole,
+    CoreInteractionStats,
     CoreMandate,
+    CoreMandateStats,
     CoreMeeting,
     CoreNote,
     CoreOrganization,
@@ -56,6 +58,7 @@ from app.modules.crm.persistence.core_links import (
     plan_links,
     resolve_codes,
 )
+from app.modules.crm.persistence.core_stats import StatsPlan, StatsWrite, apply_stats, plan_stats
 from app.modules.events import EventInput, EventLinks, SqlAlchemyEventRecorder
 
 _logger = logging.getLogger("app.modules.crm.core_mirror")
@@ -182,6 +185,7 @@ class SqlAlchemyCoreMirror:
         children: _Children | None = None,
         links: tuple[LinkTitles, ...] = (),
         ensure_only: bool = False,
+        stats: StatsWrite | None = None,
     ) -> MirrorOutcome:
         qualified = f"{schema}.{table}"
         insert_cols = columns + ((("attio_synced_at", "now()"),) if synced_at else ())
@@ -191,10 +195,12 @@ class SqlAlchemyCoreMirror:
             row_id, created = await self._insert_or_find(qualified, insert_cols, find_where, params)
             if created:
                 plans = await self._link_plans(entity, links, row_id)
+                stats_plan = await self._stats_plan(stats, row_id)
                 event_id = await self._record(entity, "synced", links_for(row_id), row_id)
                 if children is not None:
                     await children.apply(row_id)
                 await apply_links(self._session, plans, event_id=event_id)
+                await self._apply_stats(stats_plan, event_id)
                 return MirrorOutcome.WRITTEN
             found = row_id
         if ensure_only:
@@ -210,7 +216,9 @@ class SqlAlchemyCoreMirror:
         children_changed = children is not None and await children.differs(found)
         plans = await self._link_plans(entity, links, found)
         links_changed = any(plan.changed for plan in plans)
-        if not row_changed and not children_changed and not links_changed:
+        stats_plan = await self._stats_plan(stats, found)
+        stats_changed = stats_plan is not None and stats_plan.changed
+        if not row_changed and not children_changed and not links_changed and not stats_changed:
             return MirrorOutcome.UNCHANGED
 
         event_id = await self._record(entity, "synced", links_for(found), found)
@@ -225,7 +233,65 @@ class SqlAlchemyCoreMirror:
         if children is not None and children_changed:
             await children.apply(found)
         await apply_links(self._session, plans, event_id=event_id)
+        await self._apply_stats(stats_plan, event_id)
         return MirrorOutcome.WRITTEN
+
+    async def _stats_plan(self, stats: StatsWrite | None, parent_id: UUID) -> StatsPlan | None:
+        if stats is None:
+            return None
+        return await plan_stats(self._session, stats, parent_id)
+
+    async def _apply_stats(self, plan: StatsPlan | None, event_id: UUID) -> None:
+        if plan is not None:
+            await apply_stats(self._session, plan, event_id=event_id)
+
+    async def _user_id(self, attio_member_id: str | None) -> UUID | None:
+        """Null for an unknown member; the stats row still writes without its actor."""
+        return await self._lookup_optional(
+            "SELECT id FROM core.users WHERE attio_workspace_member_id = :key LIMIT 1",
+            attio_member_id,
+        )
+
+    async def _interaction_write(
+        self, *, table: str, key: str, stats: CoreInteractionStats | None
+    ) -> StatsWrite | None:
+        if stats is None:
+            return None
+        return StatsWrite(
+            table=table,
+            key=key,
+            columns={
+                "first_interaction_at": stats.first_interaction_at,
+                "last_interaction_at": stats.last_interaction_at,
+                "next_interaction_at": stats.next_interaction_at,
+                "first_email_at": stats.first_email_at,
+                "last_email_at": stats.last_email_at,
+                "first_calendar_at": stats.first_calendar_at,
+                "last_calendar_at": stats.last_calendar_at,
+                "next_calendar_at": stats.next_calendar_at,
+                "last_channel": stats.last_channel,
+                "last_subject": stats.last_subject,
+                "last_owner_user_id": await self._user_id(stats.last_owner_attio_id),
+                "strongest_connection_user_id": await self._user_id(
+                    stats.strongest_connection_attio_id
+                ),
+            },
+        )
+
+    async def _mandate_stats_write(self, stats: CoreMandateStats | None) -> StatsWrite | None:
+        if stats is None:
+            return None
+        return StatsWrite(
+            table="core.mandate_interaction_stats",
+            key="mandate_id",
+            columns={
+                "last_interaction_at": stats.last_interaction_at,
+                "next_interaction_at": stats.next_interaction_at,
+                "last_subject": stats.last_subject,
+                "last_owner_user_id": await self._user_id(stats.last_owner_attio_id),
+                "connection_strength": stats.connection_strength,
+            },
+        )
 
     async def _link_plans(
         self, entity: MirrorEntity, links: tuple[LinkTitles, ...], parent_id: UUID
@@ -484,6 +550,11 @@ class SqlAlchemyCoreMirror:
     async def upsert_organization(self, organization: CoreOrganization) -> MirrorOutcome:
         entity = MirrorEntity.ORGANIZATION
         params = _organization_params(organization)
+        stats = await self._interaction_write(
+            table="core.organization_interaction_stats",
+            key="organization_id",
+            stats=organization.interaction_stats,
+        )
         return await self._guarded(
             entity,
             organization.attio_record_id,
@@ -496,6 +567,7 @@ class SqlAlchemyCoreMirror:
                 links_for=lambda org_id: EventLinks(organization_id=org_id),
                 synced_at=True,
                 children=self._domain_children(organization.domains),
+                stats=stats,
                 links=(
                     LinkTitles(spec=ORGANIZATION_TYPE, titles=organization.types),
                     LinkTitles(spec=ORGANIZATION_SECTOR_FOCUS, titles=organization.sector_focus),
@@ -566,6 +638,11 @@ class SqlAlchemyCoreMirror:
     async def upsert_person(self, person: CorePerson) -> MirrorOutcome:
         entity = MirrorEntity.PERSON
         params = _person_params(person)
+        stats = await self._interaction_write(
+            table="core.person_interaction_stats",
+            key="person_id",
+            stats=person.interaction_stats,
+        )
         return await self._guarded(
             entity,
             person.attio_record_id,
@@ -578,6 +655,7 @@ class SqlAlchemyCoreMirror:
                 links_for=lambda person_id: EventLinks(person_id=person_id),
                 synced_at=True,
                 children=self._email_children(person.emails),
+                stats=stats,
             ),
         )
 
@@ -778,6 +856,7 @@ class SqlAlchemyCoreMirror:
             ("expected_close_on", ":expected_close_on"),
             ("removed_at", "NULL"),
         )
+        stats = await self._mandate_stats_write(mandate.interaction_stats)
         return await self._guarded(
             entity,
             mandate.attio_record_id,
@@ -789,6 +868,7 @@ class SqlAlchemyCoreMirror:
                 columns=columns,
                 links_for=lambda mandate_id: EventLinks(mandate_id=mandate_id),
                 synced_at=True,
+                stats=stats,
             ),
         )
 

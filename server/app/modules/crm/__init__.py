@@ -23,7 +23,9 @@ from app.modules.crm.application.service import CrmService
 from app.modules.crm.bootstrap import configure_role_writer, crm_service
 from app.modules.crm.domain.core_records import (
     CoreBuyerRole,
+    CoreInteractionStats,
     CoreMandate,
+    CoreMandateStats,
     CoreMeeting,
     CoreNote,
     CoreOrganization,
@@ -64,7 +66,9 @@ __all__ = [
     "BuyerRoleView",
     "BuyersPage",
     "CoreBuyerRole",
+    "CoreInteractionStats",
     "CoreMandate",
+    "CoreMandateStats",
     "CoreMeeting",
     "CoreMirrorPort",
     "LinkSpec",

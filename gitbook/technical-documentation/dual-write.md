@@ -23,15 +23,16 @@ to `0`.
 
 | Source | Written to `core` |
 | --- | --- |
-| Attio webhook: organizations, people, deals, notes, buyer and seller roles | Organizations, people, mandates, notes, buyer and seller roles |
+| Attio webhook: organizations, people, deals, notes, buyer and seller roles | Organizations, people, mandates, notes, buyer and seller roles, and their interaction stats |
 | Nightly resync | The same records in batches, plus workspace members as users |
 | Deal approval in matching | A mandate, through the Attio webhook that follows it |
 | Website lead tools | Name-only organization and person rows, so their links resolve |
 | WusoolScribe meetings and notes | Meetings (only with a desktop install ID), and notes |
 
-Interactions are not mirrored. Changes from the Engine,
-Slack, MCP and the interactions engine reach `core` through the Attio webhook,
-because those writes go to Attio first.
+Interaction rows are not mirrored, but their rollups are: the last and next interaction
+on each organization, person and deal. Changes from the Engine,
+Slack, MCP and the interactions engine reach `core` through the Attio webhook.
+Those writes go to Attio first.
 
 ## Skipped rows
 
@@ -60,6 +61,19 @@ sync fills the links, with no change to the code.
 
 A changed set replaces the old links, and the organization or role records the change as one
 event. An unchanged set writes nothing.
+
+## Interaction stats
+
+Each organization, person and deal carries the interactions engine's rollup. An organization
+or person records its first, last and next interaction. It also records its email and calendar
+touches, its last channel and subject, and its last owner. It records its strongest connection too.
+
+A deal records its last and next interaction. It also records its last subject and owner, and its
+connection strength. Each record has one stats row, written with the record.
+
+The channel keeps only `email` or `meeting`. Owners and connections resolve to core users. An
+owner Attio does not know stays empty, and the record still writes. A stats row writes only when a
+value changes. Each changed value is recorded against the record, so the history shows what moved.
 
 ## Events
 

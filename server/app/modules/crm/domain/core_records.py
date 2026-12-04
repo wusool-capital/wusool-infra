@@ -127,6 +127,39 @@ class CoreUser:
 
 
 @dataclass(frozen=True, kw_only=True)
+class CoreInteractionStats:
+    """The interactions engine's rollup for an organization or a person.
+
+    Actor fields are Attio workspace member ids; the mirror resolves them to users.
+    """
+
+    first_interaction_at: datetime | None = None
+    last_interaction_at: datetime | None = None
+    next_interaction_at: datetime | None = None
+    first_email_at: datetime | None = None
+    last_email_at: datetime | None = None
+    first_calendar_at: datetime | None = None
+    last_calendar_at: datetime | None = None
+    next_calendar_at: datetime | None = None
+    # `email` or `meeting`, or None for any other Attio title.
+    last_channel: str | None = None
+    last_subject: str | None = None
+    last_owner_attio_id: str | None = None
+    strongest_connection_attio_id: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class CoreMandateStats:
+    """The interactions engine's rollup for a deal, with the deal's connection strength."""
+
+    last_interaction_at: datetime | None = None
+    next_interaction_at: datetime | None = None
+    last_subject: str | None = None
+    last_owner_attio_id: str | None = None
+    connection_strength: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
 class CoreOrganization:
     attio_record_id: str
     name: str
@@ -159,6 +192,7 @@ class CoreOrganization:
     twitter_follower_count: int | None = None
     source_place_id: str | None = None
     is_active: bool = True
+    interaction_stats: CoreInteractionStats | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -182,6 +216,7 @@ class CorePerson:
     twitter_url: str | None = None
     twitter_follower_count: int | None = None
     avatar_url: str | None = None
+    interaction_stats: CoreInteractionStats | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -300,6 +335,7 @@ class CoreMandate:
     contract_signed_on: date | None = None
     exclusivity_on: date | None = None
     expected_close_on: date | None = None
+    interaction_stats: CoreMandateStats | None = None
 
 
 @dataclass(frozen=True, kw_only=True)

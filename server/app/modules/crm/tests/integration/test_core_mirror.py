@@ -5,14 +5,17 @@ transactions. Needs a reachable disposable Postgres (`DATABASE_URL`); skips othe
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from uuid import UUID
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import RowMapping, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.crm import (
     CoreBuyerRole,
+    CoreInteractionStats,
     CoreMandate,
+    CoreMandateStats,
     CoreNote,
     CoreOrganization,
     CorePerson,
@@ -672,4 +675,256 @@ async def test_second_buyer_role_without_a_sector_hits_the_org_sector_index(
     assert (
         mirror.tally.count(MirrorEntity.BUYER_ROLE, MirrorOutcome.SKIPPED, CONSTRAINT_VIOLATION)
         == 1
+    )
+
+
+_TOUCHED = datetime(2026, 12, 1, 9, 30, tzinfo=UTC)
+_LATER = datetime(2026, 12, 2, 9, 30, tzinfo=UTC)
+
+
+async def _seed_member(session: AsyncSession, member: str) -> UUID:
+    await core_mirror(session, _event()).upsert_user(
+        CoreUser(
+            attio_workspace_member_id=member,
+            email=f"{uuid.uuid4().hex}@acme.com",
+            full_name="Member",
+            is_active=True,
+        )
+    )
+    return await _user_uuid(session, member)
+
+
+async def _user_uuid(session: AsyncSession, member: str) -> UUID:
+    return (
+        await session.execute(
+            text("SELECT id FROM core.users WHERE attio_workspace_member_id = :k"), {"k": member}
+        )
+    ).scalar_one()
+
+
+async def _org_stats(session: AsyncSession, attio_id: str) -> RowMapping | None:
+    return (
+        (
+            await session.execute(
+                text(
+                    "SELECT s.* FROM core.organization_interaction_stats s "
+                    "JOIN core.organizations o ON o.id = s.organization_id "
+                    "WHERE o.attio_record_id = :k"
+                ),
+                {"k": attio_id},
+            )
+        )
+        .mappings()
+        .one_or_none()
+    )
+
+
+async def test_organization_stats_land_with_the_organization(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    owner = f"member-{uuid.uuid4()}"
+    owner_id = await _seed_member(db_session, owner)
+    attio_id = f"org-{uuid.uuid4()}"
+    stats = CoreInteractionStats(
+        last_interaction_at=_TOUCHED,
+        last_channel="email",
+        last_subject="Intro",
+        last_owner_attio_id=owner,
+    )
+
+    outcome = await core_mirror(db_session, _event()).upsert_organization(
+        CoreOrganization(attio_record_id=attio_id, name="Stats Co", interaction_stats=stats)
+    )
+
+    assert outcome is MirrorOutcome.WRITTEN
+    row = await _org_stats(db_session, attio_id)
+    assert row is not None
+    assert (row["last_interaction_at"], row["last_channel"], row["last_subject"]) == (
+        _TOUCHED,
+        "email",
+        "Intro",
+    )
+    assert row["last_owner_user_id"] == owner_id
+    assert row["computed_at"] is not None
+
+
+async def test_unchanged_organization_stats_write_nothing(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    attio_id = f"org-{uuid.uuid4()}"
+    org = CoreOrganization(
+        attio_record_id=attio_id,
+        name="Steady",
+        interaction_stats=CoreInteractionStats(last_interaction_at=_TOUCHED, last_subject="Same"),
+    )
+    await core_mirror(db_session, _event()).upsert_organization(org)
+    before = await _org_stats(db_session, attio_id)
+
+    replay_key = f"test:{uuid.uuid4()}"
+    outcome = await core_mirror(db_session, _event(replay_key)).upsert_organization(org)
+
+    assert outcome is MirrorOutcome.UNCHANGED
+    assert await _org_stats(db_session, attio_id) == before
+    assert (
+        await _scalar(
+            db_session,
+            "SELECT count(*) FROM audit.events WHERE idempotency_key LIKE :k",
+            k=f"{replay_key}:%",
+        )
+        == 0
+    )
+
+
+async def test_changed_stat_updates_the_row_and_records_the_parent_event(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    attio_id = f"org-{uuid.uuid4()}"
+    await core_mirror(db_session, _event()).upsert_organization(
+        CoreOrganization(
+            attio_record_id=attio_id,
+            name="Moves",
+            interaction_stats=CoreInteractionStats(last_subject="Intro"),
+        )
+    )
+
+    changed_key = f"test:{uuid.uuid4()}"
+    outcome = await core_mirror(db_session, _event(changed_key)).upsert_organization(
+        CoreOrganization(
+            attio_record_id=attio_id,
+            name="Moves",
+            interaction_stats=CoreInteractionStats(last_subject="Follow-up"),
+        )
+    )
+
+    assert outcome is MirrorOutcome.WRITTEN
+    row = await _org_stats(db_session, attio_id)
+    assert row is not None and row["last_subject"] == "Follow-up"
+    event = (
+        await db_session.execute(
+            text("SELECT event_type FROM audit.events WHERE idempotency_key LIKE :k"),
+            {"k": f"{changed_key}:%"},
+        )
+    ).one()
+    assert event.event_type == "organization.synced"
+    changes = await db_session.execute(
+        text(
+            "SELECT rc.field_code, rc.old_value, rc.new_value FROM audit.record_changes rc "
+            "JOIN audit.events e ON e.id = rc.event_id "
+            "JOIN core.organizations o ON o.id = rc.record_id "
+            "WHERE o.attio_record_id = :k "
+            "AND rc.table_name = 'core.organization_interaction_stats' "
+            "AND e.idempotency_key LIKE :key"
+        ),
+        {"k": attio_id, "key": f"{changed_key}:%"},
+    )
+    assert [tuple(row) for row in changes.all()] == [("last_subject", "Intro", "Follow-up")]
+
+
+async def test_unknown_owner_leaves_the_actor_null_and_the_row_writes(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    attio_id = f"org-{uuid.uuid4()}"
+    stranger = f"member-{uuid.uuid4()}"
+
+    outcome = await core_mirror(db_session, _event()).upsert_organization(
+        CoreOrganization(
+            attio_record_id=attio_id,
+            name="Orphan Owner",
+            interaction_stats=CoreInteractionStats(
+                last_interaction_at=_TOUCHED, last_owner_attio_id=stranger
+            ),
+        )
+    )
+
+    assert outcome is MirrorOutcome.WRITTEN
+    row = await _org_stats(db_session, attio_id)
+    assert row is not None
+    assert (row["last_owner_user_id"], row["last_interaction_at"]) == (None, _TOUCHED)
+
+
+async def test_person_stats_land_with_the_person(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    strongest = f"member-{uuid.uuid4()}"
+    strongest_id = await _seed_member(db_session, strongest)
+    attio_id = f"person-{uuid.uuid4()}"
+
+    outcome = await core_mirror(db_session, _event()).upsert_person(
+        CorePerson(
+            attio_record_id=attio_id,
+            full_name="Jane",
+            interaction_stats=CoreInteractionStats(
+                last_channel="meeting", strongest_connection_attio_id=strongest
+            ),
+        )
+    )
+
+    assert outcome is MirrorOutcome.WRITTEN
+    row = (
+        (
+            await db_session.execute(
+                text(
+                    "SELECT s.last_channel, s.strongest_connection_user_id "
+                    "FROM core.person_interaction_stats s JOIN core.people p ON p.id = s.person_id "
+                    "WHERE p.attio_record_id = :k"
+                ),
+                {"k": attio_id},
+            )
+        )
+        .mappings()
+        .one()
+    )
+    assert (row["last_channel"], row["strongest_connection_user_id"]) == ("meeting", strongest_id)
+
+
+async def test_mandate_stats_land_with_a_written_mandate(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    title = f"Stage {uuid.uuid4()}"
+    await _seed_ref_stage(db_session, title)
+    owner = f"member-{uuid.uuid4()}"
+    owner_id = await _seed_member(db_session, owner)
+    seller = f"org-{uuid.uuid4()}"
+    mirror = core_mirror(db_session, _event())
+    await mirror.upsert_organization(CoreOrganization(attio_record_id=seller, name="Seller Co"))
+    await mirror.upsert_seller_role(
+        CoreSellerRole(attio_entry_id=f"entry-{uuid.uuid4()}", organization_attio_id=seller)
+    )
+    deal = f"deal-{uuid.uuid4()}"
+
+    outcome = await mirror.upsert_mandate(
+        CoreMandate(
+            attio_record_id=deal,
+            name="Deal",
+            owner_attio_id=owner,
+            side="sell",
+            client_attio_id=seller,
+            stage_title=title,
+            interaction_stats=CoreMandateStats(
+                last_interaction_at=_TOUCHED,
+                last_subject="Kickoff",
+                last_owner_attio_id=owner,
+                connection_strength="Strong",
+            ),
+        )
+    )
+
+    assert outcome is MirrorOutcome.WRITTEN
+    row = (
+        (
+            await db_session.execute(
+                text(
+                    "SELECT s.* FROM core.mandate_interaction_stats s "
+                    "JOIN core.mandates m ON m.id = s.mandate_id WHERE m.attio_record_id = :k"
+                ),
+                {"k": deal},
+            )
+        )
+        .mappings()
+        .one()
+    )
+    assert (row["last_subject"], row["connection_strength"], row["last_owner_user_id"]) == (
+        "Kickoff",
+        "Strong",
+        owner_id,
     )

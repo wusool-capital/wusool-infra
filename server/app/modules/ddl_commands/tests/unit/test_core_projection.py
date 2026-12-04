@@ -1,11 +1,11 @@
 """Pure mapping from public attio_sync params to core records."""
 
 from collections.abc import Iterable
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import cast
 
-from app.modules.crm import CoreMandate
+from app.modules.crm import CoreInteractionStats, CoreMandate, CoreMandateStats
 from app.modules.ddl_commands.persistence.attio_sync_types import (
     BuyerRoleParams,
     OrganizationParams,
@@ -16,6 +16,7 @@ from app.modules.ddl_commands.persistence.core_projection import (
     normalised_email,
     normalised_emails,
     project_buyer_role,
+    project_interaction_stats,
     project_mandate,
     project_note,
     project_organization,
@@ -156,6 +157,7 @@ def test_project_mandate_without_either_party_has_no_side() -> None:
         stage_title="Stage",
         deal_value_usd=None,
         estimated_deal_value_usd=None,
+        interaction_stats=CoreMandateStats(),
     )
 
 
@@ -179,6 +181,9 @@ def test_project_note_lowercases_type_and_role() -> None:
     assert record.primary_role == "buyer"
     assert record.content == ""
     assert record.noted_at is None
+
+
+_TOUCHED = datetime(2026, 12, 1, 9, 30, tzinfo=UTC)
 
 
 def _person_params(*, email: list[str]) -> dict[str, object]:
@@ -235,6 +240,11 @@ def _deal_params(*, seller_id: str | None, buyer_id: str | None) -> dict[str, ob
         "contract_signed_date": None,
         "exclusivity_date": None,
         "expected_close_date": None,
+        "last_interaction_at": None,
+        "next_interaction_at": None,
+        "last_interaction_subject": None,
+        "last_interaction_owner": None,
+        "connection_strength": None,
         "raw_attio": {},
     }
 
@@ -256,6 +266,67 @@ def test_deal_creator_is_the_member_who_created_the_deal() -> None:
 def test_deal_creator_ignores_an_api_token_and_a_missing_value() -> None:
     assert deal_creator(_created_by("api-token")) is None  # type: ignore[arg-type]
     assert deal_creator({}) is None
+
+
+def test_project_mandate_maps_the_deal_rollup_and_connection_strength() -> None:
+    params = {
+        **_deal_params(seller_id="org-1", buyer_id=None),
+        "last_interaction_at": _TOUCHED,
+        "next_interaction_at": None,
+        "last_interaction_subject": "Term sheet",
+        "last_interaction_owner": "member-2",
+        "connection_strength": "Strong",
+    }
+
+    record = project_mandate(params)  # type: ignore[arg-type]
+
+    assert record.interaction_stats == CoreMandateStats(
+        last_interaction_at=_TOUCHED,
+        last_subject="Term sheet",
+        last_owner_attio_id="member-2",
+        connection_strength="Strong",
+    )
+
+
+def test_interaction_stats_map_the_rollup_onto_core_names() -> None:
+    params = {
+        **_person_params(email=[]),
+        "first_interaction_at": _TOUCHED,
+        "last_interaction_at": _TOUCHED,
+        "next_interaction_at": None,
+        "first_email_interaction_at": _TOUCHED,
+        "last_email_interaction_at": _TOUCHED,
+        "first_calendar_interaction_at": None,
+        "last_calendar_interaction_at": None,
+        "next_calendar_interaction_at": _TOUCHED,
+        "last_interaction_channel": "Email",
+        "last_interaction_subject": "Intro",
+        "last_interaction_owner": "member-1",
+        "strongest_connection_user": "member-3",
+    }
+
+    stats = project_interaction_stats(params)  # type: ignore[arg-type]
+
+    assert stats == CoreInteractionStats(
+        first_interaction_at=_TOUCHED,
+        last_interaction_at=_TOUCHED,
+        first_email_at=_TOUCHED,
+        last_email_at=_TOUCHED,
+        next_calendar_at=_TOUCHED,
+        last_channel="email",
+        last_subject="Intro",
+        last_owner_attio_id="member-1",
+        strongest_connection_attio_id="member-3",
+    )
+
+
+def test_interaction_channel_keeps_only_the_codes_core_accepts() -> None:
+    params = _person_params(email=[])
+    meeting = {**params, "last_interaction_channel": "Meeting"}
+    other = {**params, "last_interaction_channel": "Phone"}
+
+    assert project_interaction_stats(meeting).last_channel == "meeting"  # type: ignore[arg-type]
+    assert project_interaction_stats(other).last_channel is None  # type: ignore[arg-type]
 
 
 def test_project_mandate_carries_the_creator_for_the_owner_fallback() -> None:

@@ -22,7 +22,9 @@ from app.modules.attio.providers.attio import values as v
 from app.modules.attio.providers.attio.money import MoneyJson
 from app.modules.crm import (
     CoreBuyerRole,
+    CoreInteractionStats,
     CoreMandate,
+    CoreMandateStats,
     CoreMirrorPort,
     CoreNote,
     CoreOrganization,
@@ -108,6 +110,44 @@ def project_user(
     )
 
 
+_CHANNELS = frozenset({"email", "meeting"})
+
+
+def _channel(title: str | None) -> str | None:
+    """Attio titles the channel `Email` or `Meeting`; core's check takes the lower-case codes."""
+    code = title.lower() if title else None
+    return code if code in _CHANNELS else None
+
+
+def project_interaction_stats(
+    params: OrganizationParams | PersonParams,
+) -> CoreInteractionStats:
+    return CoreInteractionStats(
+        first_interaction_at=params["first_interaction_at"],
+        last_interaction_at=params["last_interaction_at"],
+        next_interaction_at=params["next_interaction_at"],
+        first_email_at=params["first_email_interaction_at"],
+        last_email_at=params["last_email_interaction_at"],
+        first_calendar_at=params["first_calendar_interaction_at"],
+        last_calendar_at=params["last_calendar_interaction_at"],
+        next_calendar_at=params["next_calendar_interaction_at"],
+        last_channel=_channel(params["last_interaction_channel"]),
+        last_subject=params["last_interaction_subject"],
+        last_owner_attio_id=params["last_interaction_owner"],
+        strongest_connection_attio_id=params["strongest_connection_user"],
+    )
+
+
+def project_mandate_stats(params: DealParams) -> CoreMandateStats:
+    return CoreMandateStats(
+        last_interaction_at=params["last_interaction_at"],
+        next_interaction_at=params["next_interaction_at"],
+        last_subject=params["last_interaction_subject"],
+        last_owner_attio_id=params["last_interaction_owner"],
+        connection_strength=params["connection_strength"],
+    )
+
+
 def project_organization(params: OrganizationParams) -> CoreOrganization:
     return CoreOrganization(
         attio_record_id=params["attio_id"],
@@ -140,6 +180,7 @@ def project_organization(params: OrganizationParams) -> CoreOrganization:
         twitter_follower_count=params["twitter_follower_count"],
         source_place_id=params["source_place_id"],
         is_active=params["is_active"] is not False,
+        interaction_stats=project_interaction_stats(params),
     )
 
 
@@ -164,6 +205,7 @@ def project_person(params: PersonParams) -> CorePerson:
         twitter_url=params["twitter"],
         twitter_follower_count=params["twitter_follower_count"],
         avatar_url=params["avatar_url"],
+        interaction_stats=project_interaction_stats(params),
     )
 
 
@@ -294,6 +336,7 @@ def project_mandate(params: DealParams) -> CoreMandate:
         contract_signed_on=params["contract_signed_date"],
         exclusivity_on=params["exclusivity_date"],
         expected_close_on=params["expected_close_date"],
+        interaction_stats=project_mandate_stats(params),
     )
 
 

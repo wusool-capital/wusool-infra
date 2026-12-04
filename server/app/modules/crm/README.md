@@ -122,6 +122,13 @@ in the caller's transaction, after the public write:
   and region titles. A changed set replaces the old links and records a `record_changes`
   row on the parent. A title `ref` cannot map is skipped and counted as
   `ref_missing:attio_option_map`, and the parent still writes.
+- Interaction rollups are written beside their parent, in the same savepoint, to
+  `core.organization_interaction_stats`, `core.person_interaction_stats` and
+  `core.mandate_interaction_stats` (`persistence/core_stats.py`). Attio's `Email` and `Meeting`
+  channel titles become `email` and `meeting`, and any other title is left empty. The owner and
+  strongest connection resolve to `core.users` and stay NULL when unknown. A changed column writes
+  one `audit.record_changes` row keyed on the parent id, as the capture trigger would. A new row
+  needs none, because its event covers it.
 - Each changed row records an event, `<entity>.synced` or `<entity>.removed`, through `events`,
   before its update.
 - Kill switch: `CRM_CORE_DUAL_WRITE`, default `false`. While it is off, `core_mirror()`
@@ -130,8 +137,8 @@ in the caller's transaction, after the public write:
 Callers live in other modules: the Attio webhook projector and the nightly resync in
 `ddl_commands`, deal approval in `matching_engine`, organization and person stubs
 in `lead_magnets`, and meetings and notes in `meetings`. The Engine's own role writes reach
-`core` through the Attio webhook, because they write Attio first. Interactions and person
-roles are not mirrored.
+`core` through the Attio webhook, because they write Attio first. Interaction rows and person
+roles are not mirrored. Only their rollup stats are.
 
 ## Layout
 

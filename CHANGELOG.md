@@ -18,6 +18,7 @@ for current production evidence and open handover items.
 - `Idempotency-Key` on `POST /api/v1/buyer-roles` and `POST /api/v1/seller-roles`. A retry with the same key returns the first result and does not create a second role.
 - Organization and person search for the Engine: `GET /api/v1/organizations?q=` and `GET /api/v1/people?q=`.
 - Dual write fills the `core` link tables: organization types and focus, categories, buyer geographies and target sector, and seller sectors. Attio titles become reference codes through `ref`. A title `ref` cannot map yet is skipped and counted, and its row still writes. The core gap report compares these links.
+- Dual write fills the `core` interaction stats for organizations, people and deals: touches, last channel and subject, and owner and strongest connection. An owner Attio does not know stays empty while the record writes.
 
 ### Changed
 
