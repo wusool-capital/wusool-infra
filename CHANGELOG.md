@@ -8,6 +8,12 @@ The project has no version tags: merges to `dev` and `prod` deploy their
  respective environments. See [Delivery status](gitbook/operations-and-handover/delivery-status.md)
 for current production evidence and open handover items.
 
+## 2026-12-05
+
+### Changed
+
+- A deal whose Attio stage is a status (On Hold, Passed, Lost or Failed) now reaches `core`. The status goes to its status, and it keeps its last real stage from the stage history, or Lead when it has none. The dual write skipped these deals before.
+
 ## 2026-12-04
 
 ### Added

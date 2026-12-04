@@ -310,6 +310,71 @@ async def test_mandate_lands_once_ref_is_seeded(
     )
 
 
+async def _mandate_on_status_title(
+    session: AsyncSession, title: str, history: tuple[str, ...]
+) -> tuple[str, str]:
+    """Mirror a deal whose Attio stage is `title` after `history`; return its stage and status."""
+    owner, seller, deal = (f"{kind}-{uuid.uuid4()}" for kind in ("member", "org", "deal"))
+    await session.execute(
+        text("INSERT INTO deals (attio_id, name) VALUES (:k, 'Deal')"), {"k": deal}
+    )
+    for hours_ago, stage in enumerate(reversed(history), start=1):
+        await session.execute(
+            text(
+                "INSERT INTO deal_stage_events (deal_attio_id, to_stage, ts) "
+                "VALUES (:k, :stage, now() - make_interval(hours => :h))"
+            ),
+            {"k": deal, "stage": stage, "h": hours_ago},
+        )
+    mirror = core_mirror(session, _event())
+    await mirror.upsert_user(
+        CoreUser(
+            attio_workspace_member_id=owner,
+            email=f"{uuid.uuid4().hex}@acme.com",
+            full_name="Owner",
+            is_active=True,
+        )
+    )
+    await mirror.upsert_organization(CoreOrganization(attio_record_id=seller, name="Seller Co"))
+    await mirror.upsert_seller_role(
+        CoreSellerRole(attio_entry_id=f"entry-{uuid.uuid4()}", organization_attio_id=seller)
+    )
+    outcome = await mirror.upsert_mandate(
+        CoreMandate(
+            attio_record_id=deal,
+            name="Deal",
+            owner_attio_id=owner,
+            side="sell",
+            client_attio_id=seller,
+            stage_title=title,
+        )
+    )
+    assert outcome is MirrorOutcome.WRITTEN
+    row = (
+        await session.execute(
+            text("SELECT stage_code, status_code FROM core.mandates WHERE attio_record_id = :k"),
+            {"k": deal},
+        )
+    ).one()
+    return row.stage_code, row.status_code
+
+
+@pytest.mark.parametrize(
+    ("title", "status"), [("On Hold", "on_hold"), ("Passed", "passed"), ("Failed", "lost")]
+)
+async def test_a_status_title_keeps_the_last_real_stage_and_sets_the_status(
+    db_session: AsyncSession, dual_write_on: None, title: str, status: str
+) -> None:
+    history = ("Qualified", "Outreach", title)
+    assert await _mandate_on_status_title(db_session, title, history) == ("outreach", status)
+
+
+async def test_a_status_title_with_no_stage_history_falls_back_to_lead(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    assert await _mandate_on_status_title(db_session, "Passed", ()) == ("lead", "passed")
+
+
 async def test_a_deal_with_no_owner_takes_its_creator_and_without_one_is_skipped(
     db_session: AsyncSession, dual_write_on: None
 ) -> None:
