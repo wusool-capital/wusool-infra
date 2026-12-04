@@ -103,9 +103,10 @@ _LOGGED_EVENT_PREFIXES = ("record.", "list-entry.")
 _logger = logging.getLogger("app.modules.ddl_commands.attio_sync")
 
 
-def _to_domain(event: AttioWebhookEvent) -> WebhookEvent:
+def _to_domain(event: AttioWebhookEvent, raw_body: bytes) -> WebhookEvent:
     return WebhookEvent(
-        raw=event.model_dump_json().encode(),
+        # The delivery exactly as Attio sent it, for `audit.raw_inputs`.
+        raw=raw_body,
         event_type=event.event_type,
         id=WebhookEventId(
             workspace_id=event.id.workspace_id,
@@ -119,7 +120,7 @@ def _to_domain(event: AttioWebhookEvent) -> WebhookEvent:
     )
 
 
-async def _process(event: AttioWebhookEvent) -> None:
+async def _process(event: AttioWebhookEvent, raw_body: bytes) -> None:
     # Logged after the ack so the 200 never waits on the database.
     raw_event_log = build_raw_event_log()
     raw_event_id = (
@@ -134,7 +135,7 @@ async def _process(event: AttioWebhookEvent) -> None:
             build_attio_sync_repository(),
             build_attio_registry(),
             get_attio_client(),
-            _to_domain(event),
+            _to_domain(event, raw_body),
         )
     except Exception:
         _logger.error("attio webhook sync failed for event %r", event, exc_info=True)
@@ -191,5 +192,5 @@ async def attio_webhook(request: Request, background_tasks: BackgroundTasks) -> 
             )
 
     for event in events:
-        background_tasks.add_task(_process, event)
+        background_tasks.add_task(_process, event, raw_body)
     return Response(status_code=200)

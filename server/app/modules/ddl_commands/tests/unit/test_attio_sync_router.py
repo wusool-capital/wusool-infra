@@ -65,7 +65,7 @@ def test_valid_signature_acks_200_and_dispatches(monkeypatch) -> None:
 
     assert response.status_code == 200
     # The delivery is kept verbatim for the core event log; the rest is what was sent.
-    assert calls[0].raw is not None
+    assert calls[0].raw == body
     assert [replace(call, raw=None) for call in calls] == [
         WebhookEvent(
             event_type="record.created",
