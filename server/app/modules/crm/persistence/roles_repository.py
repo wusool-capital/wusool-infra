@@ -46,6 +46,7 @@ from app.modules.crm.domain.roles import (
     TeamMember,
     appetite_signals,
 )
+from app.modules.crm.persistence.core_extras import buyer_extras, seller_notes
 from app.modules.crm.persistence.mappers import to_buyer, to_person, to_seller
 
 _UNKNOWN_SIGNALS: Final = "Unknown"
@@ -111,7 +112,10 @@ class PostgresRolesRepository:
         async with self._sessionmaker() as session:
             stmt = _buyer_select().where(*_buyer_live(), BuyerRoleRow.id == parsed)
             row = (await session.execute(stmt)).first()
-        return None if row is None else to_buyer(row[0], row[1])
+            if row is None:
+                return None
+            extras = await buyer_extras(session, [row[0].legacy_entry_id])
+        return to_buyer(row[0], row[1], extras.get(row[0].legacy_entry_id or ""))
 
     async def seller(self, role_id: str) -> SellerRole | None:
         parsed = _parse_id(role_id)
@@ -123,7 +127,8 @@ class PostgresRolesRepository:
             if row is None:
                 return None
             contacts = await _org_contacts(session, [row[1].attio_id])
-        return to_seller(row[0], row[1], contacts)
+            notes = await seller_notes(session, [row[0].legacy_entry_id])
+        return to_seller(row[0], row[1], contacts, notes.get(row[0].legacy_entry_id or ""))
 
     async def buyers_page(
         self, filters: BuyerFilters, cursor: str | None, limit: int
@@ -144,7 +149,10 @@ class PostgresRolesRepository:
             people = await _buyer_people(session, [role for role, _ in rows])
             users = await _team(session) if first else ()
             options = await _buyer_options(session) if first else _NO_BUYER_OPTIONS
-        roles = tuple(to_buyer(role, org) for role, org in rows)
+            extras = await buyer_extras(session, [role.legacy_entry_id for role, _ in rows])
+        roles = tuple(
+            to_buyer(role, org, extras.get(role.legacy_entry_id or "")) for role, org in rows
+        )
         next_cursor = (
             _encode_cursor(rows[-1][1].name, rows[-1][0].id) if len(fetched) > limit else None
         )
@@ -168,7 +176,11 @@ class PostgresRolesRepository:
             contacts = await _org_contacts(session, [org.attio_id for _, org in rows])
             users = await _team(session) if first else ()
             options = await _seller_options(session) if first else _NO_SELLER_OPTIONS
-        roles = tuple(to_seller(role, org, contacts) for role, org in rows)
+            notes = await seller_notes(session, [role.legacy_entry_id for role, _ in rows])
+        roles = tuple(
+            to_seller(role, org, contacts, notes.get(role.legacy_entry_id or ""))
+            for role, org in rows
+        )
         people = tuple(person for group in contacts.values() for person in group)
         next_cursor = (
             _encode_cursor(rows[-1][1].name, rows[-1][0].id) if len(fetched) > limit else None

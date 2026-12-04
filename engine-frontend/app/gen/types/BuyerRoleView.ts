@@ -8,6 +8,11 @@ export type BuyerRoleView = {
   companySector?: string | (null | null);
   contactIds: string[];
   details?: DetailView[];
+  /**
+   * @default false
+   * @type boolean | undefined
+   */
+  doNotContact?: boolean;
   ebitdaFloorUsd: number | (null | null);
   etag: string;
   geographies: string[];

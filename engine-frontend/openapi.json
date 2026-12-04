@@ -283,6 +283,11 @@
             "title": "Details",
             "type": "array"
           },
+          "doNotContact": {
+            "default": false,
+            "title": "Donotcontact",
+            "type": "boolean"
+          },
           "ebitdaFloorUsd": {
             "anyOf": [
               {

@@ -112,6 +112,7 @@ class BuyerRoleView(ApiModel):
     company_sector: str | None = None
     # Filled by the single-role read only; lists leave it empty.
     details: list[DetailView] = Field(default_factory=list)
+    do_not_contact: bool = False
 
 
 class SellerRoleView(ApiModel):
@@ -128,7 +129,7 @@ class SellerRoleView(ApiModel):
     owner_id: str | None
     contact_ids: list[str]
     etag: str
-    # Sellers have no notes column yet.
+    # The latest note linked to the role in the core tables.
     notes: str | None = None
     # The role's own sector; `sector` shows the company's when the role has none.
     own_sector: str | None = None
