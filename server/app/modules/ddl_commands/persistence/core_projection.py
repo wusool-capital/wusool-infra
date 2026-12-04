@@ -11,10 +11,12 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
+from uuid import UUID
 
 import tldextract
 from email_validator import EmailNotValidError, validate_email
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -465,12 +467,27 @@ async def webhook_mirror(session: AsyncSession, event: WebhookEvent) -> CoreMirr
             getattr(exc.orig, "sqlstate", None),
         )
         return NoopCoreMirror()
+    actor_user_id = await _workspace_member_user(session, event)
     return core_mirror(
         session,
         MirrorEvent(
-            actor_kind="attio",
+            actor_kind="user" if actor_user_id is not None else "attio",
+            actor_user_id=actor_user_id,
             source="attio",
             idempotency_key=f"attio:{digest}",
             raw_input_id=raw_input_id,
         ),
     )
+
+
+async def _workspace_member_user(session: AsyncSession, event: WebhookEvent) -> UUID | None:
+    """The core user behind an edit made in Attio itself; API-token and system edits name no one."""
+    actor = event.actor
+    if actor is None or actor.type != "workspace-member" or not actor.id:
+        return None
+    return (
+        await session.execute(
+            text("SELECT id FROM core.users WHERE attio_workspace_member_id = :member LIMIT 1"),
+            {"member": actor.id},
+        )
+    ).scalar_one_or_none()
