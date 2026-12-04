@@ -117,7 +117,7 @@ async def submit_lead(
     row to Attio, exactly like every other tool.
     """
     service = build_submission_service(session)
-    run_id = await service.record(
+    started = await service.record_run(
         tool="valuation",
         payload=request.model_dump(),
         email=request.email,
@@ -125,22 +125,24 @@ async def submit_lead(
     )
     await session.commit()
 
-    background.add_task(run_completion, run_id)
-    track_lead(
-        background,
-        tool="valuation",
-        submission_id=request.submission_id,
-        analytics=request.analytics,
-        name=request.name,
-        email=request.email,
-        company=request.company,
-    )
+    # An exact retry reuses the row; the first request already emails and counts it.
+    if started.created:
+        background.add_task(run_completion, started.id)
+        track_lead(
+            background,
+            tool="valuation",
+            submission_id=request.submission_id,
+            analytics=request.analytics,
+            name=request.name,
+            email=request.email,
+            company=request.company,
+        )
 
     # Same mapper the completion pipeline uses, so this response and the
     # Attio entry can't drift.
     result = value_company(valuation_inputs(ValuationPayload.model_validate(request.model_dump())))
     return ValuationResponse(
-        run_id=str(run_id),
+        run_id=str(started.id),
         low=result.low,
         mid=result.mid,
         high=result.high,

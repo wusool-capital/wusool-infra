@@ -11,6 +11,7 @@ for follow-up in Attio.
 | **GCC SME Benchmark** | A comparison with relevant peer companies |
 | **Buyer Network** | Registration as a buyer seeking acquisitions |
 | **Get Started** | A confirmation that their enquiry to sell was received |
+| **Referral form** | A confirmation that their referral partner details were received |
 | **Gated reports** | The full report and a PDF download, after confirming their email |
 
 To publish or change a report, see
@@ -64,7 +65,8 @@ Search using the submitted email, company name, or domain. Valuation,
 Readiness, Benchmark and Get Started information belongs with seller
 context; Buyer Network information belongs with buyer context. Records can
 appear a few moments after the on-screen result, so don't submit again while
-waiting.
+waiting. Referral form submissions are not in Attio: the team gets an email
+with the details, and the submission is stored in the Toolkit's database.
 
 ## Understand the result
 

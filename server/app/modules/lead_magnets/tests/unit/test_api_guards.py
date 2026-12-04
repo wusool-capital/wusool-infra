@@ -139,6 +139,24 @@ def test_preflight_from_a_listed_origin_gets_204_with_acao(monkeypatch) -> None:
     assert response.headers["vary"] == "Origin"
 
 
+def test_the_refer_form_may_be_called_from_the_website(monkeypatch) -> None:
+    """`/refer` is posted cross-origin by the Astro site, unlike the iframe-only forms."""
+    _allow(monkeypatch, "https://www.wusoolcapital.com")
+    app = FastAPI()
+
+    @app.post("/refer", dependencies=[Depends(require_allowed_origin)])
+    async def _refer() -> dict:
+        return {"ok": True}
+
+    app.add_middleware(LeadMagnetCors)
+    response = TestClient(app).options(
+        "/refer", headers={"Origin": "https://www.wusoolcapital.com", **_PREFLIGHT}
+    )
+
+    assert response.status_code == 204
+    assert response.headers["access-control-allow-origin"] == "https://www.wusoolcapital.com"
+
+
 def test_preflight_from_an_unlisted_origin_gets_no_acao(monkeypatch) -> None:
     _allow(monkeypatch, "https://tools.wusoolcapital.com")
     response = _cors_app().options(

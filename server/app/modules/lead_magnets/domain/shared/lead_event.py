@@ -4,11 +4,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, TypeGuard
 
-LeadTool = Literal["benchmark", "buyer_network", "get_started", "readiness", "valuation"]
+LeadTool = Literal["benchmark", "buyer_network", "get_started", "readiness", "refer", "valuation"]
 LeadEventName = Literal["lead_submitted", "book_call_clicked"]
 
 _LEAD_TOOLS: frozenset[str] = frozenset(
-    {"benchmark", "buyer_network", "get_started", "readiness", "valuation"}
+    {"benchmark", "buyer_network", "get_started", "readiness", "refer", "valuation"}
 )
 
 

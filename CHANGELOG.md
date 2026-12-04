@@ -16,6 +16,7 @@ for current production evidence and open handover items.
 - Scribe has a new home screen. It lists upcoming meetings with **Join** and **Start notes**, and recent notes beside them on wide windows. A detail panel shows each meeting's call link, people and description, and **Settings → Calendar** holds the join preferences. A **Continue with Google** screen is in place for Google sign-in (AZM-213).
 - On macOS, Scribe's menu-bar icon opens a panel instead of the old menu. It shows the next three meetings today, opens the first with its details, and lets you join a call and start notes in one click. It also has the recording controls, **Settings** and **Quit**.
 - New desktop endpoint `GET /desktop/calendar/upcoming` returns the meetings Scribe shows. The dev server returns sample meetings, so Scribe can be tested end to end before Google Calendar is connected. Prod answers that no calendar is connected.
+- The Toolkit server has a `POST /refer` endpoint for the form on wusoolcapital.com/refer. Each submission is stored once in the `tool_runs` ledger, and a repeat with the same `submission_id` adds no row. The submitter gets a confirmation email. The team gets a notice with the form details and page source, sent to the same recipients as the other lead tools. Nothing is written to Attio. The website form still needs wiring to the endpoint in a separate change.
 
 ## 2026-11-30
 

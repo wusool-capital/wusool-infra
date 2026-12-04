@@ -41,6 +41,7 @@ from app.modules.activities import (
 from app.modules.lead_magnets.domain.insights_report.sync_job import REPORT_SYNC
 from app.modules.lead_magnets.domain.shared.tool_run import (
     Stage,
+    StartedRun,
     SubjectRefs,
     Tool,
     ToolRunRecord,
@@ -95,6 +96,13 @@ class ToolRunsRepository:
         self._activities = SqlAlchemyActivityRecorder(session)
 
     async def start(self, *, tool: Tool, payload: JsonObject, idempotency_key: str) -> UUID:
+        return (
+            await self.start_run(tool=tool, payload=payload, idempotency_key=idempotency_key)
+        ).id
+
+    async def start_run(
+        self, *, tool: Tool, payload: JsonObject, idempotency_key: str
+    ) -> StartedRun:
         """Step 1 of the write contract. Every distinct submission gets its
         own permanent row — nothing ever blocks this, and nothing merges
         two different attempts together.
@@ -131,13 +139,13 @@ class ToolRunsRepository:
         )
         inserted = (await self._session.execute(stmt)).scalar_one_or_none()
         if inserted is not None:
-            return inserted
+            return StartedRun(id=inserted, created=True)
 
         # Conflict: an exact retry already has a row for this
         # (tool, submission_id). Only reachable when `payload` actually
         # carries one — that's what the index's own predicate requires for
         # a conflict to be possible — so this lookup is safe unguarded.
-        return (
+        existing = (
             await self._session.execute(
                 select(ToolRun.id).where(
                     ToolRun.tool == tool,
@@ -145,6 +153,7 @@ class ToolRunsRepository:
                 )
             )
         ).scalar_one()
+        return StartedRun(id=existing, created=False)
 
     async def set_stage(
         self, run_id: UUID, *, stage: Stage, output: JsonObject | None = None

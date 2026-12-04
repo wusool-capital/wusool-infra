@@ -53,6 +53,7 @@
   * [GCC SME Benchmark](technical-documentation/lead-tools-benchmark.md)
   * [Buyer Network](technical-documentation/lead-tools-buyer-network.md)
   * [Get Started](technical-documentation/lead-tools-get-started.md)
+  * [Referral form](technical-documentation/lead-tools-refer.md)
   * [Gated reports](technical-documentation/lead-tools-reports.md)
   * [Website analytics](technical-documentation/lead-tools-analytics.md)
   * [Website API access](technical-documentation/lead-tools-website-api.md)
