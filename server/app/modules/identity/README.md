@@ -59,6 +59,8 @@ is stored as `<Attio member id>:<key>` in `audit.idempotency_keys`:
 - A repeat after the first request finished returns the resource it created,
   with the first status, and writes nothing.
 - A first request that fails frees its key, so the client can retry.
+- A key whose request crashed before finishing is taken over by the next repeat
+  once it is 5 minutes old, so a crash never blocks the key for good.
 
 The crm role `POST` routes use this. See the crm README.
 

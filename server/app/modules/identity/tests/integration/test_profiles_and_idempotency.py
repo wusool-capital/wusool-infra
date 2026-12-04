@@ -205,3 +205,22 @@ async def test_releasing_an_incomplete_claim_lets_the_client_retry(
     await repo.release(key)
 
     assert (await repo.claim(key, "buyer_role.create")).state == "claimed"
+
+
+async def test_a_claim_left_by_a_crashed_request_is_taken_over_after_five_minutes(
+    db_session: AsyncSession, sessionmaker: async_sessionmaker[AsyncSession]
+) -> None:
+    repo = PostgresIdempotencyRepository(sessionmaker)
+    stuck, recent = "attio-jules:stuck", "attio-jules:recent"
+    await db_session.execute(
+        text(
+            "INSERT INTO audit.idempotency_keys (key, scope, created_at) VALUES "
+            "(:stuck, 'buyer_role.create', now() - interval '6 minutes'), "
+            "(:recent, 'buyer_role.create', now() - interval '1 minute')"
+        ),
+        {"stuck": stuck, "recent": recent},
+    )
+
+    assert (await repo.claim(stuck, "buyer_role.create")).state == "claimed"
+    assert (await repo.claim(stuck, "buyer_role.create")).state == "in_progress"
+    assert (await repo.claim(recent, "buyer_role.create")).state == "in_progress"

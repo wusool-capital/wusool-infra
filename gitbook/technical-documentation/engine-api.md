@@ -53,7 +53,8 @@ The pages themselves are in [Wusool Engine frontend](engine-frontend.md).
   `Idempotency-Key` header of up to 255 characters. A retry with the same key returns
   the role the first request created, with its first status, and writes nothing. A
   retry that arrives while the first request is still running gets 409. A failed first
-  request frees its key, so the client can try again.
+  request frees its key, so the client can try again. If the Toolkit stops partway
+  through a request, the key frees itself after 5 minutes.
 
 ## Profile and sign-out
 

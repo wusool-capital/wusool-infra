@@ -12,6 +12,16 @@ _CLAIM = text(
     RETURNING key
     """
 )
+# A claim never completed by then was lost to a crash; Cloudflare gives up on a request after 100 s.
+_STALE_AFTER_SECONDS = 300
+_TAKE_OVER = text(
+    """
+    UPDATE audit.idempotency_keys SET scope = :scope, created_at = now()
+    WHERE key = :key AND response_status IS NULL
+      AND created_at < now() - make_interval(secs => :stale_after)
+    RETURNING key
+    """
+)
 _STATE = text("SELECT scope, response_status FROM audit.idempotency_keys WHERE key = :key")
 _REPLAY = text(
     """
@@ -33,6 +43,11 @@ class PostgresIdempotencyRepository:
     async def claim(self, key: str, scope: str) -> IdempotencyClaim:
         async with self._sessionmaker() as session, session.begin():
             if (await session.execute(_CLAIM, {"key": key, "scope": scope})).first() is not None:
+                return IdempotencyClaim(state="claimed")
+            taken = await session.execute(
+                _TAKE_OVER, {"key": key, "scope": scope, "stale_after": _STALE_AFTER_SECONDS}
+            )
+            if taken.first() is not None:
                 return IdempotencyClaim(state="claimed")
             state = (await session.execute(_STATE, {"key": key})).one_or_none()
             if state is None or state.response_status is None:
