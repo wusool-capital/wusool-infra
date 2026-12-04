@@ -3,3 +3,7 @@
 
 class CursorExpired(Exception):
     """Google no longer honours the saved bookmark; re-read the recent period."""
+
+
+class NotConnected(Exception):
+    """The mailbox's owner has no working Google connection."""

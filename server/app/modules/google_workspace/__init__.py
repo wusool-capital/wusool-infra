@@ -12,12 +12,13 @@ Public cross-module facade — see the module-boundary rule in
 listed in `__all__` here.
 """
 
-from app.modules.google_workspace.application.errors import CursorExpired
+from app.modules.google_workspace.application.errors import CursorExpired, NotConnected
 from app.modules.google_workspace.application.ports.calendar_source import (
     CalendarPage,
     CalendarSourcePort,
 )
 from app.modules.google_workspace.application.ports.mail_source import MailPage, MailSourcePort
+from app.modules.google_workspace.application.ports.refresh_tokens import RefreshTokenStore
 from app.modules.google_workspace.application.ports.token_source import TokenSource
 from app.modules.google_workspace.config import GoogleWorkspaceSettings, get_settings
 from app.modules.google_workspace.domain.addresses import normalize_address, parse_address_list
@@ -31,6 +32,10 @@ from app.modules.google_workspace.providers.google.auth import (
 from app.modules.google_workspace.providers.google.calendar import CalendarClient
 from app.modules.google_workspace.providers.google.gmail import GmailClient
 from app.modules.google_workspace.providers.google.http import GoogleApiError
+from app.modules.google_workspace.providers.google.user_auth import (
+    FallbackTokenSource,
+    UserTokenSource,
+)
 
 __all__ = [
     "CALENDAR_READONLY",
@@ -42,15 +47,19 @@ __all__ = [
     "CalendarSourcePort",
     "CursorExpired",
     "DelegatedTokenSource",
+    "FallbackTokenSource",
     "GmailClient",
     "GoogleApiError",
     "GoogleAuthError",
     "GoogleWorkspaceSettings",
     "MailMessage",
     "MailPage",
+    "NotConnected",
     "MailSourcePort",
+    "RefreshTokenStore",
     "ServiceAccountKey",
     "TokenSource",
+    "UserTokenSource",
     "get_settings",
     "normalize_address",
     "parse_address_list",
