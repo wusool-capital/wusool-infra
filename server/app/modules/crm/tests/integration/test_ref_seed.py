@@ -105,8 +105,8 @@ BUYER_TARGET_REGIONS = (
 )  # fmt: skip
 
 STAGE_CODES_IN_ORDER = (
-    "lead", "qualified", "engaged", "mandate_signed", "preparation", "outreach",
-    "non_binding_offers", "due_diligence", "closing", "closed", "general_supply",
+    "general_supply", "lead", "qualified", "engaged", "mandate_signed", "preparation",
+    "outreach", "non_binding_offers", "due_diligence", "closing", "closed",
 )  # fmt: skip
 
 
@@ -122,7 +122,7 @@ def _region_titles() -> tuple[str, ...]:
     return ORGANIZATION_FIELDS_BY_NAME["region"].options
 
 
-async def test_eleven_stages_with_general_supply_last(db_session: AsyncSession) -> None:
+async def test_eleven_stages_with_general_supply_first(db_session: AsyncSession) -> None:
     codes = (
         await db_session.execute(text("SELECT code FROM ref.mandate_stages ORDER BY position"))
     ).scalars().all()  # fmt: skip

@@ -24,6 +24,7 @@ for current production evidence and open handover items.
 
 ### Changed
 
+- General Supply, the 11th Attio deal stage, is now the first stage in the Engine's stage list and in `ref.mandate_stages` (position 1). It is an early bucket, so a General Supply deal never counts as a mandate.
 - Buyer role reads show the company's type and "do not contact" flag from `core`. Seller role reads show the latest note linked to the role. Roles with no core row keep empty values.
 
 ## 2026-12-03

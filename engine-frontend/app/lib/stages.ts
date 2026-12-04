@@ -2,7 +2,9 @@
 // the client said yes and the proposal, NDA and contract are being signed. Marketing renamed
 // Outreach (9 Nov 2026): the step covers sell-side marketing and buy-side target approaches.
 // Offers renamed Non-binding offers (9 Nov 2026): IOIs and LOIs received before one is signed with exclusivity.
+// General Supply added first (4 Dec 2026): a live Attio stage, an early bucket that is never a mandate.
 export const STAGES = [
+  "General Supply",
   "Lead",
   "Qualified",
   "Engaged",
