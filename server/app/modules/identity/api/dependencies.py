@@ -27,17 +27,17 @@ from app.modules.identity.application.ports.idempotency import IdempotencyPort
 from app.modules.identity.application.ports.profiles import ProfileWriterPort
 from app.modules.identity.application.service import IdentityService
 from app.modules.identity.bootstrap import (
+    complete_idempotency_claim,
     idempotency_store,
     identity_service,
     identity_sessionmaker,
+    profile_writer,
 )
 from app.modules.identity.config import get_settings
 from app.modules.identity.domain.idempotency import Replay
 from app.modules.identity.domain.permissions import Permission
 from app.modules.identity.domain.profile import Access
 from app.modules.identity.domain.user import SignedInUser
-from app.modules.identity.persistence.idempotency_repository import complete_claim
-from app.modules.identity.persistence.profiles_repository import PostgresProfileWriter
 from app.modules.utilities.api.problems import problem
 
 logger = logging.getLogger(__name__)
@@ -154,7 +154,7 @@ class WriteContext:
             self._event(event_type, summary, detail, key=idempotency.key)
         )
         if idempotency.key is not None:
-            await complete_claim(self.session, idempotency.key, response_status)
+            await complete_idempotency_claim(self.session, idempotency.key, response_status)
 
     def _event(
         self, event_type: str, summary: str, detail: EventDetail, *, key: str | None
@@ -188,7 +188,7 @@ async def write_context(
 ) -> AsyncIterator[WriteContext]:
     """Opens the write's transaction; commits when the route returns, rolls back on an error."""
     async with sessionmaker() as session, session.begin():
-        profiles = PostgresProfileWriter(session)
+        profiles = profile_writer(session)
         yield WriteContext(
             user=user,
             core_user_id=await profiles.find_core_user_id(user),

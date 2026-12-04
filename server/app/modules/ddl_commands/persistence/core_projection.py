@@ -31,7 +31,6 @@ from app.modules.crm import (
     MirrorOutcome,
     MirrorTally,
     NoopCoreMirror,
-    SqlAlchemyCoreMirror,
     core_dual_write_enabled,
     core_mirror,
 )
@@ -361,7 +360,7 @@ async def webhook_mirror(session: AsyncSession, event: WebhookEvent) -> CoreMirr
             source="attio_webhook", content_type="application/json", body=body, external_id=digest
         )
     )
-    return SqlAlchemyCoreMirror(
+    return core_mirror(
         session,
         MirrorEvent(
             actor_kind="attio",
