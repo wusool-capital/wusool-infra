@@ -126,7 +126,7 @@ class _Children:
     """Child rows written with their parent row, under the same event."""
 
     differs: Callable[[UUID], Awaitable[bool]]
-    apply: Callable[[UUID], Awaitable[None]]
+    apply: Callable[[UUID, UUID], Awaitable[None]]
 
 
 # What the public mirror methods take: one record, or an Attio id plus a name.
@@ -264,7 +264,7 @@ class SqlAlchemyCoreMirror:
                 stats_plan = await self._stats_plan(stats, row_id)
                 event_id = await self._record(entity, "synced", links_for(row_id), row_id)
                 if children is not None:
-                    await children.apply(row_id)
+                    await children.apply(row_id, event_id)
                 await apply_links(self._session, plans, event_id=event_id)
                 await self._apply_stats(stats_plan, event_id)
                 return MirrorOutcome.WRITTEN
@@ -297,7 +297,7 @@ class SqlAlchemyCoreMirror:
                 {**params, "_id": found},
             )
         if children is not None and children_changed:
-            await children.apply(found)
+            await children.apply(found, event_id)
         await apply_links(self._session, plans, event_id=event_id)
         await self._apply_stats(stats_plan, event_id)
         return MirrorOutcome.WRITTEN
@@ -471,6 +471,49 @@ class SqlAlchemyCoreMirror:
         )
         return {row[0] for row in rows}
 
+    async def _child_list(
+        self, table: str, column: str, parent_column: str, parent_id: UUID
+    ) -> list[str]:
+        """A parent's child values, primary first, as the change record shows them."""
+        rows = await self._session.execute(
+            text(
+                f"SELECT {column}::text FROM core.{table} "  # noqa: S608
+                f"WHERE {parent_column} = :parent ORDER BY is_primary DESC, {column}"
+            ),
+            {"parent": parent_id},
+        )
+        return [str(r[0]) for r in rows]
+
+    async def _record_list_change(
+        self,
+        event_id: UUID,
+        table_name: str,
+        record_id: UUID,
+        field_code: str,
+        before: list[str],
+        after: list[str],
+    ) -> None:
+        # Child rows have no trigger (go-live plan DDL), so the parent records the change.
+        before, after = before[:1] + sorted(before[1:]), after[:1] + sorted(after[1:])
+        if before == after:
+            return
+        await self._session.execute(
+            text(
+                "INSERT INTO audit.record_changes "
+                "(event_id, table_name, record_id, field_code, old_value, new_value) "
+                "VALUES (:event_id, :table_name, :record_id, :field_code, :old, :new) "
+                "ON CONFLICT DO NOTHING"
+            ),
+            {
+                "event_id": event_id,
+                "table_name": table_name,
+                "record_id": record_id,
+                "field_code": field_code,
+                "old": ",".join(before),
+                "new": ",".join(after),
+            },
+        )
+
     def _domain_children(self, domains: tuple[str, ...]) -> _Children:
         async def wanted(org_id: UUID) -> list[str]:
             claimed = await self._claimed_elsewhere(
@@ -491,8 +534,11 @@ class SqlAlchemyCoreMirror:
             desired = {(d, i == 0) for i, d in enumerate(await wanted(org_id))}
             return {(row[0], row[1]) for row in current} != desired
 
-        async def apply(org_id: UUID) -> None:
+        async def apply(org_id: UUID, event_id: UUID) -> None:
             domains_now = await wanted(org_id)
+            before = await self._child_list(
+                "organization_domains", "domain", "organization_id", org_id
+            )
             await self._session.execute(
                 text(
                     "DELETE FROM core.organization_domains WHERE organization_id = :org_id "
@@ -520,6 +566,9 @@ class SqlAlchemyCoreMirror:
                     ),
                     {"org_id": org_id, "domain": domain, "is_primary": index == 0},
                 )
+            await self._record_list_change(
+                event_id, "core.organizations", org_id, "domains", before, domains_now
+            )
 
         return _Children(differs=differs, apply=apply)
 
@@ -543,8 +592,9 @@ class SqlAlchemyCoreMirror:
             desired = {(e, i == 0) for i, e in enumerate(await wanted(person_id))}
             return {(row[0], row[1]) for row in current} != desired
 
-        async def apply(person_id: UUID) -> None:
+        async def apply(person_id: UUID, event_id: UUID) -> None:
             emails_now = await wanted(person_id)
+            before = await self._child_list("person_emails", "email", "person_id", person_id)
             await self._session.execute(
                 text(
                     "DELETE FROM core.person_emails WHERE person_id = :person_id "
@@ -571,6 +621,9 @@ class SqlAlchemyCoreMirror:
                     ),
                     {"person_id": person_id, "email": email, "is_primary": index == 0},
                 )
+            await self._record_list_change(
+                event_id, "core.people", person_id, "emails", before, emails_now
+            )
 
         return _Children(differs=differs, apply=apply)
 

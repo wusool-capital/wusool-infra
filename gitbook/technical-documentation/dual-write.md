@@ -29,8 +29,7 @@ to `0`.
 | Website lead tools | Name-only organization and person rows, so their links resolve |
 | WusoolScribe meetings and notes | Meetings (only with a desktop install ID), and notes |
 
-Interaction rows are not mirrored, but their rollups are: the last and next interaction
-on each organization, person and deal. Changes from the Engine,
+Interaction rows are not mirrored, but their rollups are. Changes from the Engine,
 Slack, MCP and the interactions engine reach `core` through the Attio webhook.
 Those writes go to Attio first.
 
@@ -101,10 +100,11 @@ value changes, and each change is recorded against the record.
 ## Events
 
 Each core change is recorded in `audit.events` as `<entity>.synced` or
-`<entity>.removed`, with its source. A webhook delivery keeps its raw body in
-`audit.raw_inputs`, keyed on its SHA-256. Each changed row gets its own event, so
-every record's history shows when it was created and changed. The event key joins
-the delivery or resync batch with the row, so a redelivery or rerun adds nothing.
+`<entity>.removed`, with its source. An edit a workspace member made in Attio names
+that person; API-token and system edits show as Attio. A webhook keeps its raw body in
+`audit.raw_inputs`. Each changed row gets its own event, keyed on the delivery or batch
+and the row, so a rerun adds nothing. Email and domain changes are recorded on the
+parent, like links.
 
 ## The core gap report
 
