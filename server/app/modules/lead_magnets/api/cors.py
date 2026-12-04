@@ -23,6 +23,7 @@ LEAD_MAGNET_POST_PATHS = frozenset(
         "/submit-lead",
         "/readiness/score",
         "/benchmark",
+        "/refer",
     }
 )
 _PREFLIGHT_MAX_AGE = "600"
