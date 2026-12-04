@@ -12,6 +12,7 @@ for current production evidence and open handover items.
 
 ### Added
 
+- The audit log names who made an edit in Attio. A workspace member's change is recorded as that person; API-token and system changes still show as Attio. Email and domain changes are recorded on their person or organization, and `core.users` keeps field history (engine 0021).
 - Two material cards for mandates, Deal memo and Buyer universe, so the backfill can carry Attio's deal memo and buyer universe flags (engine 0020).
 
 ### Changed

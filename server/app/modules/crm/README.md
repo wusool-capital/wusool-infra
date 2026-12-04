@@ -112,6 +112,8 @@ in the caller's transaction, after the public write:
   `ref` data that is not seeded, or any other database error is skipped and counted, and the
   public write still commits. Skip codes are `ref_missing:<table>`, `parent_missing:<parent>`,
   `owner_missing`, `invalid_value`, `constraint_violation` and `database_error`.
+- Email and domain changes are recorded on the parent person or organization in
+  `audit.record_changes` (field `emails` or `domains`, primary first), as link changes are.
 - The app role `wusool_app` may delete only where a migration grants it. A new core delete
   needs that grant; `tests/integration/test_core_mirror_app_role.py` fails without it.
 - A deal whose stage title is a status (On Hold, Passed, Lost, Failed) takes that status and

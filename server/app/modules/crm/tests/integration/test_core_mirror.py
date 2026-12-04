@@ -490,6 +490,75 @@ async def test_person_emails_follow_the_person_and_drop_collisions(
     assert owners == [first]
 
 
+async def _list_changes(session: AsyncSession, table: str, field: str) -> list[tuple[str, str]]:
+    rows = await session.execute(
+        text(
+            "SELECT coalesce(old_value, ''), new_value FROM audit.record_changes "
+            "WHERE table_name = :t AND field_code = :f ORDER BY id"
+        ),
+        {"t": table, "f": field},
+    )
+    return [(str(r[0]), str(r[1])) for r in rows]
+
+
+async def test_a_changed_email_list_is_recorded_on_the_person(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    person = f"person-{uuid.uuid4()}"
+    a, b, c = (f"{tag}-{uuid.uuid4().hex}@acme.com" for tag in ("a", "b", "c"))
+    await core_mirror(db_session, _event()).upsert_person(
+        CorePerson(attio_record_id=person, full_name="P", emails=(a, b))
+    )
+    await core_mirror(db_session, _event()).upsert_person(
+        CorePerson(attio_record_id=person, full_name="P", emails=(a, c))
+    )
+    await core_mirror(db_session, _event()).upsert_person(
+        CorePerson(attio_record_id=person, full_name="P", emails=(a, c))
+    )
+
+    changes = await _list_changes(db_session, "core.people", "emails")
+    assert changes[-2:] == [("", f"{a},{b}"), (f"{a},{b}", f"{a},{c}")]
+
+
+async def test_a_changed_domain_list_is_recorded_on_the_organization(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    org = f"org-{uuid.uuid4()}"
+    first, second = (f"{tag}{uuid.uuid4().hex[:10]}.com" for tag in ("first", "second"))
+    await core_mirror(db_session, _event()).upsert_organization(
+        CoreOrganization(attio_record_id=org, name="Org", domains=(first,))
+    )
+    await core_mirror(db_session, _event()).upsert_organization(
+        CoreOrganization(attio_record_id=org, name="Org", domains=(second, first))
+    )
+
+    changes = await _list_changes(db_session, "core.organizations", "domains")
+    assert changes[-2:] == [("", first), (first, f"{second},{first}")]
+
+
+async def test_a_user_change_keeps_its_field_history(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    member = f"member-{uuid.uuid4()}"
+    email = f"{uuid.uuid4().hex}@acme.com"
+    user = CoreUser(attio_workspace_member_id=member, email=email, full_name="Old", is_active=True)
+    await core_mirror(db_session, _event()).upsert_user(user)
+    await core_mirror(db_session, _event()).upsert_user(
+        CoreUser(attio_workspace_member_id=member, email=email, full_name="New", is_active=True)
+    )
+
+    rows = await db_session.execute(
+        text(
+            "SELECT c.old_value, c.new_value FROM audit.record_changes c "
+            "JOIN core.users u ON u.id = c.record_id "
+            "WHERE c.table_name = 'core.users' AND c.field_code = 'full_name' "
+            "AND u.attio_workspace_member_id = :m"
+        ),
+        {"m": member},
+    )
+    assert [tuple(r) for r in rows] == [("Old", "New")]
+
+
 async def _seed_link_refs(session: AsyncSession, prefix: str) -> None:
     """Two sectors, a global geography, and the Attio titles that map to them."""
     await session.execute(

@@ -17,6 +17,7 @@ from app.modules.crm import (
     CoreBuyerRole,
     CoreOrganization,
     CorePerson,
+    CoreUser,
     MirrorEvent,
     MirrorOutcome,
     MirrorTally,
@@ -646,3 +647,61 @@ async def test_a_core_write_the_database_refuses_still_commits_the_public_row(
             text("SELECT count(*) FROM core.people WHERE attio_record_id = :k"), {"k": person_id}
         )
         assert core.scalar_one() == 0
+
+
+@pytest.mark.parametrize(
+    ("actor_type", "known_member", "expected_kind"),
+    [
+        pytest.param("workspace-member", True, "user", id="known member"),
+        pytest.param("workspace-member", False, "attio", id="unknown member"),
+        pytest.param("api-token", True, "attio", id="api token"),
+    ],
+)
+async def test_a_webhook_event_names_the_member_who_edited_in_attio(
+    monkeypatch: pytest.MonkeyPatch,
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+    dual_write_on: None,
+    actor_type: str,
+    known_member: bool,
+    expected_kind: str,
+) -> None:
+    monkeypatch.setattr(upsert, "get_sessionmaker", lambda: db_sessionmaker)
+    member = f"member-{uuid.uuid4()}"
+    if known_member:
+        async with db_sessionmaker() as session:
+            await core_mirror(
+                session, MirrorEvent(actor_kind="system", source="engine")
+            ).upsert_user(
+                CoreUser(
+                    attio_workspace_member_id=member,
+                    email=f"{uuid.uuid4().hex}@acme.com",
+                    full_name="Editor",
+                    is_active=True,
+                )
+            )
+            await session.commit()
+    org_id = f"org-{uuid.uuid4()}"
+    client = _Client(
+        {f"/objects/organizations/records/{org_id}": {"data": _org_record(org_id, "Attributed")}}
+    )
+    event = WebhookEvent(
+        event_type="record.updated",
+        actor=WebhookActor(type=actor_type, id=member),
+        raw=f'{{"nonce":"{uuid.uuid4()}"}}'.encode(),
+    )
+
+    await upsert.sync_organization(client, org_id, event)
+
+    async with db_sessionmaker() as session:
+        row = (
+            await session.execute(
+                text(
+                    "SELECT e.actor_kind, u.attio_workspace_member_id FROM audit.events e "
+                    "JOIN core.organizations o ON o.id = e.organization_id "
+                    "LEFT JOIN core.users u ON u.id = e.actor_user_id "
+                    "WHERE o.attio_record_id = :k"
+                ),
+                {"k": org_id},
+            )
+        ).one()
+    assert tuple(row) == (expected_kind, member if expected_kind == "user" else None)
