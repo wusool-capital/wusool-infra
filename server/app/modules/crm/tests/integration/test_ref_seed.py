@@ -59,6 +59,8 @@ LIVE_ORGANIZATION_TYPES = (
     "Association",
     "Multi-Family Office",
     "Roll",
+    "Advisory",
+    "Sovereign Wealth Fund",
 )  # fmt: skip
 LIVE_STAGE_FOCUS = (
     "Ideation", "Pre-Seed", "Seed", "Series A", "Series B", "Series C", "Acquisition",
