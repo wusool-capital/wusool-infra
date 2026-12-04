@@ -46,12 +46,6 @@ async def test_buyer_reads_do_not_contact_and_type_from_core(db_session: AsyncSe
         {"org": org_id},
     )
     await db_session.execute(
-        text(
-            "INSERT INTO ref.organization_types (code, label) "
-            "VALUES ('family_office', 'Family office')"
-        )
-    )
-    await db_session.execute(
         text("INSERT INTO core.organization_types VALUES (:org, 'family_office')"),
         {"org": org_id},
     )
@@ -60,7 +54,7 @@ async def test_buyer_reads_do_not_contact_and_type_from_core(db_session: AsyncSe
     without_core = await _repo(db_session).buyer(str(plain.id))
     page = await _repo(db_session).buyers_page(BuyerFilters(), None, 10)
 
-    assert found is not None and (found.do_not_contact, found.type) == (True, "Family office")
+    assert found is not None and (found.do_not_contact, found.type) == (True, "Family Office")
     assert without_core is not None
     assert (without_core.do_not_contact, without_core.type) == (False, None)
     by_id = {row.id: row for row in page.rows}

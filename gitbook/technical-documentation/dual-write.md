@@ -55,9 +55,9 @@ reference data. So are a buyer role's target regions, countries and sector, and 
 role's sectors. Each link holds a reference code, not an Attio title.
 
 A title becomes a code through the Attio option map in the reference data. Geographies also
-match country and region names. The reference data is seeded separately, so until then these
-links stay empty and each unmatched title is counted as skipped. Once it is seeded, the next
-sync fills the links, with no change to the code.
+match country and region names. The reference data is seeded by migration `a7d31e9c5f04`, so
+the links fill on the next sync. A title the seed does not map stays empty and is counted as
+skipped. Mandates land the same way: their stage titles resolve through the seeded stage map.
 
 A changed set replaces the old links, and the organization or role records the change as one
 event. An unchanged set writes nothing.
