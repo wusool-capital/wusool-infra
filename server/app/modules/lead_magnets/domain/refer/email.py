@@ -1,5 +1,6 @@
 """Referral-partner confirmation and internal-notice email content."""
 
+from app.modules.lead_magnets.domain.shared.book_call import calendar_url
 from app.modules.lead_magnets.domain.shared.email_content import (
     EmailContent,
     ReplyDraft,
@@ -17,12 +18,12 @@ _REPLY = ReplyDraft(
     confirmation_subject=_CONFIRMATION_SUBJECT,
     thank_you="Thank you for getting in touch about referring to Wusool Capital.",
     purpose="talk through how a referral partnership would work",
+    booking_url=calendar_url("refer"),
 )
 _TYPE_LABELS = {"register": "Register as a partner", "introduce": "Introduce a business"}
 
 
 def build_confirmation(payload: JsonObject, cta_href: str) -> EmailContent:
-    # The link is unused: a referrer is not booking a call, so no CTA is rendered.
     if ReferPayload.model_validate(payload).type == "introduce":
         sub = "A member of our team will contact you about the business you introduced."
         body = (
@@ -38,7 +39,12 @@ def build_confirmation(payload: JsonObject, cta_href: str) -> EmailContent:
     return EmailContent(
         subject=_CONFIRMATION_SUBJECT,
         html=render_confirmation_shell(
-            tag="Referral Partner", heading="We've got it.", sub=sub, body=body
+            tag="Referral Partner",
+            heading="We've got it.",
+            sub=sub,
+            body=body,
+            cta_text="Book a Call",
+            cta_href=cta_href,
         ),
     )
 

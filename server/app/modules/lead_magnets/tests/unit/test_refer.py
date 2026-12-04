@@ -173,7 +173,7 @@ async def test_a_referral_writes_nothing_to_attio() -> None:
     assert await writer.write(tool="refer", payload=_body(), ai={}) == SubjectRefs()
 
 
-def test_the_confirmation_has_its_own_copy_per_type_and_no_booking_link() -> None:
+def test_the_confirmation_has_its_own_copy_per_type_and_a_book_a_call_link() -> None:
     register = build_confirmation_email("refer", _body())
     introduce = build_confirmation_email("refer", _body(type="introduce", owner_consent=True))
 
@@ -181,8 +181,8 @@ def test_the_confirmation_has_its_own_copy_per_type_and_no_booking_link() -> Non
     assert "referral" in register.html and "introduced" in introduce.html
     assert register.html != introduce.html
     for email in (register, introduce):
-        assert "Book a Call" not in email.html
-        assert "calendar.app.google" not in email.html
+        assert "Book a Call" in email.html
+        assert "https://calendar.app.google/UfXxu6dBkZ8wjhnT6" in email.html
 
 
 def test_the_internal_notice_carries_the_form_details_and_page_source() -> None:
@@ -230,5 +230,13 @@ def test_an_exact_retry_returns_the_run_without_emailing_or_counting_again(clien
     assert world.events == []
 
 
-def test_no_book_call_redirect_exists_for_referrals(client) -> None:
-    assert client.get("/go/book-call/refer", follow_redirects=False).status_code == 404
+def test_the_referral_book_call_link_goes_to_the_seller_calendar_and_is_counted(
+    client, world
+) -> None:
+    response = client.get("/go/book-call/refer?sid=page-load-1", follow_redirects=False)
+
+    assert response.status_code == 302
+    assert response.headers["location"] == "https://calendar.app.google/UfXxu6dBkZ8wjhnT6"
+    assert [(e.event, e.tool, e.submission_id) for e in world.events] == [
+        ("book_call_clicked", "refer", "page-load-1")
+    ]

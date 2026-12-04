@@ -63,19 +63,16 @@ class ReplyDraft:
     confirmation_subject: str
     thank_you: str
     purpose: str
-    booking_url: str | None = None
+    booking_url: str
 
 
 def _reply_href(email: str, first_name: str, draft: ReplyDraft) -> str:
     greeting = f"Hi {first_name}," if first_name else "Hi,"
-    if draft.booking_url:
-        ask = f" You can book a time here:\n{draft.booking_url}\n\nOr reply with"
-    else:
-        ask = " Please reply with"
     body = (
         f"{greeting}\n\n{draft.thank_you} It's great to hear from you.\n\n"
-        f"I'd welcome a short call to {draft.purpose}.{ask} "
-        "a few times that work for you, and I'll confirm one.\n\n"
+        f"I'd welcome a short call to {draft.purpose}. You can book a time here:\n"
+        f"{draft.booking_url}\n\n"
+        "Or reply with a few times that work for you, and I'll confirm one.\n\n"
         "Warm regards,\nThe Wusool Capital team"
     )
     subject = quote(f"Re: {draft.confirmation_subject}", safe="")
@@ -113,24 +110,8 @@ def format_consent(value: bool | None) -> str:
 
 
 def render_confirmation_shell(
-    *,
-    tag: str,
-    heading: str,
-    sub: str,
-    body: str,
-    cta_text: str | None = None,
-    cta_href: str | None = None,
+    *, tag: str, heading: str, sub: str, body: str, cta_text: str, cta_href: str
 ) -> str:
-    # Referral confirmations carry no booking link, so the CTA block is optional.
-    cta = (
-        '<p style="font-family:Inter,sans-serif;font-size:13px;color:#666666;margin:0 0 14px 0;">'
-        "Prefer to schedule a call now?</p>"
-        f'<a href="{cta_href}" style="display:inline-block;background-color:#000000;color:#ffffff;'
-        "font-family:Inter,sans-serif;font-size:13px;font-weight:700;text-decoration:none;"
-        f'padding:12px 24px;border-radius:6px;">{cta_text}</a>'
-        if cta_text and cta_href
-        else ""
-    )
     return f"""<!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
 <body style="margin:0;padding:0;background-color:#f2f2f2;font-family:Inter,sans-serif;">
@@ -146,7 +127,8 @@ def render_confirmation_shell(
 <p style="font-family:Inter,sans-serif;font-size:22px;font-weight:700;color:#000000;margin:0 0 6px 0;line-height:1.3;">{heading}</p>
 <p style="font-family:Inter,sans-serif;font-size:14px;color:#666666;margin:0 0 28px 0;">{sub}</p>
 <p style="font-family:Inter,sans-serif;font-size:14px;color:#333333;line-height:1.8;margin:0 0 32px 0;">{body}</p>
-{cta}
+<p style="font-family:Inter,sans-serif;font-size:13px;color:#666666;margin:0 0 14px 0;">Prefer to schedule a call now?</p>
+<a href="{cta_href}" style="display:inline-block;background-color:#000000;color:#ffffff;font-family:Inter,sans-serif;font-size:13px;font-weight:700;text-decoration:none;padding:12px 24px;border-radius:6px;">{cta_text}</a>
 </td></tr>
 <tr><td style="padding:20px 36px;border-top:1px solid #eeeeee;background-color:#fafafa;">
 <p style="font-family:Inter,sans-serif;font-size:12px;color:#999999;margin:0;">Wusool Capital - M&amp;A Advisory, UAE &amp; GCC</p>

@@ -22,8 +22,8 @@ is not a seller, so the row never reaches the seller write.
 | `owner_consent` | Must be true when `type` is `introduce` |
 | `privacy` | Must be true |
 
-The submitter gets a confirmation, with its own copy for each type and no
-Book a Call link. The team gets a notice with the form details and page
+The submitter gets a confirmation, with its own copy for each type and a
+Book a Call link to the seller calendar. The team gets a notice with the form details and page
 source, sent to the `LEAD_MAGNET_EMAIL_TO` list shared by every tool.
 
 `refer` is also a PostHog lead tool, so each submission counts as a
