@@ -51,24 +51,12 @@ async def _scalar(session: AsyncSession, sql: str, **params: str) -> int:
 
 
 async def _seed_ref_stage(session: AsyncSession, title: str) -> None:
-    """A stage, the `active` status a deal defaults to, and the stage title that maps to it."""
-    await session.execute(
-        text(
-            "INSERT INTO ref.mandate_stages (code, label, position, phase) "
-            "VALUES ('test_stage', 'Test stage', 1, 'opportunity')"
-        )
-    )
-    await session.execute(
-        text(
-            "INSERT INTO ref.mandate_statuses (code, label) VALUES ('active', 'Active') "
-            "ON CONFLICT (code) DO NOTHING"
-        )
-    )
+    """A unique stage title that maps to the seeded `lead` stage (status defaults to active)."""
     await session.execute(
         text(
             "INSERT INTO ref.attio_stage_map "
             "(attio_stage_title, stage_code, status_code, is_canonical) "
-            "VALUES (:title, 'test_stage', NULL, true)"
+            "VALUES (:title, 'lead', NULL, false)"
         ),
         {"title": title},
     )
@@ -251,7 +239,7 @@ async def test_buyer_role_is_skipped_without_its_organization(
     assert str(mirror.tally.lines()[0].reason) == "parent_missing:organization"
 
 
-async def test_mandate_is_skipped_while_ref_is_empty(
+async def test_mandate_is_skipped_when_its_stage_is_unmapped(
     db_session: AsyncSession, dual_write_on: None
 ) -> None:
     owner = f"member-{uuid.uuid4()}"
@@ -315,8 +303,7 @@ async def test_mandate_lands_once_ref_is_seeded(
     assert (
         await _scalar(
             db_session,
-            "SELECT count(*) FROM core.mandates "
-            "WHERE attio_record_id = :k AND stage_code = 'test_stage'",
+            "SELECT count(*) FROM core.mandates WHERE attio_record_id = :k AND stage_code = 'lead'",
             k=deal,
         )
         == 1
@@ -478,7 +465,7 @@ async def _seed_link_refs(session: AsyncSession, prefix: str) -> None:
     )
 
 
-async def test_links_are_counted_while_ref_is_empty_and_the_parent_still_writes(
+async def test_links_are_counted_for_unmapped_titles_and_the_parent_still_writes(
     db_session: AsyncSession, dual_write_on: None
 ) -> None:
     attio_id = f"org-{uuid.uuid4()}"
@@ -489,7 +476,7 @@ async def test_links_are_counted_while_ref_is_empty_and_the_parent_still_writes(
             attio_record_id=attio_id,
             name="Unseeded",
             types=("VC",),
-            sector_focus=("Fintech",),
+            sector_focus=("Unmapped sector",),
         )
     )
 
