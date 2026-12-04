@@ -665,6 +665,7 @@
       "items": [
         "Attio is the CRM of record and is written first",
         "PostgreSQL mirrors it via webhook and nightly resync",
+        "With the dual write on, each Attio change also fills the core schema in the same transaction, and every write is logged as an audit event; a nightly gap report checks core against the public tables",
         "Interaction metadata (headers and subjects, never bodies) is kept 12 months; the engine writes the computed fields to Attio first, then records them in PostgreSQL",
         "The benchmark peer dataset lives only in PostgreSQL; advisors edit it from Claude and the public benchmark scores against it"
       ]

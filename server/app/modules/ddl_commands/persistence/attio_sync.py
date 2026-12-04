@@ -67,6 +67,20 @@ from app.modules.ddl_commands.persistence.attio_sync_types import (
     PersonParams,
     SellerRoleParams,
 )
+from app.modules.ddl_commands.persistence.core_projection import (
+    BatchMirror,
+    CoreRecord,
+    mirror_for_batch,
+    project_buyer_role,
+    project_mandate,
+    project_note,
+    project_organization,
+    project_person,
+    project_seller_role,
+    project_user,
+    webhook_mirror,
+    write_core,
+)
 from app.modules.ddl_commands.persistence.database import get_sessionmaker
 from app.modules.utilities.domain.json_types import JsonObject
 from app.modules.utilities.domain.retry import retry_with_backoff
@@ -166,11 +180,12 @@ _USER_UPSERT = text(
 )
 
 
-async def sync_all_users(client: AttioClientProtocol) -> int:
+async def sync_all_users(client: AttioClientProtocol, batch: BatchMirror | None = None) -> int:
     response = await get_with_retry(client, "/workspace_members")
     members = response.get("data", [])
     count = 0
     async with get_sessionmaker()() as session:
+        mirror = mirror_for_batch(session, batch)
         for m in members:
             mid = str(
                 (m.get("id") or {}).get("workspace_member_id")
@@ -196,6 +211,15 @@ async def sync_all_users(client: AttioClientProtocol) -> int:
                     "active": not bool(m.get("is_suspended")),
                     "raw_attio": _j(m),
                 },
+            )
+            await write_core(
+                mirror,
+                project_user(
+                    attio_workspace_member_id=mid,
+                    name=name,
+                    email=m.get("email_address"),
+                    is_active=not bool(m.get("is_suspended")),
+                ),
             )
             count += 1
         await session.commit()
@@ -357,6 +381,7 @@ async def sync_organization(
     params = _organization_params(fetched["data"])
     async with get_sessionmaker()() as session:
         await session.execute(_ORG_UPSERT, _for_text_sql("organizations", params))
+        await write_core(await webhook_mirror(session, event), project_organization(params))
         await _log_activity(
             session,
             event,
@@ -378,6 +403,7 @@ async def delete_organization(record_id: str, event: WebhookEvent) -> None:
                 {"attio_id": record_id},
             )
         ).scalar_one_or_none()
+        await (await webhook_mirror(session, event)).remove_organization(record_id)
         if removed is not None:
             await _log_activity(
                 session,
@@ -503,6 +529,7 @@ async def sync_person(client: AttioClientProtocol, record_id: str, event: Webhoo
     params = _person_params(fetched["data"])
     async with get_sessionmaker()() as session:
         await session.execute(_PERSON_UPSERT, _for_text_sql("person", params))
+        await write_core(await webhook_mirror(session, event), project_person(params))
         await _log_activity(
             session,
             event,
@@ -524,6 +551,7 @@ async def delete_person(record_id: str, event: WebhookEvent) -> None:
                 {"attio_id": record_id},
             )
         ).scalar_one_or_none()
+        await (await webhook_mirror(session, event)).remove_person(record_id)
         if removed is not None:
             await _log_activity(
                 session,
@@ -701,6 +729,7 @@ async def sync_deal(client: AttioClientProtocol, record_id: str, event: WebhookE
         # Locked read of the old stage, so a concurrent approval cannot double-record.
         previous_stage = await stages.current_stage(params["attio_id"])
         await session.execute(_DEAL_UPSERT, _for_text_sql("deals", params))
+        await write_core(await webhook_mirror(session, event), project_mandate(params))
         await stages.record_change(
             deal_attio_id=params["attio_id"],
             previous_stage=previous_stage,
@@ -730,6 +759,7 @@ async def delete_deal(record_id: str, event: WebhookEvent) -> None:
                 {"attio_id": record_id},
             )
         ).scalar_one_or_none()
+        await (await webhook_mirror(session, event)).remove_mandate(record_id)
         if removed is not None:
             await _log_activity(
                 session,
@@ -955,10 +985,12 @@ async def sync_buyer_role(client: AttioClientProtocol, entry_id: str, event: Web
     reconciled = await _reconcile_active_entry(client, "buyer_role", siblings)
     async with get_sessionmaker()() as session:
         triggering_row_id = None
+        mirror = await webhook_mirror(session, event)
         for entry, is_active in reconciled:
             params = _buyer_role_params(org_id, entry, is_active=is_active)
             result = await session.execute(_BUYER_ROLE_UPSERT, _for_text_sql("buyer_roles", params))
             row_id = result.scalar_one()
+            await write_core(mirror, project_buyer_role(params))
             if v.entry_id(entry) == entry_id:
                 triggering_row_id = row_id
         await _log_activity(
@@ -993,6 +1025,7 @@ async def delete_buyer_role(entry_id: str, event: WebhookEvent) -> None:
                 {"legacy_entry_id": entry_id},
             )
         ).scalar_one_or_none()
+        await (await webhook_mirror(session, event)).remove_buyer_role(entry_id)
         if removed_id is not None:
             await _log_activity(
                 session,
@@ -1188,12 +1221,14 @@ async def sync_seller_role(client: AttioClientProtocol, entry_id: str, event: We
     reconciled = await _reconcile_active_entry(client, "seller_role", siblings)
     async with get_sessionmaker()() as session:
         triggering_row_id = None
+        mirror = await webhook_mirror(session, event)
         for entry, is_active in reconciled:
             params = _seller_role_params(org_id, entry, is_active=is_active)
             result = await session.execute(
                 _SELLER_ROLE_UPSERT, _for_text_sql("seller_roles", params)
             )
             row_id = result.scalar_one()
+            await write_core(mirror, project_seller_role(params))
             if v.entry_id(entry) == entry_id:
                 triggering_row_id = row_id
         await _log_activity(
@@ -1221,6 +1256,7 @@ async def delete_seller_role(entry_id: str, event: WebhookEvent) -> None:
                 {"legacy_entry_id": entry_id},
             )
         ).scalar_one_or_none()
+        await (await webhook_mirror(session, event)).remove_seller_role(entry_id)
         if removed_id is not None:
             await _log_activity(
                 session,
@@ -1305,6 +1341,7 @@ async def sync_note(client: AttioClientProtocol, record_id: str, event: WebhookE
     params = _note_params(fetched["data"])
     async with get_sessionmaker()() as session:
         await session.execute(_NOTE_UPSERT, params)
+        await write_core(await webhook_mirror(session, event), project_note(params))
         await _log_activity(
             session,
             event,
@@ -1331,6 +1368,7 @@ async def delete_note(record_id: str, event: WebhookEvent) -> None:
                 {"id": record_id},
             )
         ).scalar_one_or_none()
+        await (await webhook_mirror(session, event)).remove_note(record_id)
         if removed is not None:
             await _log_activity(
                 session,
@@ -1497,12 +1535,18 @@ def _buyer_role_batch_params(
     return params
 
 
-async def _upsert_batch(model: SyncModel, rows: list[JsonObject]) -> dict[str, JsonObject]:
+async def _upsert_batch(
+    model: SyncModel,
+    rows: list[JsonObject],
+    cores: list[CoreRecord | None],
+    batch: BatchMirror | None,
+) -> dict[str, JsonObject]:
     """Batch-upserts `rows` for `model` in one round trip and returns
     `{conflict_key: raw_attio_as_written}`, built from the same statement's
     `RETURNING` clause -- for the caller's content-consistency check.
     Compare by key, never by list position: Postgres does not guarantee
-    `RETURNING` preserves multi-row `VALUES` input order.
+    `RETURNING` preserves multi-row `VALUES` input order. The core mirror
+    writes in the same transaction, so a batch lands in both schemas or neither.
     """
     if not rows:
         return {}
@@ -1533,12 +1577,21 @@ async def _upsert_batch(model: SyncModel, rows: list[JsonObject]) -> dict[str, J
     async with get_sessionmaker()() as session:
         result = await session.execute(stmt)
         returned = {row[0]: row[1] for row in result}
+        mirror = mirror_for_batch(session, batch)
+        for core in cores:
+            if core is not None:
+                await write_core(mirror, core)
         await session.commit()
         return returned
 
 
 async def upsert_batch_with_retry(
-    model: SyncModel, rows: list[JsonObject], page_label: str = ""
+    model: SyncModel,
+    rows: list[JsonObject],
+    page_label: str = "",
+    *,
+    cores: list[CoreRecord] | None = None,
+    batch: BatchMirror | None = None,
 ) -> tuple[int, int, dict[str, JsonObject]]:
     """Batches `rows` for `model`; on a transient DB error, retries the
     whole batch with backoff; on any other error (e.g. one malformed row),
@@ -1551,6 +1604,7 @@ async def upsert_batch_with_retry(
     """
     conflict_col = _CONFLICT_COL[model]
     table_name = _MODEL_TABLE[model]
+    core_rows: list[CoreRecord | None] = list(cores) if cores is not None else [None] * len(rows)
 
     def _log_retry(attempt: int, exc: Exception, delay: float) -> None:
         _logger.warning(
@@ -1564,7 +1618,7 @@ async def upsert_batch_with_retry(
 
     try:
         returned = await retry_with_backoff(
-            lambda: _upsert_batch(model, rows),
+            lambda: _upsert_batch(model, rows, core_rows, batch),
             is_retryable=lambda exc: isinstance(exc, OperationalError),
             max_attempts=3,
             delay_seconds=lambda attempt: min(30, 5 * attempt),
@@ -1583,9 +1637,11 @@ async def upsert_batch_with_retry(
     ok = failed = 0
     single_stmt = _MODEL_UPSERT_SQL[model]
     async with get_sessionmaker()() as session:
-        for row in rows:
+        for row, core in zip(rows, core_rows, strict=True):
             try:
                 await session.execute(single_stmt, _for_text_sql(table_name, row))
+                if core is not None:
+                    await write_core(mirror_for_batch(session, batch), core)
                 await session.commit()
                 ok += 1
             except Exception:

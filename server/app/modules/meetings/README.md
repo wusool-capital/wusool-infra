@@ -138,6 +138,11 @@ Scribe install (a device, not a person). They are anchored on
 the meeting's organization, or on the meeting itself when it has none, and are
 written through `app.modules.activities` on the same session as the meeting.
 
+The same writes also mirror into the `core` schema through the crm core mirror, in
+the same transaction. A meeting goes to `comms.meetings`, keyed on its install and
+recording id, so a meeting without an install id is not mirrored. Each note goes to
+`core.notes`, and each delete marks its row removed.
+
 ## Setup
 
 Config comes from the repo-root `server/.env` (see `.env.example` there).

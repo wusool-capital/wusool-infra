@@ -17,6 +17,7 @@ from fastapi import FastAPI
 
 from app.modules.crm import router as crm_router
 from app.modules.engine import router as engine_router
+from app.modules.identity import router as identity_router
 from app.modules.matching_engine.api.http.auth_routes import router as auth_router
 from app.modules.matching_engine.api.http.routes import router
 
@@ -24,6 +25,7 @@ from app.modules.matching_engine.api.http.routes import router
 def build_app(name: str) -> FastAPI:
     if name == "engine":
         app = FastAPI(title="Wusool Engine API", version="1")
+        app.include_router(identity_router)
         app.include_router(crm_router)
         app.include_router(engine_router)
         return app

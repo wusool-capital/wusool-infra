@@ -8,8 +8,11 @@ from pydantic import ValidationError
 from app.modules.crm.api.schemas import SellerCreate
 from app.modules.crm.application.service import CrmService
 from app.modules.crm.domain.roles import NewSeller, RoleAlreadyExistsError, SellerFilters
-from app.modules.crm.providers.ddl_commands_writer import DdlCommandsRoleWriter, seller_add_row
 from app.modules.crm.tests.unit.crm_fakes import JULES, FakeReader, FakeWriter
+from app.modules.ddl_commands.providers.crm.role_writer_adapter import (
+    DdlCommandsRoleWriter,
+    seller_add_row,
+)
 
 
 def test_a_new_seller_row_carries_only_what_was_given() -> None:

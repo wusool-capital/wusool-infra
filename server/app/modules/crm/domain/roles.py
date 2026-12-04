@@ -93,11 +93,13 @@ class BuyerRole:
     contact_ids: tuple[str, ...]
     notes: str | None
     etag: str
-    # No source column yet.
-    type: None = None
+    # The company's types; only the core tables hold them.
+    type: str | None = None
     details: tuple[Detail, ...] = ()
     # The company's sector focus, apart from the role's own `sectors` (its target vertical).
     company_sector: str | None = None
+    # Engine-owned: no Attio attribute exists, so only the core tables hold it.
+    do_not_contact: bool = False
 
 
 @dataclass(frozen=True)
@@ -122,6 +124,8 @@ class SellerRole:
     company_sector: str | None = None
     # The exact Attio appetite signal; `open_to_selling` is the Engine's three-way summary of it.
     appetite_signal: str | None = None
+    # The latest note linked to the role in `core.notes`; sellers have no notes column.
+    notes: str | None = None
 
 
 @dataclass(frozen=True)
@@ -287,13 +291,6 @@ def split_geographies(
         countries=tuple(g for g in picked if g in countries),
         unknown=tuple(g for g in picked if g not in regions and g not in countries),
     )
-
-
-@dataclass(frozen=True)
-class SignedInUser:
-    id: str
-    name: str
-    email: str
 
 
 class RoleNotFoundError(Exception):

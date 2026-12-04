@@ -92,12 +92,6 @@ class TeamMemberView(ApiModel):
     name: str
 
 
-class MeView(ApiModel):
-    id: str
-    name: str
-    email: str
-
-
 class BuyerRoleView(ApiModel):
     id: str
     name: str
@@ -118,6 +112,7 @@ class BuyerRoleView(ApiModel):
     company_sector: str | None = None
     # Filled by the single-role read only; lists leave it empty.
     details: list[DetailView] = Field(default_factory=list)
+    do_not_contact: bool = False
 
 
 class SellerRoleView(ApiModel):
@@ -134,7 +129,7 @@ class SellerRoleView(ApiModel):
     owner_id: str | None
     contact_ids: list[str]
     etag: str
-    # Sellers have no notes column yet.
+    # The latest note linked to the role in the core tables.
     notes: str | None = None
     # The role's own sector; `sector` shows the company's when the role has none.
     own_sector: str | None = None
@@ -437,18 +432,51 @@ class SellerFilterQuery(_PageQuery):
         )
 
 
+class _LookupQuery(BaseModel):
+    """The look-up box's params: a search, a cursor, a page size and a sort from a whitelist."""
+
+    model_config = ConfigDict(populate_by_name=True, frozen=True)
+
+    q: str = Field(default="", max_length=200)
+    cursor: str | None = None
+    limit: int = Field(default=25, ge=1, le=MAX_PAGE_SIZE)
+    sort: Literal["name"] = "name"
+
+
+class OrganizationQuery(_LookupQuery):
+    pass
+
+
+class PersonQuery(_LookupQuery):
+    pass
+
+
+class OrganizationView(ApiModel):
+    id: str
+    name: str
+    hq: str | None
+    website: str | None
+
+
+class PersonLookupView(ApiModel):
+    id: str
+    name: str
+    org: str
+    title: str | None
+    email: str | None
+
+
+class OrganizationPage(ApiModel):
+    rows: list[OrganizationView]
+    next_cursor: str | None
+
+
+class PersonLookupPage(ApiModel):
+    rows: list[PersonLookupView]
+    next_cursor: str | None
+
+
 BuyerQuery = Annotated[BuyerFilterQuery, Query()]
 SellerQuery = Annotated[SellerFilterQuery, Query()]
-
-
-class ProblemDetail(BaseModel):
-    """RFC 9457 problem details; `code` is stable and meant for the Engine to branch on."""
-
-    type: str = "about:blank"
-    title: str
-    status: int
-    detail: str
-    code: str
-    errors: list[str] = Field(default_factory=list)
-    # What a failed multi-step write already saved.
-    landed: list[str] = Field(default_factory=list)
+OrganizationParams = Annotated[OrganizationQuery, Query()]
+PersonParams = Annotated[PersonQuery, Query()]

@@ -26,13 +26,13 @@ from app.modules.crm.domain.roles import (
     open_to_selling,
 )
 from app.modules.crm.persistence.mappers import to_buyer, to_seller
-from app.modules.crm.providers.ddl_commands_writer import (
+from app.modules.crm.tests.unit.crm_fakes import JULES, FakeReader, FakeWriter
+from app.modules.ddl_commands.providers.crm.role_writer_adapter import (
     buyer_add_row,
     buyer_edit_row,
     seller_add_row,
     seller_edit_row,
 )
-from app.modules.crm.tests.unit.crm_fakes import JULES, FakeReader, FakeWriter
 
 
 def _service(**writer_args) -> tuple[CrmService, FakeReader, FakeWriter]:

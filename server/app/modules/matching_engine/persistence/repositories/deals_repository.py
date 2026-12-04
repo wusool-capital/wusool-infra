@@ -41,6 +41,8 @@ class DealRepository:
             },
         )
         await self._session.execute(stmt)
+        # No core write here: the approval has no owner to hand over, and the Attio
+        # webhook that follows brings the deal, with its owner, into core.
         await self._stages.record_change(
             deal_attio_id=deal.attio_id,
             previous_stage=previous_stage,

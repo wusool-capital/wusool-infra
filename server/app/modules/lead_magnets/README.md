@@ -345,6 +345,8 @@ safe in Attio regardless of whether these emails go out.
 Postgres is never written directly for entity data: the Attio→Postgres
 webhook mirror in `ddl_commands` already maps every lead-magnet and
 benchmark column, so this module writes Attio and lets the mirror follow.
+Step 5 is the one exception: it also seeds name-only organization and person rows in
+`core` through the crm core mirror, so the subject foreign keys resolve.
 
 ### No dedup, no blocking — every attempt keeps its own row
 

@@ -15,7 +15,6 @@ from app.modules.crm.domain.roles import (
     SellerFilters,
     SellerRole,
     SellersPage,
-    SignedInUser,
 )
 
 
@@ -31,8 +30,6 @@ class RolesReaderPort(Protocol):
     async def buyer(self, role_id: str) -> BuyerRole | None: ...
 
     async def seller(self, role_id: str) -> SellerRole | None: ...
-
-    async def member_by_email(self, email: str) -> SignedInUser | None: ...
 
 
 class RoleWriterPort(Protocol):

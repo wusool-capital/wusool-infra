@@ -21,10 +21,10 @@ from app.modules.crm.domain.roles import (
     SellerFilters,
     SellerRole,
     SellersPage,
-    SignedInUser,
     StaleRoleError,
     split_geographies,
 )
+from app.modules.identity.domain.user import SignedInUser
 
 MAX_PAGE_SIZE = 100
 
@@ -59,9 +59,6 @@ class CrmService:
     def __init__(self, reader: RolesReaderPort, writer: RoleWriterPort) -> None:
         self._reader = reader
         self._writer = writer
-
-    async def sign_in(self, email: str) -> SignedInUser | None:
-        return await self._reader.member_by_email(email)
 
     async def buyers(self, filters: BuyerFilters, cursor: str | None, limit: int) -> BuyersPage:
         page = await self._reader.buyers_page(filters, cursor, min(limit, MAX_PAGE_SIZE))

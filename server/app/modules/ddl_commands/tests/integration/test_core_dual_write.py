@@ -1,0 +1,450 @@
+"""The dual-write path end to end: webhook syncs, batch resync, deletion
+reconciliation and the gap report, against the real public and core schemas.
+Each test runs in a rolled-back transaction and skips without a reachable database.
+"""
+
+import uuid
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.models import Organization
+from app.modules.attio import WebhookActor, WebhookEvent
+from app.modules.crm import (
+    CoreBuyerRole,
+    CoreOrganization,
+    MirrorEvent,
+    MirrorOutcome,
+    MirrorTally,
+    core_mirror,
+)
+from app.modules.crm.config import get_settings as get_crm_settings
+from app.modules.ddl_commands.persistence import attio_sync as upsert
+from app.modules.ddl_commands.persistence.core_projection import BatchMirror, project_organization
+from app.modules.ddl_commands.scripts import attio_sync_full_resync as resync
+from app.modules.ddl_commands.scripts.core_gap_report import build_report
+
+_KEY_SQL = "SELECT count(*) FROM audit.events WHERE idempotency_key LIKE :key"
+
+
+@pytest.fixture
+def dual_write_on(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("CRM_CORE_DUAL_WRITE", "true")
+    get_crm_settings.cache_clear()
+    yield
+    get_crm_settings.cache_clear()
+
+
+def _item(**kwargs: Any) -> dict[str, Any]:
+    return {"active_until": None, **kwargs}
+
+
+def _event(event_id: str = "record.updated") -> WebhookEvent:
+    return WebhookEvent(
+        event_type="record.updated",
+        actor=WebhookActor(type="workspace-member", id="member-1"),
+        raw=f'{{"event":"{event_id}","nonce":"{uuid.uuid4()}"}}'.encode(),
+    )
+
+
+class _Client:
+    """Serves canned Attio GETs by path, and canned list pages for entries."""
+
+    def __init__(self, get_responses: dict[str, dict[str, Any]]) -> None:
+        self._get = get_responses
+        self._pages: dict[str, list[list[dict[str, Any]]]] = {}
+
+    def add_entry_pages(self, list_slug: str, pages: list[list[dict[str, Any]]]) -> None:
+        self._pages[list_slug] = pages
+
+    async def get(self, path: str) -> dict[str, Any]:
+        return self._get[path]
+
+    async def post(self, path: str, json_body: dict[str, Any]) -> dict[str, Any]:
+        pages = self._pages.get(path.split("/")[2], [])
+        index = json_body["offset"] // json_body["limit"]
+        return {"data": pages[index] if index < len(pages) else []}
+
+    async def patch(self, path: str, json_body: dict[str, Any]) -> dict[str, Any]:
+        return {}
+
+
+def _org_record(attio_id: str, name: str) -> dict[str, Any]:
+    return {
+        "id": {"record_id": attio_id},
+        "values": {"name": [_item(value=name)], "hq_country": [_item(value="AE")]},
+    }
+
+
+async def _count(session: AsyncSession, sql: str, **params: str) -> int:
+    return (await session.execute(text(sql), params)).scalar_one()
+
+
+async def test_webhook_org_and_buyer_role_land_in_both_schemas(
+    monkeypatch: pytest.MonkeyPatch,
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+    dual_write_on: None,
+) -> None:
+    monkeypatch.setattr(upsert, "get_sessionmaker", lambda: db_sessionmaker)
+    org_id, entry_id = f"org-{uuid.uuid4()}", f"entry-{uuid.uuid4()}"
+    client = _Client(
+        {
+            f"/objects/organizations/records/{org_id}": {"data": _org_record(org_id, "Zephyr")},
+            f"/lists/buyer_role/entries/{entry_id}": {
+                "data": {
+                    "id": {"entry_id": entry_id},
+                    "parent_record_id": {"record_id": org_id},
+                    "created_at": "2024-01-01T00:00:00Z",
+                    "entry_values": {"model": [_item(option={"title": "Financial"})]},
+                }
+            },
+        }
+    )
+    client.add_entry_pages(
+        "buyer_role",
+        [
+            [
+                {
+                    "id": {"entry_id": entry_id},
+                    "parent_record_id": {"record_id": org_id},
+                    "created_at": "2024-01-01T00:00:00Z",
+                    "entry_values": {"model": [_item(option={"title": "Financial"})]},
+                }
+            ]
+        ],
+    )
+    event = _event()
+
+    await upsert.sync_organization(client, org_id, event)
+    await upsert.sync_buyer_role(client, entry_id, event)
+
+    async with db_sessionmaker() as session:
+        assert (
+            await _count(
+                session, "SELECT count(*) FROM organizations WHERE attio_id = :k", k=org_id
+            )
+            == 1
+        )
+        assert (
+            await _count(
+                session,
+                "SELECT count(*) FROM core.organizations "
+                "WHERE attio_record_id = :k AND name = 'Zephyr'",
+                k=org_id,
+            )
+            == 1
+        )
+        assert (
+            await _count(
+                session,
+                "SELECT count(*) FROM core.buyer_roles b "
+                "JOIN core.organizations o ON o.id = b.organization_id "
+                "WHERE b.attio_entry_id = :k AND o.attio_record_id = :org",
+                k=entry_id,
+                org=org_id,
+            )
+            == 1
+        )
+
+
+async def test_a_redelivered_event_writes_nothing_new(
+    monkeypatch: pytest.MonkeyPatch,
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+    dual_write_on: None,
+) -> None:
+    monkeypatch.setattr(upsert, "get_sessionmaker", lambda: db_sessionmaker)
+    org_id = f"org-{uuid.uuid4()}"
+    client = _Client(
+        {f"/objects/organizations/records/{org_id}": {"data": _org_record(org_id, "Stable")}}
+    )
+    event = _event()
+    await upsert.sync_organization(client, org_id, event)
+
+    async with db_sessionmaker() as session:
+        changes_before = await _count(session, "SELECT count(*) FROM audit.record_changes")
+    await upsert.sync_organization(client, org_id, event)
+
+    async with db_sessionmaker() as session:
+        assert await _count(session, "SELECT count(*) FROM audit.record_changes") == changes_before
+
+
+async def test_deal_skips_in_core_while_public_still_commits(
+    monkeypatch: pytest.MonkeyPatch,
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+    dual_write_on: None,
+) -> None:
+    monkeypatch.setattr(upsert, "get_sessionmaker", lambda: db_sessionmaker)
+    deal_id = f"deal-{uuid.uuid4()}"
+    client = _Client(
+        {
+            f"/objects/deal/records/{deal_id}": {
+                "data": {
+                    "id": {"record_id": deal_id},
+                    "values": {
+                        "deal_name": [_item(value="Deal X")],
+                        "deal_stage": [_item(status={"title": "Unmapped stage"})],
+                    },
+                }
+            }
+        }
+    )
+
+    await upsert.sync_deal(client, deal_id, _event())
+
+    async with db_sessionmaker() as session:
+        assert (
+            await _count(session, "SELECT count(*) FROM deals WHERE attio_id = :k", k=deal_id) == 1
+        )
+        assert (
+            await _count(
+                session, "SELECT count(*) FROM core.mandates WHERE attio_record_id = :k", k=deal_id
+            )
+            == 0
+        )
+
+
+async def test_batch_upsert_records_an_event_for_each_row(
+    monkeypatch: pytest.MonkeyPatch,
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+    dual_write_on: None,
+) -> None:
+    monkeypatch.setattr(upsert, "get_sessionmaker", lambda: db_sessionmaker)
+    first, second = f"org-{uuid.uuid4()}", f"org-{uuid.uuid4()}"
+    records = [_org_record(first, "Batch One"), _org_record(second, "Batch Two")]
+    rows = [dict(upsert._organization_batch_params(r, set())) for r in records]
+    cores = [project_organization(upsert._organization_batch_params(r, set())) for r in records]
+    key = f"resync:{uuid.uuid4()}:organizations:1"
+    tally = MirrorTally()
+
+    ok, failed, _ = await upsert.upsert_batch_with_retry(
+        Organization,
+        rows,
+        "page 1/1",
+        cores=list(cores),
+        batch=BatchMirror(
+            event=MirrorEvent(actor_kind="attio", source="attio", idempotency_key=key), tally=tally
+        ),
+    )
+
+    assert (ok, failed) == (2, 0)
+    assert tally.count(_entity("organization"), MirrorOutcome.WRITTEN) == 2
+    async with db_sessionmaker() as session:
+        assert await _count(session, _KEY_SQL, key=f"{key}:%") == 2
+        assert (
+            await _count(
+                session,
+                "SELECT count(*) FROM core.organizations WHERE attio_record_id IN (:a, :b)",
+                a=first,
+                b=second,
+            )
+            == 2
+        )
+
+
+async def test_removal_is_mirrored_on_reconcile(
+    monkeypatch: pytest.MonkeyPatch,
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+    dual_write_on: None,
+) -> None:
+    monkeypatch.setattr(upsert, "get_sessionmaker", lambda: db_sessionmaker)
+    monkeypatch.setattr(resync, "get_sessionmaker", lambda: db_sessionmaker)
+    gone, kept = f"org-{uuid.uuid4()}", f"org-{uuid.uuid4()}"
+    client = _Client(
+        {
+            f"/objects/organizations/records/{gone}": {"data": _org_record(gone, "Gone")},
+            f"/objects/organizations/records/{kept}": {"data": _org_record(kept, "Kept")},
+        }
+    )
+    await upsert.sync_organization(client, gone, _event())
+    await upsert.sync_organization(client, kept, _event())
+    live_ids = {kept}
+
+    failures = await resync._reconcile_deletions(
+        "organizations", live_ids, resync._RunMirror(str(uuid.uuid4()))
+    )
+
+    assert failures == 0
+    async with db_sessionmaker() as session:
+        removed_in_core = await _count(
+            session,
+            "SELECT count(*) FROM core.organizations "
+            "WHERE attio_record_id = :k AND removed_at IS NOT NULL",
+            k=gone,
+        )
+        kept_in_core = await _count(
+            session,
+            "SELECT count(*) FROM core.organizations "
+            "WHERE attio_record_id = :k AND removed_at IS NULL",
+            k=kept,
+        )
+    assert (removed_in_core, kept_in_core) == (1, 1)
+
+
+async def test_gap_report_flags_a_core_row_with_no_public_twin(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    orphan = f"org-{uuid.uuid4()}"
+    await core_mirror(
+        db_session,
+        MirrorEvent(actor_kind="system", source="engine", idempotency_key=f"t:{uuid.uuid4()}"),
+    ).upsert_organization(project_organization(_params(orphan)))
+
+    report = await build_report(db_session, threshold=0)
+
+    organizations = next(e for e in report.entities if e.entity == "organizations")
+    assert organizations.orphan_in_core >= 1
+    assert report.passed is False
+
+
+async def test_gap_report_lists_a_deal_with_no_usable_owner_as_expected(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    deal = f"deal-{uuid.uuid4()}"
+    await db_session.execute(
+        text(
+            "INSERT INTO deals (attio_id, name, raw_attio) VALUES (:id, 'Ownerless', "
+            "CAST(:raw AS jsonb))"
+        ),
+        {
+            "id": deal,
+            "raw": '{"values": {"created_by": [{"referenced_actor_type": "api-token", '
+            '"referenced_actor_id": "token-1"}]}}',
+        },
+    )
+
+    report = await build_report(db_session, threshold=0)
+
+    deals = next(e for e in report.entities if e.entity == "deals")
+    assert deal not in deals.sample_keys
+    assert deals.expected_missing >= 1
+
+
+async def test_flag_off_writes_nothing_to_core(
+    monkeypatch: pytest.MonkeyPatch,
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    monkeypatch.setenv("CRM_CORE_DUAL_WRITE", "false")
+    get_crm_settings.cache_clear()
+    monkeypatch.setattr(upsert, "get_sessionmaker", lambda: db_sessionmaker)
+    org_id = f"org-{uuid.uuid4()}"
+    client = _Client(
+        {f"/objects/organizations/records/{org_id}": {"data": _org_record(org_id, "Quiet")}}
+    )
+
+    await upsert.sync_organization(client, org_id, _event())
+
+    async with db_sessionmaker() as session:
+        assert (
+            await _count(
+                session, "SELECT count(*) FROM organizations WHERE attio_id = :k", k=org_id
+            )
+            == 1
+        )
+        assert (
+            await _count(
+                session,
+                "SELECT count(*) FROM core.organizations WHERE attio_record_id = :k",
+                k=org_id,
+            )
+            == 0
+        )
+    get_crm_settings.cache_clear()
+
+
+def _params(attio_id: str) -> Any:  # noqa: ANN401 - the typed OrganizationParams, built from a raw record
+    return upsert._organization_batch_params(_org_record(attio_id, "Orphan"), set())
+
+
+def _entity(value: str) -> Any:  # noqa: ANN401 - a MirrorEntity member
+    from app.modules.crm import MirrorEntity
+
+    return MirrorEntity(value)
+
+
+async def _seed_sector(session: AsyncSession, prefix: str) -> None:
+    await session.execute(
+        text("INSERT INTO ref.sectors (code, label) VALUES (:code, :label)"),
+        {"code": f"{prefix}_sector", "label": f"{prefix} sector"},
+    )
+    await session.execute(
+        text(
+            "INSERT INTO ref.attio_option_map "
+            "(attio_parent, attio_attribute, attio_option_title, ref_table, ref_code) "
+            "VALUES ('organizations', 'sector_focus', :title, 'ref.sectors', :code), "
+            "('buyer_role', 'target_vertical', :title, 'ref.sectors', :code)"
+        ),
+        {"title": f"{prefix} title", "code": f"{prefix}_sector"},
+    )
+
+
+async def test_gap_report_flags_a_link_mismatch_and_ignores_unresolved_titles(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    prefix = f"gap{uuid.uuid4().hex[:8]}"
+    await _seed_sector(db_session, prefix)
+    linked = f"org-{uuid.uuid4()}"
+    unknown = f"org-{uuid.uuid4()}"
+    await db_session.execute(
+        text(
+            "INSERT INTO organizations (attio_id, name, sector_focus) "
+            "VALUES (:id, 'Linked', CAST(ARRAY[:title] AS text[]))"
+        ),
+        {"id": linked, "title": f"{prefix} title"},
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO organizations (attio_id, name, sector_focus) "
+            "VALUES (:id, 'Unknown', CAST(ARRAY['No such title'] AS text[]))"
+        ),
+        {"id": unknown},
+    )
+    mirror = core_mirror(
+        db_session,
+        MirrorEvent(actor_kind="system", source="engine", idempotency_key=f"t:{uuid.uuid4()}"),
+    )
+    await mirror.upsert_organization(CoreOrganization(attio_record_id=linked, name="Linked"))
+    await mirror.upsert_organization(CoreOrganization(attio_record_id=unknown, name="Unknown"))
+
+    report = await build_report(db_session, threshold=0)
+
+    organizations = next(g for g in report.links if g.entity == "organizations")
+    assert linked in organizations.sample_keys
+    assert unknown not in organizations.sample_keys
+    assert organizations.unresolved_titles >= 1
+    assert report.passed is False
+
+
+async def test_gap_report_flags_a_buyer_sector_that_core_does_not_carry(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    prefix = f"gap{uuid.uuid4().hex[:8]}"
+    await _seed_sector(db_session, prefix)
+    org = f"org-{uuid.uuid4()}"
+    entry = f"entry-{uuid.uuid4()}"
+    await db_session.execute(
+        text("INSERT INTO organizations (attio_id, name) VALUES (:id, 'Buyer Org')"),
+        {"id": org},
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO buyer_roles (legacy_entry_id, org_attio_id, target_vertical) "
+            "VALUES (:entry, :org, :title)"
+        ),
+        {"entry": entry, "org": org, "title": f"{prefix} title"},
+    )
+    await core_mirror(
+        db_session,
+        MirrorEvent(actor_kind="system", source="engine", idempotency_key=f"t:{uuid.uuid4()}"),
+    ).upsert_organization(CoreOrganization(attio_record_id=org, name="Buyer Org"))
+    await core_mirror(
+        db_session,
+        MirrorEvent(actor_kind="system", source="engine", idempotency_key=f"t:{uuid.uuid4()}"),
+    ).upsert_buyer_role(CoreBuyerRole(attio_entry_id=entry, organization_attio_id=org))
+
+    report = await build_report(db_session, threshold=0)
+
+    buyers = next(g for g in report.links if g.entity == "buyer_roles")
+    assert entry in buyers.sample_keys

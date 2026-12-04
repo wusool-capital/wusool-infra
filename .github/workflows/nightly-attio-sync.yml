@@ -69,6 +69,7 @@ jobs:
           environment: prod
 
       - name: Run full resync on the toolkit instance
+        id: resync
         if: steps.toolkit.outputs.instance_id != ''
         env:
           IID: ${{ steps.toolkit.outputs.instance_id }}
@@ -97,8 +98,19 @@ jobs:
       # Reuses the SNS topic every CloudWatch alarm already publishes to, so
       # this reaches the existing email and #infra-alerts subscribers instead
       # of introducing a second alerting mechanism.
+      # The core mirror drifted past CORE_GAP_THRESHOLD: the resync fails, and this
+      # names the cause instead of the generic failure below.
+      - name: Notify on core mirror gap
+        if: failure() && steps.resync.outputs.core_gap == 'true'
+        run: |
+          aws sns publish \
+            --region eu-central-1 \
+            --topic-arn arn:aws:sns:eu-central-1:030179310793:wusool-prod-infrastructure-alerts \
+            --subject "Core mirror gap above threshold (prod)" \
+            --message "$(printf 'The nightly resync finished, but the core schema disagrees with the public tables beyond CORE_GAP_THRESHOLD.\n\nSee the core gap report in the run log: %s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")"
+
       - name: Notify on failure
-        if: failure()
+        if: failure() && steps.resync.outputs.core_gap != 'true'
         run: |
           aws sns publish \
             --region eu-central-1 \

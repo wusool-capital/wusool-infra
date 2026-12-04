@@ -14,8 +14,8 @@ case "$1 $2" in
   "ssm describe-instance-information") printf 'Online\n' ;;
   "ssm send-command") printf 'cmd-123\n' ;;
   "ssm get-command-invocation")
-    if [[ "$*" == *"--query Status"* ]]; then printf 'Success\n';
-    elif [[ "$*" == *"StandardOutputContent"* ]]; then printf 'sync output\n';
+    if [[ "$*" == *"--query Status"* ]]; then printf '%s\n' "${STUB_STATUS:-Success}";
+    elif [[ "$*" == *"StandardOutputContent"* ]]; then printf '%s\n' "${STUB_STDOUT:-sync output}";
     else printf 'sync error\n'; fi
     ;;
 esac
@@ -41,5 +41,15 @@ grep -q 'timeout-seconds 120' "$AWS_CALLS_FILE"
 # ten nights (2026-09-03 to 2026-09-12).
 grep -q 'com.docker.compose.service=toolkit' "$AWS_CALLS_FILE"
 ! grep -qF 'name=^/toolkit$' "$AWS_CALLS_FILE"
+
+# A core gap above threshold fails the run and says so, so the notify step can name it.
+GAP_OUTPUT="$TMP/github_output"
+export STUB_STATUS=Failed STUB_STDOUT='{"passed": false}'
+if GITHUB_OUTPUT="$GAP_OUTPUT" "$SCRIPT" i-123 43 /wusool/prod/toolkit; then
+  echo 'a failed core gap run must fail the script' >&2
+  exit 1
+fi
+grep -q 'core_gap=true' "$GAP_OUTPUT"
+unset STUB_STATUS STUB_STDOUT
 
 echo 'nightly workflow orchestration test passed'

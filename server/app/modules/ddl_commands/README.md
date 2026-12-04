@@ -35,15 +35,18 @@ ddl_commands/
                        # app.models ORM rows directly. attio_sync.py's webhook
                        # dispatcher stays outside the facade — a stateless per-event
                        # dispatcher, not a service with dependencies injected once.
-  persistence/       # SQLAlchemy repositories, Unit-of-Work, attio_sync writeback
+  persistence/       # SQLAlchemy repositories, Unit-of-Work, attio_sync writeback,
+                       # core_projection.py (Attio params -> core records, dual write)
   providers/attio/   # write_payload.py — this module's own field-to-Attio-payload mapping
                        # (the vendor client/helpers themselves live in app.modules.attio)
+  providers/crm/     # role_writer_adapter.py — the RoleWriterPort crm calls, wired in main.py
   api/                # router.py (aggregates health.py + attio_sync.py's routers),
                        # Slack handlers, dependencies.py, headless writes
                        # (seller_write.py, buyer_write.py, *_edit.py) and bulk
                        # upload (bulk_upload.py, bulk_store.py, bulk_file.py,
                        # bulk_columns.py, bulk_report.py)
-  scripts/            # attio_sync_full_resync.py — standalone nightly batch job
+  scripts/            # attio_sync_full_resync.py — standalone nightly batch job;
+                       # core_gap_report.py — public vs core comparison, run at its end
   tests/
 ```
 
@@ -295,6 +298,38 @@ now record an event too, only when a row matched. Every event is also logged to
 sync writes `deal_stage_events` when the stage really changed. The nightly full
 resync records none of these, and records its own run in `attio_sync_state`.
 
+## Dual write and the core gap report
+
+The webhook and the nightly resync also write the `core` schema, through the mirror
+in `crm` (see its README). `persistence/core_projection.py` maps
+each public write's params onto core records. It does no I/O: parent references stay
+as Attio ids, and money keeps only USD, since core has no currency column.
+
+- **Webhook.** Each delivery's raw body is stored in `audit.raw_inputs`, keyed on its
+  SHA-256. Each changed row records an event keyed `attio:<sha256>:<entity>:<core id>`, so a
+  redelivery reuses it. A delete marks the core row `removed`.
+- **Nightly resync.** Each changed row records an event keyed
+  `resync:<run>:<table>:<n>:<entity>:<core id>`. All batches of a run share one tally, which the run logs. Attio deletions found by
+  the resync set `removed_at` on the core row. The resync syncs users first: `sync_all_users`
+  mirrors each workspace member into `core.users`.
+
+`scripts/core_gap_report.py` compares live public rows with their core rows, entity by
+entity, on the Attio key. It counts rows missing on either side, `removed_at` mismatches
+and field mismatches, and prints the result as JSON with up to five sample keys per entity.
+Link sets are compared too. For organizations, buyer roles and seller roles, each live row's
+Attio titles are resolved through `ref` and compared with its core link codes. A row whose
+codes differ is a mismatch. Titles `ref` cannot map yet are counted as `unresolved_titles`,
+and do not count. A buyer role's target sector is compared the same way.
+
+A live deal is reported as `expected_missing`, and does not count, when its stage `ref`
+cannot resolve yet or it has no owner. Its owner is Deal Owner, or else the workspace
+member who created it (`raw_attio` `created_by`), matched in `core.users`; an API-token
+creator gives no owner.
+
+The full resync runs the report after its own work, and it fails when the unexpected gaps
+exceed `CORE_GAP_THRESHOLD` (default `0`). The nightly workflow then sends the
+"Core mirror gap above threshold" notice instead of the generic failure notice.
+
 ## Deletions: Attio is the only place a record can be deleted
 
 Postgres is a mirror of Attio for six tables — `organizations`, `person`,
@@ -359,6 +394,10 @@ instance owns. `true` (the default) stamps every record it creates
 `is_test = true`, refuses to edit production records, and ignores inbound
 Attio webhooks entirely; `false` is the inverse. In the deployed
 environments it is templated from Terraform's `var.environment`.
+
+`CRM_CORE_DUAL_WRITE` (default `false`) turns the core mirror on, and `CORE_GAP_THRESHOLD`
+(default `0`) sets how many unexpected gaps the nightly report tolerates. Both are in
+`server/.env.example`.
 
 ## Running standalone (dev/testing only)
 

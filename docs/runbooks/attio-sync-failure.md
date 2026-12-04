@@ -23,6 +23,8 @@ CRM of record.
 - CloudWatch/SNS reports a nightly resync failure.
 - The `wusool-prod-attio-resync-heartbeat` alarm fires: no successful run in
   30 hours. The workflow either kept failing or never started.
+- The "Core mirror gap above threshold (prod)" notice arrives. The resync ran, but
+  the `core` schema disagrees with the public tables beyond `CORE_GAP_THRESHOLD`.
 
 ## Severity
 
@@ -58,6 +60,10 @@ CRM workflows; otherwise P2.
    PostgreSQL connectivity. The endpoint is `POST /webhooks/attio`.
 6. Run the verified read-only production validator through the RDS tunnel:
    `server/scripts/postgres-sync/prod/validate-postgres.ps1`.
+7. For a core gap notice, read the JSON core gap report in the resync run log. Per
+   entity, `expected_missing` (deals waiting on reference data) is normal. Investigate
+   `missing_in_core`, `orphan_in_core`, `removed_mismatch` and `field_mismatch`, using
+   their `sample_keys`. Do not raise `CORE_GAP_THRESHOLD` to clear the alert.
 
 ## Recovery
 
