@@ -110,6 +110,7 @@ compared in constant time.
 | `PUT /desktop/meetings/{install_id}/{local_recording_id}/user-notes` | Replaces a pushed meeting's notes and rewrites the **Advisor notes** section of its note, Attio first; returns 204. A missing or deleted meeting returns 404. Doesn't rerun the summary. |
 | `POST /desktop/transcripts/corrections` | Sends transcript lines, with speaker names and optional `context` (title, names, the user's vocabulary), to Bedrock for spelling suggestions. Returns each fix with a category, plus `failed_segment_ids` for lines in batches that errored. Nothing is stored. |
 | `POST /desktop/feedback` | Records in-app feedback and emails the team. |
+| `GET /desktop/calendar/upcoming` | The person's meetings that haven't ended, soonest first, with call link, location, attendees and description. Nothing is stored. The dev server returns sample meetings; production returns `connected: false` until Google Calendar is connected. |
 
 Internal Tauri commands aren't a public integration API.
 

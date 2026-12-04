@@ -24,6 +24,13 @@ from app.modules.meetings.domain.corrections import CorrectionCategory
 from app.modules.meetings.domain.meeting_record import MeetingRecord, MeetingSyncStatus
 from app.modules.meetings.domain.organization_ref import OrganizationRef
 from app.modules.meetings.domain.summary import MeetingSummary, SummaryNote
+from app.modules.meetings.domain.upcoming_meeting import (
+    AttendeeResponse,
+    ConferenceProvider,
+    MeetingAttendee,
+    MeetingPerson,
+    UpcomingMeeting,
+)
 
 # Generous for typed notes; bounds prompt size and row size.
 USER_NOTES_MAX_CHARS = 50_000
@@ -295,3 +302,63 @@ class TranscriptCorrectionsResponse(BaseModel):
     checked_segments: int
     # Lines in batches that errored; the client says they weren't checked.
     failed_segment_ids: list[str] = Field(default_factory=list)
+
+
+class DesktopMeetingPerson(BaseModel):
+    name: str | None
+    email: str
+
+
+class DesktopMeetingAttendee(DesktopMeetingPerson):
+    response: AttendeeResponse
+    is_self: bool
+
+
+class DesktopUpcomingMeeting(BaseModel):
+    id: str
+    title: str
+    start: datetime
+    end: datetime
+    is_all_day: bool
+    location: str | None
+    join_url: str | None
+    provider: ConferenceProvider | None
+    organizer: DesktopMeetingPerson | None
+    attendees: list[DesktopMeetingAttendee]
+    description: str | None
+
+
+class DesktopUpcomingMeetingsResponse(BaseModel):
+    """`connected` false lets Scribe offer to connect a calendar instead of showing an empty day."""
+
+    connected: bool
+    meetings: list[DesktopUpcomingMeeting]
+
+
+def _to_person(person: MeetingPerson) -> DesktopMeetingPerson:
+    return DesktopMeetingPerson(name=person.name, email=person.email)
+
+
+def _to_attendee(attendee: MeetingAttendee) -> DesktopMeetingAttendee:
+    return DesktopMeetingAttendee(
+        name=attendee.name,
+        email=attendee.email,
+        response=attendee.response,
+        is_self=attendee.is_self,
+    )
+
+
+def to_upcoming_meeting(meeting: UpcomingMeeting) -> DesktopUpcomingMeeting:
+    return DesktopUpcomingMeeting(
+        id=meeting.id,
+        title=meeting.title,
+        start=meeting.starts_at,
+        end=meeting.ends_at,
+        is_all_day=meeting.all_day,
+        location=meeting.location,
+        join_url=meeting.join_url,
+        provider=meeting.provider,
+        organizer=_to_person(meeting.organizer) if meeting.organizer else None,
+        attendees=[_to_attendee(attendee) for attendee in meeting.attendees],
+        description=meeting.description,
+    )

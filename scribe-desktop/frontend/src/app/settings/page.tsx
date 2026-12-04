@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { Settings2, Mic, Database as DatabaseIcon, Send, FlaskConical } from 'lucide-react';
+import { Settings2, Mic, Database as DatabaseIcon, Send, FlaskConical, CalendarDays } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { motion } from 'framer-motion';
 import { TranscriptSettings } from '@/components/TranscriptSettings';
@@ -9,6 +9,7 @@ import { RecordingSettings } from '@/components/RecordingSettings';
 import { PreferenceSettings } from '@/components/PreferenceSettings';
 import { PushDestinationSettings } from '@/components/PushDestinationSettings';
 import { BetaSettings } from '@/components/BetaSettings';
+import { CalendarSettings } from '@/components/settings/CalendarSettings';
 import { useConfig } from '@/contexts/ConfigContext';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -18,6 +19,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 const TABS = [
   { value: 'general', label: 'General', icon: Settings2 },
   { value: 'recording', label: 'Recordings', icon: Mic },
+  { value: 'calendar', label: 'Calendar', icon: CalendarDays },
   { value: 'Transcriptionmodels', label: 'Transcription', icon: DatabaseIcon },
   { value: 'push', label: 'Scribe Push', icon: Send },
   { value: 'beta', label: 'Beta', icon: FlaskConical }
@@ -123,6 +125,9 @@ export default function SettingsPage() {
             </TabsContent>
             <TabsContent value="recording" className={TAB_CONTENT}>
               <RecordingSettings />
+            </TabsContent>
+            <TabsContent value="calendar" className={TAB_CONTENT}>
+              <CalendarSettings />
             </TabsContent>
             <TabsContent value="Transcriptionmodels" className={TAB_CONTENT}>
               <TranscriptSettings

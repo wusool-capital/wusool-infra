@@ -1,0 +1,125 @@
+"""GET /desktop/calendar/upcoming: the dev-only seed, the not-ended/soonest-first
+rule, and the production "not connected" answer. No database is involved."""
+
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+
+import pytest
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+
+import app.modules.meetings.bootstrap as bootstrap
+from app.modules.meetings.api.calendar import router as calendar_router
+from app.modules.meetings.application.upcoming_meetings import list_upcoming_meetings
+from app.modules.meetings.domain.upcoming_meeting import UpcomingMeeting
+from app.modules.meetings.providers.seed.upcoming_meetings import SeedUpcomingMeetings
+from app.modules.utilities.api.handlers import register_exception_handlers
+
+_KEY = "test-desktop-api-key"  # matches conftest.py's DESKTOP_API_KEY default
+_NOW = datetime(2026, 12, 3, 13, 7, tzinfo=UTC)
+_MAILBOX = "person@example.com"
+
+
+def _meeting(meeting_id: str, start_offset: timedelta, length: timedelta) -> UpcomingMeeting:
+    return UpcomingMeeting(
+        id=meeting_id,
+        title=meeting_id,
+        starts_at=_NOW + start_offset,
+        ends_at=_NOW + start_offset + length,
+        all_day=False,
+        location=None,
+        join_url=None,
+        provider=None,
+        organizer=None,
+        attendees=(),
+        description=None,
+    )
+
+
+class _FixedSource:
+    def __init__(self, meetings: list[UpcomingMeeting]) -> None:
+        self.meetings = meetings
+
+    async def upcoming(self, mailbox: str, now: datetime) -> list[UpcomingMeeting]:
+        return self.meetings
+
+
+async def test_seed_has_a_live_meeting_and_one_starting_soon() -> None:
+    meetings = await SeedUpcomingMeetings().upcoming(_MAILBOX, _NOW)
+    timed = [m for m in meetings if not m.all_day]
+    assert any(m.starts_at <= _NOW < m.ends_at for m in timed)
+    assert any(timedelta(0) < m.starts_at - _NOW <= timedelta(hours=1) for m in timed)
+    assert all(m.ends_at > m.starts_at for m in meetings)
+    assert all(not m.has_ended(_NOW) for m in meetings)
+
+
+async def test_seed_lists_the_asking_person_as_self() -> None:
+    meetings = await SeedUpcomingMeetings().upcoming(_MAILBOX, _NOW)
+    for meeting in meetings:
+        selves = [a for a in meeting.attendees if a.is_self]
+        assert [a.email for a in selves] == [_MAILBOX]
+
+
+async def test_listing_drops_ended_meetings_and_sorts_by_start() -> None:
+    source = _FixedSource(
+        [
+            _meeting("later", timedelta(hours=2), timedelta(minutes=30)),
+            _meeting("ended", -timedelta(hours=1), timedelta(minutes=30)),
+            _meeting("live", -timedelta(minutes=5), timedelta(minutes=30)),
+        ]
+    )
+    meetings = await list_upcoming_meetings(source, _MAILBOX, _NOW)
+    assert [m.id for m in meetings] == ["live", "later"]
+
+
+def _client(monkeypatch: pytest.MonkeyPatch, app_env: str) -> AsyncClient:
+    monkeypatch.setattr(bootstrap, "get_settings", lambda: SimpleNamespace(app_env=app_env))
+    app = FastAPI()
+    register_exception_handlers(app)
+    app.include_router(calendar_router)
+    return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+
+
+async def test_development_returns_the_seed(monkeypatch: pytest.MonkeyPatch) -> None:
+    async with _client(monkeypatch, "development") as client:
+        response = await client.get(
+            "/desktop/calendar/upcoming", headers={"Authorization": f"Bearer {_KEY}"}
+        )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["connected"] is True
+    first = body["meetings"][0]
+    assert set(first) == {
+        "id",
+        "title",
+        "start",
+        "end",
+        "is_all_day",
+        "location",
+        "join_url",
+        "provider",
+        "organizer",
+        "attendees",
+        "description",
+    }
+    starts = [m["start"] for m in body["meetings"]]
+    assert starts == sorted(starts)
+
+
+async def test_production_is_not_connected(monkeypatch: pytest.MonkeyPatch) -> None:
+    async with _client(monkeypatch, "production") as client:
+        response = await client.get(
+            "/desktop/calendar/upcoming", headers={"Authorization": f"Bearer {_KEY}"}
+        )
+    assert response.status_code == 200
+    assert response.json() == {"connected": False, "meetings": []}
+
+
+async def test_requires_the_desktop_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    async with _client(monkeypatch, "development") as client:
+        missing = await client.get("/desktop/calendar/upcoming")
+        wrong = await client.get(
+            "/desktop/calendar/upcoming", headers={"Authorization": "Bearer nope"}
+        )
+    assert missing.status_code == 401
+    assert wrong.status_code == 401

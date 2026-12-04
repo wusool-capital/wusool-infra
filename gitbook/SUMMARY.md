@@ -13,6 +13,7 @@
 * [WusoolScribe](user-guide/scribe.md)
   * [Work with transcripts](user-guide/scribe-transcripts.md)
   * [Take notes](user-guide/scribe-notes.md)
+  * [Upcoming meetings](user-guide/scribe-meetings.md)
 * [Attio CRM](user-guide/attio.md)
 * [Sanity (reports and articles)](user-guide/publish-in-sanity.md)
 * [Website lead tools](user-guide/lead-tools.md)
