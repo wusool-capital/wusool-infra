@@ -31,6 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models import Organization
 from app.modules.ddl_commands.persistence.database import get_engine, import_all_models
+from tests.app_role import act_as_app_role
 
 import_all_models()
 
@@ -48,6 +49,7 @@ async def db_session():
         pytest.skip(f"database not reachable: {exc}")
 
     trans = await conn.begin()
+    await act_as_app_role(conn)
     session = AsyncSession(bind=conn, join_transaction_mode="create_savepoint")
     try:
         yield session
@@ -72,6 +74,7 @@ async def db_sessionmaker():
         pytest.skip(f"database not reachable: {exc}")
 
     trans = await conn.begin()
+    await act_as_app_role(conn)
     maker = async_sessionmaker(
         bind=conn, join_transaction_mode="create_savepoint", expire_on_commit=False
     )

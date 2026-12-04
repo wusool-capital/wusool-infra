@@ -58,6 +58,7 @@ for current production evidence and open handover items.
 
 ### Fixed
 
+- Dual write on prod failed its first webhook: the app role could not delete from `core.person_emails`, and the error took the public write down with it. It was switched off after a minute. Engine 0019 grants DELETE on the ten tables the dual write replaces. Any database error in a core write is now skipped and counted, so the public write always saves. CI runs the core tests with the app's own rights.
 - An interactive report no longer changes size when its live copy loads. The live copy now scales to fill the frame, like the static copy. Before, pages shrank from about 1146 px to 794 px on a laptop.
 - A Sanity report publish is no longer lost when the server restarts mid-render, such as during a deploy. The webhook saves a sync job before it replies, and the sweeper retries it, up to three attempts. A failed PDF print is retried the same way.
 

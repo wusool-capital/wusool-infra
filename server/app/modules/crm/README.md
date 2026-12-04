@@ -108,10 +108,12 @@ Buyer or Seller details, read only.
 `SqlAlchemyCoreMirror` implements `CoreMirrorPort` and writes each row keyed on its Attio id,
 in the caller's transaction, after the public write:
 
-- Each row runs in its own savepoint. A row the core rules refuse, or one that needs `ref`
-  data that is not seeded, is skipped and counted, and the public write still commits. Skip
-  codes are `ref_missing:<table>`, `parent_missing:<parent>`, `owner_missing`, `invalid_value`
-  and `constraint_violation`.
+- Each mirror call runs in its own savepoint. A row the core rules refuse, one that needs
+  `ref` data that is not seeded, or any other database error is skipped and counted, and the
+  public write still commits. Skip codes are `ref_missing:<table>`, `parent_missing:<parent>`,
+  `owner_missing`, `invalid_value`, `constraint_violation` and `database_error`.
+- The app role `wusool_app` may delete only where a migration grants it. A new core delete
+  needs that grant; `tests/integration/test_core_mirror_app_role.py` fails without it.
 - A mandate's owner is its Deal Owner, or else the workspace member who created the deal
   in Attio (`CoreMandate.creator_attio_id`), decided on 4 Dec. With neither, it is skipped
   as `owner_missing`.
