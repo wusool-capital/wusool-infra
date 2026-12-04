@@ -993,10 +993,10 @@ async def test_legacy_ids_and_avatar_land_on_their_rows(
     assert tuple(note_row.one()) == (legacy_note,)
 
 
-async def test_a_duplicate_legacy_attio_id_is_skipped_not_raised(
+async def test_a_duplicate_legacy_id_writes_the_row_without_it(
     db_session: AsyncSession, dual_write_on: None
 ) -> None:
-    legacy = f"old-{uuid.uuid4()}"
+    legacy, second_id = f"old-{uuid.uuid4()}", f"person-{uuid.uuid4()}"
     mirror = core_mirror(db_session, _event())
 
     first = await mirror.upsert_person(
@@ -1005,22 +1005,42 @@ async def test_a_duplicate_legacy_attio_id_is_skipped_not_raised(
         )
     )
     second = await mirror.upsert_person(
-        CorePerson(
-            attio_record_id=f"person-{uuid.uuid4()}", full_name="Second", legacy_attio_id=legacy
-        )
+        CorePerson(attio_record_id=second_id, full_name="Second", legacy_attio_id=legacy)
     )
 
-    assert first is MirrorOutcome.WRITTEN
-    assert second is MirrorOutcome.SKIPPED
-    assert mirror.tally.count(MirrorEntity.PERSON, MirrorOutcome.SKIPPED, CONSTRAINT_VIOLATION) == 1
-    assert (
-        await _scalar(
-            db_session,
-            "SELECT count(*) FROM core.people WHERE legacy_attio_id = :k",
-            k=legacy,
-        )
-        == 1
+    assert (first, second) == (MirrorOutcome.WRITTEN, MirrorOutcome.WRITTEN)
+    second_row = await db_session.execute(
+        text("SELECT full_name, legacy_attio_id FROM core.people WHERE attio_record_id = :k"),
+        {"k": second_id},
     )
+    assert tuple(second_row.one()) == ("Second", None)
+
+
+async def test_a_duplicate_role_legacy_entry_id_writes_the_role_without_it(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    first_entry, second_entry = f"entry-{uuid.uuid4()}", f"entry-{uuid.uuid4()}"
+    mirror = core_mirror(db_session, _event())
+
+    # Core holds one live seller role per organization, so each role gets its own.
+    for entry in (first_entry, second_entry):
+        org = f"org-{uuid.uuid4()}"
+        await mirror.upsert_organization(CoreOrganization(attio_record_id=org, name="Dup Co"))
+        outcome = await mirror.upsert_seller_role(
+            CoreSellerRole(
+                attio_entry_id=entry, organization_attio_id=org, legacy_entry_id="old-dup"
+            )
+        )
+        assert outcome is MirrorOutcome.WRITTEN
+
+    rows = await db_session.execute(
+        text(
+            "SELECT attio_entry_id, legacy_entry_id FROM core.seller_roles "
+            "WHERE attio_entry_id = ANY(:keys)"
+        ),
+        {"keys": [first_entry, second_entry]},
+    )
+    assert dict(rows.tuples().all()) == {first_entry: "old-dup", second_entry: None}
 
 
 async def test_role_legacy_entry_id_is_the_attio_attribute_not_the_entry_id(

@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import cast
 
-from app.modules.attio.domain.records import AttioRecord
+from app.modules.attio.domain.records import AttioRecord, AttioValueEntry
 from app.modules.crm import CoreInteractionStats, CoreMandate, CoreMandateStats
 from app.modules.ddl_commands.persistence.attio_sync_types import (
     BuyerRoleParams,
@@ -344,19 +344,19 @@ def _blank_params[T](
     fields: Iterable[str], lists: dict[str, list[str]], raw: AttioRecord | None = None
 ) -> T:
     """Every field empty, the title lists set, as the typed params dict the projection reads."""
-    params: dict[str, object] = dict.fromkeys(fields)
+    params: dict[str, str | list[str] | AttioRecord | None] = dict.fromkeys(fields)
     params.update(lists)
     params["raw_attio"] = raw if raw is not None else cast(AttioRecord, {})
     return cast(T, params)
 
 
-def _raw(**slugs: list[dict[str, object]]) -> AttioRecord:
+def _raw(**slugs: list[AttioValueEntry]) -> AttioRecord:
     """A raw Attio record whose `values` hold each slug's entries, all active."""
-    values = {
-        slug: [{"active_until": None, **entry} for entry in entries]
+    values: dict[str, list[AttioValueEntry]] = {
+        slug: [AttioValueEntry(**entry, active_until=None) for entry in entries]
         for slug, entries in slugs.items()
     }
-    return cast(AttioRecord, {"values": values})
+    return AttioRecord(values=values)
 
 
 def test_project_organization_keeps_each_title_list_in_order() -> None:

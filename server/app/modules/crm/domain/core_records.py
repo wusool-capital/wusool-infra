@@ -221,7 +221,8 @@ class CorePerson:
     avatar_url: str | None = None
     legacy_attio_id: str | None = None
     # Attio option titles of the multi-select `role`, resolved to `ref` codes by the mirror.
-    roles: tuple[str, ...] = ()
+    # None leaves the person's role links as they are; a tuple replaces them.
+    roles: tuple[str, ...] | None = None
     interaction_stats: CoreInteractionStats | None = None
 
 
