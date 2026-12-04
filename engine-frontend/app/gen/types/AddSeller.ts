@@ -4,6 +4,10 @@ import type { ProblemDetail } from './ProblemDetail'
 import type { SellerCreate } from './SellerCreate'
 import type { SellerRoleView } from './SellerRoleView'
 
+export type AddSellerHeaders = {
+  'Idempotency-Key'?: string | (null | null);
+};
+
 export type AddSellerStatus201 = SellerRoleView;
 
 /**
@@ -72,7 +76,7 @@ export type AddSellerOptions = {
   body: AddSellerBody;
   path?: never;
   query?: never;
-  headers?: never;
+  headers?: AddSellerHeaders;
 };
 
 export type AddSellerResponses = {

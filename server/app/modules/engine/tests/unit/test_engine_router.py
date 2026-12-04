@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -19,6 +21,7 @@ from app.modules.crm.domain.roles import (
 from app.modules.engine import router
 from app.modules.identity import SignedInUser, identity_service
 from app.modules.identity.api import dependencies
+from app.modules.identity.domain.profile import Access
 
 _JULES = SignedInUser(id="u1", name="Jules", email="jules@wusoolcapital.com")
 _HEADERS = {"Cf-Access-Jwt-Assertion": "token"}
@@ -30,6 +33,9 @@ class _FakeService:
 
     async def sign_in(self, email: str) -> SignedInUser | None:
         return _JULES if email == _JULES.email else None
+
+    async def access_for(self, user: SignedInUser) -> Access:
+        return Access(profile=None, permissions=frozenset())
 
     async def buyers(self, filters: BuyerFilters, cursor: str | None, limit: int) -> BuyersPage:
         self.filters.append(filters)
@@ -73,6 +79,9 @@ def client(monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, _FakeService]:
 
     monkeypatch.setattr(dependencies, "access_configured", lambda: True)
     monkeypatch.setattr(dependencies, "verify_access_jwt", verify)
+    monkeypatch.setattr(
+        dependencies, "get_settings", lambda: SimpleNamespace(enforce_permissions=False)
+    )
     return TestClient(app), service
 
 

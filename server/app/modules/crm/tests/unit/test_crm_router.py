@@ -1,3 +1,6 @@
+from dataclasses import dataclass
+from types import SimpleNamespace
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -5,29 +8,56 @@ from fastapi.testclient import TestClient
 from app.modules.auth import AccessClaims, AccessSignInError
 from app.modules.crm.api import router
 from app.modules.crm.api.problems import install_problem_handlers
+from app.modules.crm.application.lookup_service import LookupService
 from app.modules.crm.application.service import CrmService
-from app.modules.crm.bootstrap import crm_service
+from app.modules.crm.bootstrap import crm_service, lookup_service
 from app.modules.crm.domain.roles import (
     InvalidCursorError,
     InvalidRoleFieldsError,
     WriteLandedPartlyError,
 )
-from app.modules.crm.tests.unit.crm_fakes import JULES, FakeReader, FakeUsers, FakeWriter
-from app.modules.identity import IdentityService, identity_service
+from app.modules.crm.tests.unit.crm_fakes import (
+    JULES,
+    FakeLookups,
+    FakeReader,
+    FakeUsers,
+    FakeWriter,
+)
+from app.modules.identity import IdentityService, identity_service, write_context
 from app.modules.identity.api import dependencies
+from app.modules.identity.bootstrap import idempotency_store
+from app.modules.identity.tests.unit.fakes import FakeIdempotency, FakeProfiles, FakeUnit
 
 _TOKEN = {"Cf-Access-Jwt-Assertion": "token"}
 
 
+@dataclass
+class _App:
+    client: TestClient
+    reader: FakeReader
+    writer: FakeWriter
+    unit: FakeUnit
+    store: FakeIdempotency
+    lookups: FakeLookups
+
+
 @pytest.fixture
-def parts(monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, FakeReader, FakeWriter]:
+def app_parts(monkeypatch: pytest.MonkeyPatch) -> _App:
     reader = FakeReader()
     writer = FakeWriter(reader)
+    store = FakeIdempotency()
+    unit = FakeUnit(profiles=FakeProfiles(), store=store)
+    lookups = FakeLookups()
     app = FastAPI()
     app.include_router(router.router)
     install_problem_handlers(app)
     app.dependency_overrides[crm_service] = lambda: CrmService(reader, writer)
-    app.dependency_overrides[identity_service] = lambda: IdentityService(FakeUsers())
+    app.dependency_overrides[lookup_service] = lambda: LookupService(lookups)
+    app.dependency_overrides[identity_service] = lambda: IdentityService(
+        FakeUsers(), FakeProfiles(current=None)
+    )
+    app.dependency_overrides[write_context] = lambda: unit
+    app.dependency_overrides[idempotency_store] = lambda: store
 
     async def verify(token: str) -> AccessClaims:
         if token != "token":
@@ -36,7 +66,15 @@ def parts(monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, FakeReader, Fake
 
     monkeypatch.setattr(dependencies, "access_configured", lambda: True)
     monkeypatch.setattr(dependencies, "verify_access_jwt", verify)
-    return TestClient(app), reader, writer
+    monkeypatch.setattr(
+        dependencies, "get_settings", lambda: SimpleNamespace(enforce_permissions=False)
+    )
+    return _App(TestClient(app), reader, writer, unit, store, lookups)
+
+
+@pytest.fixture
+def parts(app_parts: _App) -> tuple[TestClient, FakeReader, FakeWriter]:
+    return app_parts.client, app_parts.reader, app_parts.writer
 
 
 def test_a_request_without_a_token_is_401_problem_json(parts) -> None:
@@ -240,3 +278,94 @@ def test_a_null_empties_a_field_but_an_unemptiable_detail_comes_back_as_422(part
     assert (refused.status_code, refused.json()["code"]) == (422, "invalid_fields")
     assert "Sector focus can't be emptied" in refused.json()["errors"][0]
     assert len(writer.changes) == 1
+
+
+def test_the_organization_lookup_passes_the_search_and_limit(app_parts: _App) -> None:
+    response = app_parts.client.get("/api/v1/organizations?q=acme&limit=5", headers=_TOKEN)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "rows": [{"id": "o1", "name": "Acme Capital", "hq": "UAE", "website": "acme.com"}],
+        "nextCursor": None,
+    }
+    assert app_parts.lookups.seen == [("acme", None, 5)]
+
+
+def test_the_person_lookup_returns_a_page_with_a_cursor(app_parts: _App) -> None:
+    response = app_parts.client.get("/api/v1/people?q=ra", headers=_TOKEN)
+
+    body = response.json()
+    assert response.status_code == 200
+    assert body["nextCursor"] == "next"
+    assert body["rows"][0]["email"] == "r@acme.com"
+
+
+@pytest.mark.parametrize("path", ["/api/v1/organizations?limit=101", "/api/v1/people?sort=-name"])
+def test_a_lookup_outside_its_limits_or_sort_whitelist_is_422(app_parts: _App, path: str) -> None:
+    response = app_parts.client.get(path, headers=_TOKEN)
+
+    assert (response.status_code, response.json()["code"]) == (422, "invalid_request")
+
+
+def test_a_repeated_buyer_create_with_the_same_key_returns_the_first_result(
+    app_parts: _App,
+) -> None:
+    headers = {**_TOKEN, "Idempotency-Key": "k1"}
+    body = {"name": "Newco", "website": "newco.com", "sector": "Dental"}
+
+    first = app_parts.client.post("/api/v1/buyer-roles", json=body, headers=headers)
+    second = app_parts.client.post("/api/v1/buyer-roles", json=body, headers=headers)
+
+    assert (first.status_code, second.status_code) == (201, 201)
+    assert second.json()["id"] == first.json()["id"] == "b2"
+    assert second.headers["location"] == "/api/v1/buyer-roles/b2"
+    assert len(app_parts.unit.resources) == 1
+    assert app_parts.unit.resources[0]["resource"] == "buyer_role"
+
+
+def test_a_buyer_create_is_recorded_once_per_request_without_a_key(app_parts: _App) -> None:
+    body = {"name": "Newco", "website": "newco.com", "sector": "Dental"}
+
+    app_parts.client.post("/api/v1/buyer-roles", json=body, headers=_TOKEN)
+    app_parts.client.post("/api/v1/buyer-roles", json=body, headers=_TOKEN)
+
+    assert len(app_parts.unit.resources) == 2
+
+
+def test_a_repeat_while_the_first_create_runs_is_409(app_parts: _App) -> None:
+    app_parts.store.rows["attio-jules:k2"] = ("buyer_role.create", None, None)
+    headers = {**_TOKEN, "Idempotency-Key": "k2"}
+
+    response = app_parts.client.post(
+        "/api/v1/buyer-roles",
+        json={"name": "Newco", "website": "newco.com", "sector": "Dental"},
+        headers=headers,
+    )
+
+    assert (response.status_code, response.json()["code"]) == (409, "request_in_progress")
+
+
+def test_a_failed_seller_create_frees_its_key(app_parts: _App) -> None:
+    headers = {**_TOKEN, "Idempotency-Key": "k3"}
+    body = {"name": "Fresh Co", "website": "fresh.com", "sector": "Clinic"}
+    app_parts.writer.add_outcome = "existing"
+
+    failed = app_parts.client.post("/api/v1/seller-roles", json=body, headers=headers)
+    app_parts.writer.add_outcome = "added"
+    retried = app_parts.client.post("/api/v1/seller-roles", json=body, headers=headers)
+
+    assert (failed.status_code, failed.json()["code"]) == (409, "seller_exists")
+    assert (retried.status_code, retried.json()["id"]) == (201, "s2")
+    assert len(app_parts.unit.resources) == 1
+
+
+def test_a_missing_permission_is_403_when_enforced(
+    app_parts: _App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        dependencies, "get_settings", lambda: SimpleNamespace(enforce_permissions=True)
+    )
+
+    response = app_parts.client.get("/api/v1/buyer-roles", headers=_TOKEN)
+
+    assert (response.status_code, response.json()["code"]) == (403, "forbidden")

@@ -74,6 +74,7 @@ from app.modules.enrichment.api.dependencies import configure_review_port
 from app.modules.enrichment.api.slack.handlers import (
     register_handlers as register_enrichment_handlers,
 )
+from app.modules.identity import install_identity_problem_handlers
 from app.modules.identity import router as identity_router
 from app.modules.interactions.bootstrap import run_interactions_forever
 from app.modules.lead_magnets.api.cors import LeadMagnetCors
@@ -251,6 +252,7 @@ app.include_router(identity_router)
 app.include_router(crm_router)
 app.include_router(engine_router)
 install_crm_problem_handlers(app)
+install_identity_problem_handlers(app)
 # The Wusool MCP for Claude (`/mcp`, its OAuth endpoints and metadata); off until configured.
 # Above the catch-all static mount below, which would otherwise claim these paths.
 _mcp = build_mcp_app()

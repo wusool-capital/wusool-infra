@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import SettingsConfigDict
 
 from app.modules.utilities import SecretsManagerSettings
@@ -13,6 +13,10 @@ class IdentitySettings(SecretsManagerSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str
+    # Off until roles are seeded: a missing permission is logged, not refused.
+    enforce_permissions: bool = Field(
+        default=False, validation_alias="IDENTITY_ENFORCE_PERMISSIONS"
+    )
 
     @field_validator("database_url")
     @classmethod

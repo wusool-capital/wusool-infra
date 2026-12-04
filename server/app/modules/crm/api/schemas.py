@@ -431,5 +431,51 @@ class SellerFilterQuery(_PageQuery):
         )
 
 
+class _LookupQuery(BaseModel):
+    """The look-up box's params: a search, a cursor, a page size and a sort from a whitelist."""
+
+    model_config = ConfigDict(populate_by_name=True, frozen=True)
+
+    q: str = Field(default="", max_length=200)
+    cursor: str | None = None
+    limit: int = Field(default=25, ge=1, le=MAX_PAGE_SIZE)
+    sort: Literal["name"] = "name"
+
+
+class OrganizationQuery(_LookupQuery):
+    pass
+
+
+class PersonQuery(_LookupQuery):
+    pass
+
+
+class OrganizationView(ApiModel):
+    id: str
+    name: str
+    hq: str | None
+    website: str | None
+
+
+class PersonLookupView(ApiModel):
+    id: str
+    name: str
+    org: str
+    title: str | None
+    email: str | None
+
+
+class OrganizationPage(ApiModel):
+    rows: list[OrganizationView]
+    next_cursor: str | None
+
+
+class PersonLookupPage(ApiModel):
+    rows: list[PersonLookupView]
+    next_cursor: str | None
+
+
 BuyerQuery = Annotated[BuyerFilterQuery, Query()]
 SellerQuery = Annotated[SellerFilterQuery, Query()]
+OrganizationParams = Annotated[OrganizationQuery, Query()]
+PersonParams = Annotated[PersonQuery, Query()]

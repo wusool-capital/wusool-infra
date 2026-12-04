@@ -1,6 +1,12 @@
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
+from app.modules.crm.domain.lookups import (
+    OrganizationHit,
+    OrganizationsPage,
+    PeoplePage,
+    PersonHit,
+)
 from app.modules.crm.domain.roles import (
     BuyerChanges,
     BuyerFilterOptions,
@@ -191,3 +197,19 @@ class FakeUsers:
 
     async def member_by_email(self, email: str) -> SignedInUser | None:
         return self.members.get(email)
+
+
+@dataclass
+class FakeLookups:
+    def __post_init__(self) -> None:
+        self.seen: list[tuple[str, str | None, int]] = []
+
+    async def organizations(self, text: str, cursor: str | None, limit: int) -> OrganizationsPage:
+        self.seen.append((text, cursor, limit))
+        hit = OrganizationHit(id="o1", name="Acme Capital", hq="UAE", website="acme.com")
+        return OrganizationsPage(rows=(hit,), next_cursor=None)
+
+    async def people(self, text: str, cursor: str | None, limit: int) -> PeoplePage:
+        self.seen.append((text, cursor, limit))
+        hit = PersonHit(id="p1", name="Rania", org="Acme", title="CFO", email="r@acme.com")
+        return PeoplePage(rows=(hit,), next_cursor="next")

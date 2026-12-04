@@ -23,7 +23,7 @@ from app.modules.crm import (
     crm_service,
 )
 from app.modules.engine.api.schemas import BuyersUniverseView, Reserved, SellersUniverseView
-from app.modules.identity import CurrentUser
+from app.modules.identity import CurrentUser, Permission, require
 
 _PROBLEMS: dict[int | str, dict[str, type[ProblemDetail]]] = {
     status: {"model": ProblemDetail} for status in (400, 401, 403, 422, 503)
@@ -36,7 +36,12 @@ router = APIRouter(prefix="/api/v1/views", tags=["engine"], responses=_PROBLEMS)
 Service = Annotated[CrmService, Depends(crm_service)]
 
 
-@router.get("/buyers", operation_id="getBuyersUniverse", response_model=BuyersUniverseView)
+@router.get(
+    "/buyers",
+    operation_id="getBuyersUniverse",
+    response_model=BuyersUniverseView,
+    dependencies=[require(Permission.BUYERS_VIEW)],
+)
 async def get_buyers_universe(
     _user: CurrentUser, service: Service, query: BuyerQuery
 ) -> BuyersUniverseView:
@@ -54,7 +59,12 @@ async def get_buyers_universe(
     )
 
 
-@router.get("/sellers", operation_id="getSellersUniverse", response_model=SellersUniverseView)
+@router.get(
+    "/sellers",
+    operation_id="getSellersUniverse",
+    response_model=SellersUniverseView,
+    dependencies=[require(Permission.SELLERS_VIEW)],
+)
 async def get_sellers_universe(
     _user: CurrentUser, service: Service, query: SellerQuery
 ) -> SellersUniverseView:
