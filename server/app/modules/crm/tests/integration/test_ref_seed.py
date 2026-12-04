@@ -257,3 +257,31 @@ async def test_each_live_person_role_maps_to_a_ref_code(db_session: AsyncSession
         )
     )
     assert sorted(set(LIVE_PERSON_ROLES) - {r[0] for r in rows}) == []
+
+
+# The Engine's card moves (engine-frontend/app/components/mandates/materials.ts).
+CARD_FLOWS = {
+    "proposal": ("not_started", "drafted", "sent", "signed"),
+    "client_nda": ("not_started", "drafted", "sent", "signed"),
+    "engagement_contract": ("not_started", "drafted", "sent", "signed"),
+    "financials": ("not_started", "drafted", "approved"),
+    "teaser": ("not_started", "drafted", "approved"),
+    "cim": ("not_started", "drafted", "approved"),
+    "data_room": ("not_started", "live"),
+    "deal_memo": ("not_started", "drafted", "approved"),
+    "buyer_universe": ("not_started", "drafted", "approved"),
+}
+
+
+async def test_every_card_kind_is_seeded_with_its_status_flow(db_session: AsyncSession) -> None:
+    rows = await db_session.execute(
+        text(
+            "SELECT k.code, s.status FROM ref.material_kinds k "
+            "LEFT JOIN ref.material_kind_statuses s ON s.material_kind = k.code "
+            "ORDER BY k.position, s.position"
+        )
+    )
+    flows: dict[str, tuple[str, ...]] = {}
+    for code, status in rows:
+        flows[code] = (*flows.get(code, ()), status)
+    assert flows == CARD_FLOWS

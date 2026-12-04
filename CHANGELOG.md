@@ -10,9 +10,17 @@ for current production evidence and open handover items.
 
 ## 2026-12-05
 
+### Added
+
+- Two material cards for mandates, Deal memo and Buyer universe, so the backfill can carry Attio's deal memo and buyer universe flags (engine 0020).
+
 ### Changed
 
-- A deal whose Attio stage is a status (On Hold, Passed, Lost or Failed) now reaches `core`. The status goes to its status, and it keeps its last real stage from the stage history, or Lead when it has none. The dual write skipped these deals before.
+- A deal whose Attio stage is a status (On Hold, Passed, Lost or Failed) now reaches `core`. It takes the status that title names and keeps its last real stage from the stage history, or Lead when it has none. The dual write skipped these deals before.
+
+### Fixed
+
+- Every material card now has its statuses in the reference data. Without them no card could be saved, not even as Not started. Agreements move from drafted to sent and signed, documents from drafted to approved, and the data room goes live.
 
 ## 2026-12-04
 
