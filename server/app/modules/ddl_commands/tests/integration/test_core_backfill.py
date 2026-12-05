@@ -261,3 +261,165 @@ async def test_report_mode_rolls_back_the_copies(
             )
             == 0
         )
+
+
+_PR2_AREAS = (
+    "mandate_legacy_counts",
+    "mandate_materials",
+    "mandate_team",
+    "engagement_terms",
+    "mandate_shortlist_approved_at",
+    "person_enrichment",
+    "user_access",
+    "meetings",
+    "meeting_summaries",
+)
+
+
+async def _seed_mandate_details(session: AsyncSession) -> dict[str, str]:
+    """A core mandate with its public deal, a person with enrichment, a user and a meeting."""
+    tag = uuid.uuid4().hex[:8]
+    keys = {
+        "deal": f"deal-{tag}",
+        "member": f"member-{tag}",
+        "person": f"person-{tag}",
+        "meeting": str(uuid.uuid4()),
+    }
+    user_id = (
+        await session.execute(
+            text(
+                "INSERT INTO core.users (attio_workspace_member_id, email, full_name) "
+                "VALUES (:member, :email, :name) RETURNING id"
+            ),
+            {
+                "member": keys["member"],
+                "email": f"jules-{tag}@example.com",
+                "name": f"Jules{tag} X",
+            },
+        )
+    ).scalar_one()
+    org_id = (
+        await session.execute(
+            text("INSERT INTO core.organizations (name) VALUES ('Client Co') RETURNING id")
+        )
+    ).scalar_one()
+    seller_id = (
+        await session.execute(
+            text("INSERT INTO core.seller_roles (organization_id) VALUES (:org) RETURNING id"),
+            {"org": org_id},
+        )
+    ).scalar_one()
+    await session.execute(
+        text(
+            "INSERT INTO core.mandates (attio_record_id, code_name, name, side, stage_code, "
+            "owner_user_id, client_seller_role_id) VALUES (:deal, CAST(:deal AS text), 'Deal', 'sell', "
+            "'outreach', :user, :seller)"
+        ),
+        {"deal": keys["deal"], "user": user_id, "seller": seller_id},
+    )
+    raw = (
+        '{"values": {"shortlist_approved": [{"value": true, "active_until": null, '
+        '"active_from": "2026-03-01T10:00:00Z"}]}}'
+    )
+    await session.execute(
+        text(
+            "INSERT INTO deals (attio_id, name, teaser_status, nda_status, cim_ready, "
+            "universe_constructed, nda_count, fee, assigned_advisor, shortlist_approved, "
+            "raw_attio) VALUES (:deal, 'Deal', 'Advisor Review', 'Fully Signed', true, true, 3, "
+            "2.5, ARRAY[:advisor], true, CAST(:raw AS jsonb))"
+        ),
+        {"deal": keys["deal"], "advisor": f"Jules{tag}", "raw": raw},
+    )
+    await session.execute(
+        text("INSERT INTO core.people (attio_record_id, full_name) VALUES (:p, 'Ana')"),
+        {"p": keys["person"]},
+    )
+    await session.execute(
+        text(
+            "INSERT INTO person (attio_id, name, education) VALUES (:p, 'Ana', "
+            '\'[{"school": "LBS"}]\')'
+        ),
+        {"p": keys["person"]},
+    )
+    await session.execute(
+        text(
+            "INSERT INTO users (attio_id, name, access, active) VALUES (:m, 'Jules', 'admin', true)"
+        ),
+        {"m": keys["member"]},
+    )
+    summary = (
+        '{"notes": [{"topic": "Price", "points": ["Floor at 3.5M", "Revisit later"]}], '
+        '"decisions": ["Floor set"], "risks": [], "keywords": ["EBITDA"], '
+        '"deal_momentum": "Advanced"}'
+    )
+    await session.execute(
+        text(
+            "INSERT INTO meetings (id, occurred_at, source, metadata, status, created_at, "
+            "summary_json) VALUES (:m, now(), 'in_house', '{}', 'completed', now(), "
+            "CAST(:s AS jsonb))"
+        ),
+        {"m": keys["meeting"], "s": summary},
+    )
+    await session.commit()
+    return keys
+
+
+async def test_mandate_details_enrichment_and_summaries_copy_once(
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    async with db_sessionmaker() as session:
+        keys = await _seed_mandate_details(session)
+        await _run_areas(session, "write", str(uuid.uuid4()), _PR2_AREAS)
+
+        mandate = "(SELECT id FROM core.mandates WHERE attio_record_id = :deal)"
+        materials = (
+            f"SELECT string_agg(kind_code || '=' || status, ',' ORDER BY kind_code) "
+            f"FROM docs.materials WHERE mandate_id = {mandate}"
+        )
+        got = (await session.execute(text(materials), {"deal": keys["deal"]})).scalar_one()
+        assert got == "buyer_universe=approved,cim=approved,client_nda=signed,teaser=drafted"
+        for sql in (
+            f"SELECT count(*) FROM core.mandate_team WHERE mandate_id = {mandate}",
+            f"SELECT count(*) FROM audit.record_changes WHERE record_id = {mandate} "
+            "AND field_code = 'team'",
+            f"SELECT count(*) FROM docs.engagement_terms WHERE mandate_id = {mandate} "
+            "AND agreement_type = 'structured' AND fee_pct = 2.5",
+            f"SELECT count(*) FROM audit.events WHERE mandate_id = {mandate} "
+            "AND event_type = 'mandate.legacy_counts' AND detail #>> "
+            "'{legacy_counts,nda_count}' = '3'",
+            f"SELECT count(*) FROM core.mandates WHERE id = {mandate} "
+            "AND shortlist_approved_at = '2026-03-01T10:00:00Z'",
+        ):
+            assert await _count(session, sql, deal=keys["deal"]) == 1, sql
+        assert (
+            await _count(
+                session,
+                "SELECT count(*) FROM audit.events WHERE idempotency_key = 'backfill:enrichment:' "
+                "|| :p AND raw_input_id IS NOT NULL",
+                p=keys["person"],
+            )
+            == 1
+        )
+        assert (
+            await _count(
+                session,
+                "SELECT count(*) FROM audit.events WHERE idempotency_key = 'backfill:user_access:' "
+                "|| :m AND detail #>> '{legacy_access,access}' = 'admin'",
+                m=keys["member"],
+            )
+            == 1
+        )
+        items = (
+            "SELECT string_agg(i.kind || ':' || i.position || ':' || i.body, '|' "
+            "ORDER BY i.kind, i.position) FROM comms.meeting_summary_items i "
+            "JOIN comms.meetings m ON m.id = i.meeting_id WHERE m.install_id = 'legacy' "
+            "AND m.local_recording_id = :m AND m.deal_momentum = 'Advanced'"
+        )
+        got = (await session.execute(text(items), {"m": keys["meeting"]})).scalar_one()
+        assert (
+            got == "decision:1:Floor set|keyword:1:EBITDA|note:1:Floor at 3.5M|note:2:Revisit later"
+        )
+
+        rerun = await _run_areas(session, "write", str(uuid.uuid4()), _PR2_AREAS)
+        inserted = {k: v for k, v in rerun.counts.items() if k.endswith(":inserted") and v}
+        assert inserted == {}
