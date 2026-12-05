@@ -22,6 +22,7 @@ It reads and stores, writes the results to Attio in production, and can create t
 - **Gmail:** sender, recipients, subject, Message-ID, labels, and time. It never requests message bodies or attachments.
 - **Calendar:** title, start time, organizer, and each guest's response.
 - **Mailboxes:** the addresses in `INTERACTIONS_MAILBOXES`. That is Jules and Ramzy. Hugo's mailbox is not read, and neither is `tech@`.
+- **Connected mailboxes:** anyone who connects their own Gmail and Calendar on the Profile page is read too. See [Connected mailboxes](interactions-connected-mailboxes.md).
 - **Team domains:** `wusoolcapital.com` and `dopaminecap.com` count as one team.
 
 It ignores internal-only mail and meetings, spam, trash, drafts, and chat. It also ignores all-day and cancelled events, meetings the team member declined, calendar notification emails, and auto-replies.
@@ -98,11 +99,7 @@ Subjects can contain deal names, so treat these tables like other CRM data. Noth
 
 ## Shadow week
 
-A read-only command compares our connection-strength label for each Organization with Attio's label on the matching Company. It writes nothing to Attio or PostgreSQL. Run it inside the deployed container once a week of data has settled.
-
-The report prints the exact-match rate, the within-one-level rate, and a 5-by-5 table. Companies that aren't a fair comparison, such as those whose strongest user is `tech@` or a mailbox we don't read, are counted separately.
-
-Writing to Attio starts only if at least 80% match exactly and 95% are within one level.
+A read-only command compared our connection-strength labels with Attio's, and wrote nothing. Writing to Attio started only after at least 80% matched exactly and 95% were within one level.
 
 ## Where to look
 

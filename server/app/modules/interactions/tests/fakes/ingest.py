@@ -12,7 +12,11 @@ from app.modules.google_workspace import (
     MailMessage,
     MailPage,
 )
-from app.modules.interactions.application.ingest import IngestConfig, IngestService
+from app.modules.interactions.application.ingest import (
+    ConnectedMailboxes,
+    IngestConfig,
+    IngestService,
+)
 from app.modules.interactions.application.ports.interaction_store import (
     AddressLink,
     NewInteraction,
@@ -160,6 +164,7 @@ def make_service(
     directory: FakeDirectory | None = None,
     config: IngestConfig = CONFIG,
     reviews: ReviewStorePort | None = None,
+    connected: ConnectedMailboxes | None = None,
 ) -> IngestService:
     return IngestService(
         store,
@@ -169,6 +174,7 @@ def make_service(
         config,
         clock=lambda: NOW,
         reviews=reviews,
+        connected=connected,
     )
 
 

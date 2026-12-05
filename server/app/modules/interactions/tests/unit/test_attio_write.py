@@ -364,3 +364,31 @@ async def test_the_number_of_scores_updated_is_the_number_sent_never_negative() 
     ).run_round()
 
     assert report.scores_updated == 5
+
+
+async def test_strength_is_sent_once_the_strongest_user_has_connected_their_mailbox() -> None:
+    stored = {"o1": RecordValues({}, {"strongest_connection_user": "m-hugo"})}
+    sent = _Sent(seeded={ORG}, stored=stored)
+    writer = _Writer(sent)
+
+    async def members() -> Mapping[str, str]:
+        return {JULES: "m-jules", "hugo@wusoolcapital.com": "m-hugo"}
+
+    async def now_read() -> frozenset[str]:
+        return frozenset({JULES, "hugo@wusoolcapital.com"})
+
+    service = AttioWriteService(
+        _Reader({"o1": _touches()}, None),
+        sent,
+        writer,
+        _Scores(),
+        members,
+        AttioWriteConfig(frozenset({JULES}), ScoringRules(), 100, False),
+        lambda: NOW,
+        read_mailboxes=now_read,
+    )
+
+    await service.run_round()
+
+    ((_, values),) = writer.patches
+    assert "connection_strength" in values

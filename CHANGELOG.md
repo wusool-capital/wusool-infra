@@ -12,6 +12,7 @@ for current production evidence and open handover items.
 
 ### Added
 
+- People can connect their own Gmail and Calendar on the Engine's Profile page (AZM-187). It is off until `GOOGLE_CONNECT_ENABLED` is set. The interactions engine then reads each connected mailbox, with the usual 12-month backfill. Refresh tokens live in Secrets Manager, and Terraform has a new `google_tokens_enabled` switch for the Toolkit role.
 - The Engine has a sign-in page at `/sign-in`. A navy panel shows a dotted globe with deal arcs leaving Dubai. The "Sign in with Google" button returns people to the page they asked for. A refused sign-in or a sign-out shows the same page with its reason. While the app loads after sign-in, the grey page shows the animated navy Wusool Capital logo in place of the plain "Loading…" text.
 - Every old table now has its home in the new schemas (engine 0025). These are the kept tables (tool runs, command runs, matching, discovery, enrichment and feedback), re-keyed to core. They also include the late tables from the go-live plan: Attio sent values, auto-create keys, interaction review items and Scribe's user notes. They start empty: the AZM-184 backfill copies the rows.
 - The GCC SME Benchmark's peer cuts and rules have their new home, `market.benchmark_peer_cuts` and `market.benchmark_rules` (engine 0024). Every row is copied with its id and its editor's Slack id. The benchmark tools still use the public tables until their cutover.

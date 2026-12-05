@@ -16,12 +16,15 @@ import httpx
 from pydantic import ValidationError
 
 from app.modules.attio import attio_is_test, get_attio_client, list_workspace_members
+from app.modules.connections import connect_enabled, connected_mailboxes, user_token_source
 from app.modules.google_workspace import (
     CALENDAR_READONLY,
     GMAIL_READONLY,
     CalendarClient,
     DelegatedTokenSource,
+    FallbackTokenSource,
     GmailClient,
+    TokenSource,
 )
 from app.modules.google_workspace import get_settings as get_google_settings
 from app.modules.interactions.application.attio_seed import AttioSeedService, SeedReport
@@ -59,6 +62,7 @@ from app.modules.interactions.providers.attio_creator import AttioRecordCreator
 from app.modules.interactions.providers.attio_seed_source import AttioSeedSource
 from app.modules.interactions.providers.attio_writer import AttioRecordWriter
 from app.modules.interactions.providers.slack_digest import SlackDigestPoster
+from app.modules.interactions.providers.token_routing import RoutedTokenSource
 from app.modules.notifications import SlackWebClientNotifier, get_slack_client
 
 logger = logging.getLogger(__name__)
@@ -251,11 +255,18 @@ async def _start() -> None:
     )
     async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT_S) as http:
         try:
-            tokens = DelegatedTokenSource(key, http, (GMAIL_READONLY, CALENDAR_READONLY))
+            delegated = DelegatedTokenSource(key, http, (GMAIL_READONLY, CALENDAR_READONLY))
         except ValueError:
             # Generic on purpose, like the check above: never echo anything from the key.
             logger.error("interactions_not_started: the service-account private key can't be read")
             return
+        tokens: TokenSource = delegated
+        connected: Callable[[], Awaitable[tuple[str, ...]]] | None = None
+        own = user_token_source(http) if connect_enabled() else None
+        if own is not None:
+            # Listed mailboxes keep delegation until their owner connects; others need a grant.
+            tokens = RoutedTokenSource(settings.mailboxes, FallbackTokenSource(own, delegated), own)
+            connected = connected_mailboxes().mailboxes
         service = IngestService(
             SqlAlchemyInteractionStore(sessionmaker),
             SqlAlchemyRecordDirectory(sessionmaker),
@@ -263,6 +274,7 @@ async def _start() -> None:
             CalendarClient(http, tokens),
             config,
             reviews=SqlAlchemyReviewStore(sessionmaker),
+            connected=connected,
         )
         async with _attio_write_runner() as attio_write, _auto_create_runner() as auto_create:
             await run_loop(
@@ -318,6 +330,7 @@ async def _attio_write_runner() -> AsyncIterator[WriteRunner | None]:
                 ),
                 _utc_now,
                 SqlAlchemyDealParties(sessionmaker),
+                read_mailboxes=lambda: _read_mailbox_set(internal),
             )
             logger.info(
                 "interactions_attio_write_enabled mode=%s deal_rollup=%s",
@@ -385,13 +398,25 @@ async def _auto_create_runner() -> AsyncIterator[AutoCreateRunner | None]:
         yield service
 
 
+async def _read_mailbox_set(internal: tuple[str, ...]) -> frozenset[str]:
+    """Folded addresses read now: the static list plus anyone who connected their account."""
+    mailboxes = get_settings().mailboxes
+    if connect_enabled():
+        try:
+            mailboxes = (*mailboxes, *await connected_mailboxes().mailboxes())
+        except Exception:
+            # Strength for the static mailboxes must still be written without the table.
+            logger.exception("interactions_connected_mailboxes_failed")
+    return frozenset(team_member_of(m, internal) for m in mailboxes)
+
+
 async def run_strength_calibration() -> CalibrationReport:
     """One read-only comparison of our labels with Attio's. Writes nothing anywhere."""
     settings = get_settings()
     sessionmaker = get_sessionmaker()
     internal = settings.internal_domains
     config = CalibrationConfig(
-        read_mailboxes=frozenset(team_member_of(m, internal) for m in settings.mailboxes),
+        read_mailboxes=await _read_mailbox_set(internal),
         internal_domains=internal,
         rules=settings.scoring_rules(),
     )
