@@ -127,3 +127,67 @@ def test_areas_must_be_known() -> None:
     assert args.mode == "report"
     assert args.areas == "organizations,people"
     assert args.from_batch == 1
+
+
+class _AreaSession:
+    """Counts rollbacks; answers `clock_timestamp()` for each area's read time."""
+
+    def __init__(self) -> None:
+        self.rollbacks = 0
+
+    async def execute(self, *_args: Any, **_kwargs: Any) -> Any:
+        class _Now:
+            def scalar_one(self) -> datetime:
+                return datetime.now(UTC)
+
+        return _Now()
+
+    async def rollback(self) -> None:
+        self.rollbacks += 1
+
+    async def commit(self) -> None:
+        raise AssertionError("report mode must never commit")
+
+
+def _empty_areas() -> dict[str, backfill.AreaSpec]:
+    return {name: _spec(name, []) for name in ("organizations", "people", "mandates")}
+
+
+async def _report(single_transaction: bool) -> int:
+    session = _AreaSession()
+    result = backfill.RunResult(
+        run_id="run-1", mode="report", single_transaction=single_transaction
+    )
+    await backfill.run_backfill(
+        session,  # type: ignore[arg-type]
+        _empty_areas(),
+        selected=("organizations", "people", "mandates"),
+        mode="report",
+        run_id="run-1",
+        result=result,
+    )
+    return session.rollbacks
+
+
+async def test_report_mode_rolls_back_after_every_area_so_locks_are_released() -> None:
+    # One per area, plus the final safety rollback.
+    assert await _report(single_transaction=False) == 4
+
+
+async def test_single_transaction_report_rolls_back_once_at_the_end() -> None:
+    assert await _report(single_transaction=True) == 1
+
+
+def test_per_area_report_flags_parent_missing_as_possibly_spurious() -> None:
+    result = backfill.RunResult(run_id="run-1", mode="report")
+    backfill._unplace(result, "people", "person-1", "parent_missing:organization")
+    assert "may clear in the write run" in result.unplaced[0].proposed_action
+
+    single = backfill.RunResult(run_id="run-1", mode="report", single_transaction=True)
+    backfill._unplace(single, "people", "person-1", "parent_missing:organization")
+    assert "may clear" not in single.unplaced[0].proposed_action
+
+
+def test_single_transaction_is_refused_in_write_mode() -> None:
+    with pytest.raises(SystemExit):
+        backfill.parse_args(["--mode", "write", "--single-transaction"])

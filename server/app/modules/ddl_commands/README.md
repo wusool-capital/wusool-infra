@@ -335,8 +335,10 @@ from each public table; notes are re-fetched read-only from Attio, since `public
 keeps no payload. Areas run in foreign-key order: users, organizations, people, buyer roles,
 seller roles, mandates, notes.
 
-- `--mode report` runs every write in one transaction and rolls it back, so the database's
-  own constraints decide what would not fit. `--mode write` commits every 200 rows and runs
+- `--mode report` runs every write and rolls it back, so the database's own constraints
+  decide what would not fit. It rolls back after each area, so no lock outlives the area
+  while the dual write is on; a `parent_missing` there may clear in the write run. On the
+  scratch restore, add `--single-transaction` to keep one transaction across all areas. `--mode write` commits every 200 rows and runs
   the gap report at the end.
 - Each row stores its payload in `audit.raw_inputs` (source `backfill`, `attio:<id>`) and
   records events keyed `backfill:<run>:<area>:<entity>:<core id>`. Unchanged rows write

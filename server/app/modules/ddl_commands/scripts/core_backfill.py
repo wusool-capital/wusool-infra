@@ -60,6 +60,7 @@ from app.modules.ddl_commands.persistence.core_projection import (
     write_core,
 )
 from app.modules.ddl_commands.persistence.database import get_sessionmaker, import_all_models
+from app.modules.ddl_commands.scripts.core_backfill_copies import COPIES, CopySpec
 from app.modules.ddl_commands.scripts.core_gap_report import run_report as run_core_gap_report
 from app.modules.events import RawInput, SqlAlchemyEventRecorder
 from app.modules.utilities.domain.logging import configure_logging
@@ -77,6 +78,9 @@ AREAS: tuple[str, ...] = (
     "mandates",
     "notes",
 )
+# Then the plain table copies, after the core rows they re-key to.
+ALL_AREAS: tuple[str, ...] = AREAS + tuple(copy.name for copy in COPIES)
+_COPY_BY_NAME = {copy.name: copy for copy in COPIES}
 _BATCH_SIZE = 200
 _ATTIO_PAGE = 500
 
@@ -126,6 +130,7 @@ class RunResult:
 
     run_id: str
     mode: Mode
+    single_transaction: bool = False
     counts: Counter[str] = field(default_factory=Counter)
     unplaced: list[Unplaced] = field(default_factory=list)
 
@@ -390,9 +395,15 @@ def build_areas(client: AttioClientProtocol, result: RunResult) -> dict[str, Are
 
 
 def _unplace(result: RunResult, area: str, key: str, reason: str) -> None:
-    result.unplaced.append(
-        Unplaced(area=area, key=key, reason=reason, proposed_action=_action(reason))
-    )
+    action = _action(reason)
+    if (
+        reason.startswith("parent_missing")
+        and result.mode == "report"
+        and not result.single_transaction
+    ):
+        # Each area rolls back, so a parent an earlier area would write is not visible here.
+        action += " (may clear in the write run; confirm with --single-transaction on scratch)"
+    result.unplaced.append(Unplaced(area=area, key=key, reason=reason, proposed_action=action))
     result.counts[f"{area}:skipped:{reason}"] += 1
 
 
@@ -490,6 +501,19 @@ async def run_area(
         )
 
 
+async def run_copy(copy: CopySpec, session: AsyncSession, *, mode: Mode, result: RunResult) -> None:
+    """Lists what the copy cannot place, then runs it; a failed statement stops the run."""
+    if copy.skipped is not None:
+        for key, reason in (await session.execute(text(copy.skipped))).all():
+            _unplace(result, copy.name, str(key), str(reason))
+    for number, statement in enumerate(copy.statements, start=1):
+        added = (await session.execute(text(statement))).scalar_one()
+        result.counts[f"{copy.name}:step{number}:inserted"] += int(added)
+    if mode == "write":
+        await session.commit()
+    _logger.info("core backfill: %s copied", copy.name)
+
+
 async def run_backfill(
     session: AsyncSession,
     areas: dict[str, AreaSpec],
@@ -500,17 +524,27 @@ async def run_backfill(
     result: RunResult,
     from_batch: int = 1,
 ) -> None:
-    """Runs the selected areas in dependency order; report mode rolls everything back."""
+    """Runs the selected areas in dependency order.
+
+    Report mode rolls back after each area, so its locks never outlive the area on a live
+    database with the dual write on. `single_transaction` keeps one transaction instead,
+    for the scratch restore, so later areas see the parents earlier areas would write.
+    """
     try:
-        for index, name in enumerate(a for a in AREAS if a in selected):
-            await run_area(
-                areas[name],
-                session,
-                mode=mode,
-                run_id=run_id,
-                result=result,
-                from_batch=from_batch if index == 0 else 1,
-            )
+        for index, name in enumerate(a for a in ALL_AREAS if a in selected):
+            if name in areas:
+                await run_area(
+                    areas[name],
+                    session,
+                    mode=mode,
+                    run_id=run_id,
+                    result=result,
+                    from_batch=from_batch if index == 0 else 1,
+                )
+            else:
+                await run_copy(_COPY_BY_NAME[name], session, mode=mode, result=result)
+            if mode == "report" and not result.single_transaction:
+                await session.rollback()
     finally:
         if mode == "report":
             await session.rollback()
@@ -520,7 +554,12 @@ async def run_backfill(
 
 
 def write_outputs(result: RunResult, out_dir: Path | None) -> None:
-    summary = {"run_id": result.run_id, "mode": result.mode, "counts": dict(result.counts)}
+    summary = {
+        "run_id": result.run_id,
+        "mode": result.mode,
+        "single_transaction": result.single_transaction,
+        "counts": dict(result.counts),
+    }
     _logger.info("core backfill summary %s", json.dumps(summary, sort_keys=True))
     for item in result.unplaced:
         _logger.info("core backfill unplaced %s", json.dumps(asdict(item)))
@@ -542,18 +581,30 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--run-id", default=None)
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--skip-gap-report", action="store_true")
-    return parser.parse_args(argv)
+    parser.add_argument(
+        "--single-transaction",
+        action="store_true",
+        help="report mode on a scratch restore only: one transaction across all areas",
+    )
+    args = parser.parse_args(argv)
+    if args.single_transaction and args.mode != "report":
+        parser.error("--single-transaction applies to --mode report only")
+    return args
 
 
 async def run(argv: Sequence[str]) -> int:
     args = parse_args(argv)
-    selected = AREAS if args.areas == "all" else tuple(a.strip() for a in args.areas.split(","))
-    unknown = [a for a in selected if a not in AREAS]
+    selected = ALL_AREAS if args.areas == "all" else tuple(a.strip() for a in args.areas.split(","))
+    unknown = [a for a in selected if a not in ALL_AREAS]
     if unknown:
         _logger.error("core backfill: unknown areas %s", unknown)
         return 1
     import_all_models()
-    result = RunResult(run_id=args.run_id or str(uuid4()), mode=args.mode)
+    result = RunResult(
+        run_id=args.run_id or str(uuid4()),
+        mode=args.mode,
+        single_transaction=args.single_transaction,
+    )
     client = AttioClient(get_attio_settings().api_key)
     exit_code = 0
     try:
