@@ -60,23 +60,35 @@ async def _email(session: AsyncSession, connection_id: UUID, item: NewInteractio
             {"c": connection_id, "t": item.thread_id, "s": item.subject},
         )
     ).scalar_one()
+    params = {
+        "t": thread_id,
+        "m": item.source_id,
+        "d": _direction(item.direction),
+        "at": item.occurred_at,
+        "f": sender.email,
+    }
+    # The table is append-only, so a conflict must not update; read the existing id instead.
     message_id = (
         await session.execute(
             text(
                 "INSERT INTO comms.email_messages "
                 "(thread_id, gmail_message_id, direction, sent_at, from_email) "
                 "VALUES (:t, :m, :d, :at, :f) ON CONFLICT (thread_id, gmail_message_id) "
-                "DO UPDATE SET gmail_message_id = EXCLUDED.gmail_message_id RETURNING id"
+                "DO NOTHING RETURNING id"
             ),
-            {
-                "t": thread_id,
-                "m": item.source_id,
-                "d": _direction(item.direction),
-                "at": item.occurred_at,
-                "f": sender.email,
-            },
+            params,
         )
-    ).scalar_one()
+    ).scalar_one_or_none()
+    if message_id is None:
+        message_id = (
+            await session.execute(
+                text(
+                    "SELECT id FROM comms.email_messages "
+                    "WHERE thread_id = :t AND gmail_message_id = :m"
+                ),
+                params,
+            )
+        ).scalar_one()
     for p in item.participants:
         role = _EMAIL_ROLES.get(p.role)
         if role is None:
@@ -105,14 +117,6 @@ async def _event(session: AsyncSession, connection_id: UUID, item: NewInteractio
         )
     ).scalar_one()
     guests = [p for p in item.participants if p.role is Role.ATTENDEE]
-    # Guests are diffed, so one who was removed from the invite leaves the row.
-    await session.execute(
-        text(
-            "DELETE FROM comms.calendar_attendees WHERE event_id = :e "
-            "AND NOT (email::text = ANY(CAST(:keep AS text[])))"
-        ),
-        {"e": event_id, "keep": [p.email for p in guests]},
-    )
     for p in guests:
         await session.execute(
             text(
