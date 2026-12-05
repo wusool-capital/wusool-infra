@@ -112,16 +112,17 @@ row. For each entity it counts:
 - rows whose `removed_at` differs,
 - rows whose shared fields differ.
 
-It also compares the links, including person roles. A title the reference data cannot map yet is
-expected, and does not count against the threshold. A person's public role falls back to the job
+It also compares links, with sample codes from each side. Titles the reference data
+cannot map do not count. A person's public role falls back to the job
 title, so a person with no role can show as a gap.
 
 Every mandate needs an owner. When a deal's **Deal Owner** is empty in Attio, the
 person who created the deal in Attio becomes its owner. A deal created by the
 Toolkit's API token has no such person, so it keeps no owner.
 
-A live deal with an unresolved stage, or with no owner from either source, is an expected
-gap and does not count. Give such a deal an owner in Attio and it reaches `core` on its next sync.
+Some gaps are expected and do not count. A deal may have an unresolved stage, no owner or no
+client role. A role may be an inactive duplicate or a second seller role on one organization.
+A domain may belong to another organization.
 
 The resync skips the report while `CRM_CORE_DUAL_WRITE` is off.
 

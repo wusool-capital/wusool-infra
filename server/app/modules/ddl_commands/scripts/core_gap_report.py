@@ -2,8 +2,10 @@
 `core` rows and prints a JSON report. Exits non-zero when the unexpected gaps
 exceed `CORE_GAP_THRESHOLD`.
 
-A deal the core schema cannot hold yet, because `ref` is unseeded, is reported
-as `expected_missing` and is not counted against the threshold.
+A gap the mirror makes on purpose is listed as expected and not counted: a deal with
+an unmapped stage, no owner or no client role; an inactive duplicate role, or one whose
+organization already holds core's single seller role; an organization whose domain
+another organization already owns.
 """
 
 import asyncio
@@ -47,6 +49,7 @@ class EntityGap(BaseModel):
     orphan_in_core: int
     removed_mismatch: int
     field_mismatch: int
+    expected_field_mismatch: int = 0
     sample_keys: tuple[str, ...]
 
     @property
@@ -54,6 +57,16 @@ class EntityGap(BaseModel):
         return (
             self.missing_in_core + self.orphan_in_core + self.removed_mismatch + self.field_mismatch
         )
+
+
+class LinkSample(BaseModel):
+    """One mismatched parent's codes on each side, so the cause shows in the report."""
+
+    model_config = ConfigDict(frozen=True)
+
+    key: str
+    public: tuple[str, ...]
+    core: tuple[str, ...]
 
 
 class LinkGap(BaseModel):
@@ -67,6 +80,7 @@ class LinkGap(BaseModel):
     mismatched: int
     unresolved_titles: int
     sample_keys: tuple[str, ...]
+    samples: tuple[LinkSample, ...] = ()
 
     @property
     def unexpected(self) -> int:
@@ -134,6 +148,26 @@ async def _core_organizations(session: AsyncSession) -> _Snapshots:
     return _keyed(rows)
 
 
+async def _domains_held_elsewhere(session: AsyncSession, public: _Snapshots) -> set[str]:
+    """Organizations whose primary domain core gives another organization: the mirror
+    drops a domain someone else holds, so the field differs on purpose."""
+    owners = {
+        str(domain): str(owner)
+        for domain, owner in await session.execute(
+            text(
+                "SELECT d.domain::text, o.attio_record_id FROM core.organization_domains d "
+                "JOIN core.organizations o ON o.id = d.organization_id "
+                "WHERE o.attio_record_id IS NOT NULL"
+            )
+        )
+    }
+    return {
+        key
+        for key, snapshot in public.items()
+        if (domain := snapshot.fields[1]) is not None and owners.get(domain, key) != key
+    }
+
+
 async def _public_people(session: AsyncSession) -> _Snapshots:
     rows = (
         await session.execute(
@@ -185,6 +219,29 @@ async def _roles(
     return _keyed(public), _keyed(core)
 
 
+async def _roles_core_refuses(session: AsyncSession, table: str) -> set[str]:
+    """Live public roles the mirror leaves out: inactive duplicates, roles whose organization
+    is not in core (counted there), and for sellers a second role on one organization."""
+    second_seller = (
+        " OR EXISTS (SELECT 1 FROM core.seller_roles c JOIN core.organizations o "
+        "ON o.id = c.organization_id WHERE o.attio_record_id = r.org_attio_id "
+        "AND c.removed_at IS NULL AND c.attio_entry_id IS DISTINCT FROM r.legacy_entry_id)"
+        if table == "seller_roles"
+        else ""
+    )
+    rows = await session.execute(
+        text(
+            f"SELECT r.legacy_entry_id FROM {table} r "  # noqa: S608
+            "WHERE r.removed_at IS NULL AND r.legacy_entry_id IS NOT NULL "
+            "AND (r.is_active IS FALSE "
+            "OR NOT EXISTS (SELECT 1 FROM core.organizations o "
+            "WHERE o.attio_record_id = r.org_attio_id AND o.removed_at IS NULL)"
+            f"{second_seller})"
+        )
+    )
+    return {str(row[0]) for row in rows}
+
+
 async def _notes(session: AsyncSession) -> tuple[_Snapshots, _Snapshots]:
     public = (
         await session.execute(
@@ -227,9 +284,29 @@ _DEALS_WITHOUT_OWNER = text(
 )
 
 
+_SELLER = "d.raw_attio #>> '{values,seller_id,0,target_record_id}'"
+_BUYER = "d.raw_attio #>> '{values,buyer_id,0,target_record_id}'"
+_LIVE_ROLE = (
+    "EXISTS (SELECT 1 FROM core.{table} r JOIN core.organizations o "
+    "ON o.id = r.organization_id WHERE o.attio_record_id = {key} AND r.removed_at IS NULL)"
+)
+
+# Mirrors `_mandate_client` and `upsert_pair_deal`: the client's live role must be in core.
+_DEALS_WITHOUT_CLIENT = text(
+    f"""
+    SELECT d.attio_id FROM deals d WHERE d.removed_at IS NULL AND (
+      ({_SELLER}) IS NULL AND ({_BUYER}) IS NULL
+      OR ({_SELLER}) IS NOT NULL AND NOT {_LIVE_ROLE.format(table="seller_roles", key=_SELLER)}
+      OR ({_SELLER}) IS NULL AND ({_BUYER}) IS NOT NULL
+         AND NOT {_LIVE_ROLE.format(table="buyer_roles", key=_BUYER)}
+         AND NOT EXISTS (SELECT 1 FROM core.people p WHERE p.attio_record_id = {_BUYER}))
+    """  # noqa: S608
+)
+
+
 async def _deals(session: AsyncSession) -> tuple[_Snapshots, _Snapshots, set[str]]:
-    """Also returns the keys of live deals core cannot hold yet: an unmapped stage, or no
-    owner (neither Deal Owner nor the creating member is a known user)."""
+    """Also returns the keys of live deals core cannot hold yet: an unmapped stage, no
+    owner (neither Deal Owner nor the creating member is a known user), or no client role."""
     public_rows = (
         await session.execute(
             text(  # noqa: S608
@@ -256,6 +333,7 @@ async def _deals(session: AsyncSession) -> tuple[_Snapshots, _Snapshots, set[str
     }
     unresolved = {str(r[0]) for r in public_rows if not r[1] and r[3] not in resolvable}
     unresolved |= {str(r[0]) for r in await session.execute(_DEALS_WITHOUT_OWNER)}
+    unresolved |= {str(r[0]) for r in await session.execute(_DEALS_WITHOUT_CLIENT)}
     core = (
         await session.execute(
             text(
@@ -388,12 +466,23 @@ async def _link_gap(
             for implied, actual, _ in comparisons
         )
     )
+    samples = tuple(
+        LinkSample(
+            key=key,
+            public=tuple(
+                sorted(set().union(*(i.get(key, frozenset()) for i, _, _ in comparisons)))
+            ),
+            core=tuple(sorted(set().union(*(a.get(key, frozenset()) for _, a, _ in comparisons)))),
+        )
+        for key in mismatched[:_SAMPLE_SIZE]
+    )
     return LinkGap(
         entity=table,
         parents=len(common),
         mismatched=len(mismatched),
         unresolved_titles=sum(unresolved for _, _, unresolved in comparisons),
         sample_keys=tuple(mismatched[:_SAMPLE_SIZE]),
+        samples=samples,
     )
 
 
@@ -408,7 +497,13 @@ async def _link_gaps(session: AsyncSession) -> tuple[LinkGap, ...]:
     return tuple(gaps)
 
 
-def _compare(entity: str, public: _Snapshots, core: _Snapshots, expected: set[str]) -> EntityGap:
+def _compare(
+    entity: str,
+    public: _Snapshots,
+    core: _Snapshots,
+    expected: set[str],
+    expected_fields: frozenset[str] = frozenset(),
+) -> EntityGap:
     live = {k for k, p in public.items() if not p.removed}
     missing = sorted(k for k in live if k not in core)
     expected_missing = [k for k in missing if k in expected]
@@ -416,9 +511,8 @@ def _compare(entity: str, public: _Snapshots, core: _Snapshots, expected: set[st
     orphans = sorted(k for k in core if k not in public)
     shared = sorted(public.keys() & core.keys())
     removed_mismatch = [k for k in shared if public[k].removed != core[k].removed]
-    field_mismatch = [
-        k for k in shared if not public[k].removed and public[k].fields != core[k].fields
-    ]
+    differing = [k for k in shared if not public[k].removed and public[k].fields != core[k].fields]
+    field_mismatch = [k for k in differing if k not in expected_fields]
     samples = (unexpected_missing + orphans + removed_mismatch + field_mismatch)[:_SAMPLE_SIZE]
     return EntityGap(
         entity=entity,
@@ -428,6 +522,7 @@ def _compare(entity: str, public: _Snapshots, core: _Snapshots, expected: set[st
         orphan_in_core=len(orphans),
         removed_mismatch=len(removed_mismatch),
         field_mismatch=len(field_mismatch),
+        expected_field_mismatch=len(differing) - len(field_mismatch),
         sample_keys=tuple(samples),
     )
 
@@ -445,12 +540,15 @@ async def build_report(session: AsyncSession, threshold: int) -> GapReport:
     deal_public, deal_core, unresolved = await _deals(session)
     user_public, user_core = await _users(session)
     links = await _link_gaps(session)
+    held_elsewhere = frozenset(await _domains_held_elsewhere(session, org_public))
+    buyers_refused = await _roles_core_refuses(session, "buyer_roles")
+    sellers_refused = await _roles_core_refuses(session, "seller_roles")
 
     entities = (
-        _compare("organizations", org_public, org_core, set()),
+        _compare("organizations", org_public, org_core, set(), held_elsewhere),
         _compare("person", person_public, person_core, set()),
-        _compare("buyer_roles", buyer_public, buyer_core, set()),
-        _compare("seller_roles", seller_public, seller_core, set()),
+        _compare("buyer_roles", buyer_public, buyer_core, buyers_refused),
+        _compare("seller_roles", seller_public, seller_core, sellers_refused),
         _compare("notes", note_public, note_core, set()),
         _compare("deals", deal_public, deal_core, unresolved),
         _compare("users", user_public, user_core, set()),

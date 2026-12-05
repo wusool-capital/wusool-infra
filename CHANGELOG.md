@@ -36,6 +36,8 @@ for current production evidence and open handover items.
 
 ### Fixed
 
+- The dual write no longer records an event with no change for a value its column rounds. A score of 33.333 is stored as 33.33, and every rerun used to see a difference.
+- The core gap report counts only gaps it cannot explain, so `CORE_GAP_THRESHOLD` can return to 0. Deals whose client has no role, inactive or second seller roles, and domains another organization owns are listed as expected. Link gaps show sample codes from both sides.
 - The Engine profile page's Log out now ends the session. Before, it only opened the signed-out page, so the person stayed signed in.
 - Sign-in can no longer send someone to another site through a crafted return address. A tab or newline in it (`/%09/evil.com`) passed the check, and browsers drop those characters, so the address became `//evil.com`. The Toolkit and the Engine's Worker now refuse such addresses and open Home instead.
 - Every material card now has its statuses in the reference data. Without them no card could be saved, not even as Not started. Agreements move from drafted to sent and signed, documents from drafted to approved, and the data room goes live.
