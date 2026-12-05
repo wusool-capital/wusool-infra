@@ -191,3 +191,9 @@ def test_per_area_report_flags_parent_missing_as_possibly_spurious() -> None:
 def test_single_transaction_is_refused_in_write_mode() -> None:
     with pytest.raises(SystemExit):
         backfill.parse_args(["--mode", "write", "--single-transaction"])
+
+
+def test_a_list_entry_parent_is_read_as_a_bare_id_or_an_object() -> None:
+    assert backfill._parent_record_id({"parent_record_id": "org-1"}) == "org-1"  # type: ignore[typeddict-unknown-key]
+    assert backfill._parent_record_id({"parent_record_id": {"record_id": "org-2"}}) == "org-2"  # type: ignore[typeddict-unknown-key]
+    assert backfill._parent_record_id({}) == ""

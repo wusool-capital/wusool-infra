@@ -713,17 +713,16 @@ _SUMMARY_ITEMS = (
     "WITH ORDINALITY e(v, ord)"
 )
 
+# Summary items are not written: util.require_citation() refuses every row at commit (it reads
+# NEW.status, a blurb column), and legacy items carry no transcript citations. The full
+# summary_json stays in each meeting's backfill raw input; each meeting with items is listed.
 MEETING_SUMMARIES = CopySpec(
     name="meeting_summaries",
-    skipped=None,
+    skipped=(
+        "SELECT i.pm::text, 'deferred:summary_items_need_citation=' || count(*) "
+        f"FROM ({_SUMMARY_ITEMS}) i WHERE i.body IS NOT NULL AND i.body <> '' GROUP BY i.pm"
+    ),
     statements=(
-        _counted(
-            "INSERT INTO comms.meeting_summary_items (meeting_id, kind, topic, position, body) "
-            f"SELECT {_MEETING_FOR.format('i.pm')}, i.kind, i.topic, "
-            "row_number() OVER (PARTITION BY i.pm, i.kind ORDER BY i.ord), i.body "
-            f"FROM ({_SUMMARY_ITEMS}) i WHERE i.body IS NOT NULL AND i.body <> '' "
-            "ON CONFLICT (meeting_id, kind, position) DO NOTHING"
-        ),
         "WITH upd AS (UPDATE comms.meetings cm SET deal_momentum = pm.summary_json ->> "
         "'deal_momentum' FROM public.meetings pm WHERE cm.install_id = "
         "COALESCE(pm.install_id, 'legacy') AND cm.local_recording_id = "
