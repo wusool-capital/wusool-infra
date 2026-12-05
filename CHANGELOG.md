@@ -28,7 +28,7 @@ for current production evidence and open handover items.
 
 - Every material card now has its statuses in the reference data. Without them no card could be saved, not even as Not started. Agreements move from drafted to sent and signed, documents from drafted to approved, and the data room goes live.
 - Sign in with Google for the Engine (AZM-187), next to Cloudflare Access. The Toolkit verifies the Google ID token (Workspace domain, verified email), sets a signed `engine_session` cookie, and checks the person on every request. Off until `GOOGLE_OAUTH_CLIENT_ID` and `ENGINE_SESSION_SECRET` are set.
-- The Worker can keep signed-out visitors off the app files (`GOOGLE_SIGN_IN=true` plus the `SESSION_SECRET` Worker secret). The `engine-frontend` stack has an `access_enabled` flag to remove the Access apps at cutover.
+- The Worker can keep signed-out visitors off the app files (`GOOGLE_SIGN_IN=true` plus the `SESSION_SECRET` Worker secret). The `engine-frontend` stack has `dev_access_enabled` and `prod_access_enabled` flags to remove each Access app at cutover.
 - `@wusoolcapital.com` and `@dopaminecap.com` addresses of one name are one person at sign-in (`ENGINE_EMAIL_DOMAINS`).
 - `UserTokenSource` in `google_workspace`: a person's own Google refresh token, with domain-wide delegation as the fallback until they connect. Not wired into `interactions` yet.
 
