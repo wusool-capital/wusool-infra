@@ -7,16 +7,23 @@ the instance that is meant to read the mailboxes turns it on.
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
+from uuid import UUID
 
 import httpx
 from pydantic import ValidationError
 
 from app.modules.attio import attio_is_test, get_attio_client, list_workspace_members
-from app.modules.connections import connect_enabled, connected_mailboxes, user_token_source
+from app.modules.connections import (
+    connect_enabled,
+    connected_mailboxes,
+    delegated_connections,
+    user_token_source,
+)
+from app.modules.crm import core_dual_write_enabled
 from app.modules.google_workspace import (
     CALENDAR_READONLY,
     GMAIL_READONLY,
@@ -229,6 +236,16 @@ async def run_interactions_forever() -> None:
         logger.exception("interactions_stopped: could not start or keep running")
 
 
+class _CommsLinks:
+    """Adapts the connections module to the ingest service's `CommsLinksPort`."""
+
+    async def ensure(self, mailboxes: Sequence[str]) -> tuple[str, ...]:
+        return await delegated_connections().ensure(mailboxes)
+
+    async def connection_id(self, mailbox: str) -> UUID | None:
+        return await connected_mailboxes().connection_id(mailbox)
+
+
 async def _start() -> None:
     settings = get_settings()
     if not settings.interactions_enabled:
@@ -275,6 +292,7 @@ async def _start() -> None:
             config,
             reviews=SqlAlchemyReviewStore(sessionmaker),
             connected=connected,
+            comms=_CommsLinks() if core_dual_write_enabled() else None,
         )
         async with _attio_write_runner() as attio_write, _auto_create_runner() as auto_create:
             await run_loop(

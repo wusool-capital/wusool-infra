@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.modules.connections.domain.connection import Connection, ConnectionStatus
+from app.modules.connections.domain.connection import DELEGATED_SECRET, Connection, ConnectionStatus
 
 _COLUMNS = "id, user_id, account_label, secret_arn, status, issue, connected_at"
 _LIVE = "connector_code = 'google' AND revoked_at IS NULL"
@@ -63,8 +63,10 @@ class PostgresConnectionStore:
             rows = await session.execute(
                 text(
                     "SELECT lower(account_label) FROM comms.user_connections "
-                    f"WHERE status = 'connected' AND {_LIVE} ORDER BY 1"
-                )
+                    f"WHERE status = 'connected' AND secret_arn <> :delegated AND {_LIVE} "
+                    "ORDER BY 1"
+                ),
+                {"delegated": DELEGATED_SECRET},
             )
         return tuple(r[0] for r in rows)
 
@@ -96,6 +98,47 @@ class PostgresConnectionStore:
                             "INSERT INTO comms.user_connections (user_id, connector_code, "
                             "account_label, secret_arn, scopes, status, connected_at) "
                             "VALUES (:uid, 'google', :mailbox, :arn, :scopes, 'connected', now()) "
+                            f"RETURNING {_COLUMNS}"
+                        ),
+                        params,
+                    )
+                )
+                .mappings()
+                .one()
+            )
+        return _Row.model_validate(dict(row)).to_domain()
+
+    async def ensure_delegated(self, core_user_id: UUID, mailbox: str) -> Connection:
+        params = {"uid": core_user_id, "mailbox": mailbox, "arn": DELEGATED_SECRET}
+        live = await self.live_for_user(core_user_id)
+        if live is not None:
+            return live
+        async with self._sessionmaker() as session, session.begin():
+            # Bring the latest revoked row back so the comms rows under its id stay reachable.
+            revived = (
+                (
+                    await session.execute(
+                        text(
+                            "UPDATE comms.user_connections SET account_label = :mailbox, "
+                            "secret_arn = :arn, scopes = '', status = 'connected', issue = NULL, "
+                            "revoked_at = NULL WHERE id = (SELECT id FROM comms.user_connections "
+                            "WHERE user_id = :uid AND connector_code = 'google' "
+                            "AND revoked_at IS NOT NULL ORDER BY connected_at DESC LIMIT 1) "
+                            f"RETURNING {_COLUMNS}"
+                        ),
+                        params,
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            row = revived or (
+                (
+                    await session.execute(
+                        text(
+                            "INSERT INTO comms.user_connections (user_id, connector_code, "
+                            "account_label, secret_arn, scopes, status, connected_at) "
+                            "VALUES (:uid, 'google', :mailbox, :arn, '', 'connected', now()) "
                             f"RETURNING {_COLUMNS}"
                         ),
                         params,

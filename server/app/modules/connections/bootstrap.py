@@ -5,14 +5,16 @@ from functools import lru_cache
 import httpx
 
 from app.modules.auth import get_google_sign_in_settings
-from app.modules.connections.application.mailboxes import ConnectedMailboxes
+from app.modules.connections.application.mailboxes import ConnectedMailboxes, DelegatedConnections
 from app.modules.connections.application.service import ConnectionService
 from app.modules.connections.config import get_settings
 from app.modules.connections.persistence.connection_store import PostgresConnectionStore
 from app.modules.connections.persistence.database import get_sessionmaker
 from app.modules.connections.providers.google_oauth import GoogleOAuth
+from app.modules.connections.providers.identity_users import IdentityUsers
 from app.modules.connections.providers.secrets_vault import SecretsManagerVault
 from app.modules.google_workspace import CALENDAR_READONLY, GMAIL_READONLY, UserTokenSource
+from app.modules.identity import identity_service
 
 
 def connect_enabled() -> bool:
@@ -41,6 +43,13 @@ def connection_service() -> ConnectionService:
 @lru_cache
 def connected_mailboxes() -> ConnectedMailboxes:
     return ConnectedMailboxes(PostgresConnectionStore(get_sessionmaker()), _vault())
+
+
+@lru_cache
+def delegated_connections() -> DelegatedConnections:
+    return DelegatedConnections(
+        PostgresConnectionStore(get_sessionmaker()), IdentityUsers(identity_service())
+    )
 
 
 def user_token_source(http: httpx.AsyncClient) -> UserTokenSource | None:

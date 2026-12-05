@@ -4,7 +4,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from app.modules.connections.domain.connection import Connection, ConnectionStatus, Grant
+from app.modules.connections.domain.connection import (
+    DELEGATED_SECRET,
+    Connection,
+    ConnectionStatus,
+    Grant,
+)
 from app.modules.connections.domain.errors import GrantRefused
 
 CORE_ID = UUID("00000000-0000-0000-0000-000000000001")
@@ -23,7 +28,9 @@ class FakeStore:
 
     async def connected_mailboxes(self) -> tuple[str, ...]:
         return tuple(
-            c.mailbox for c in self.rows.values() if c.status is ConnectionStatus.CONNECTED
+            c.mailbox
+            for c in self.rows.values()
+            if c.status is ConnectionStatus.CONNECTED and not c.is_delegated
         )
 
     async def upsert(
@@ -36,6 +43,12 @@ class FakeStore:
         self.rows[core_user_id] = connection
         return connection
 
+    async def ensure_delegated(self, core_user_id: UUID, mailbox: str) -> Connection:
+        live = self.rows.get(core_user_id)
+        if live is not None:
+            return live
+        return await self.upsert(core_user_id, mailbox, DELEGATED_SECRET, "")
+
     async def revoke(self, core_user_id: UUID) -> None:
         self.rows.pop(core_user_id, None)
 
@@ -46,6 +59,14 @@ class FakeStore:
                     c.id, c.core_user_id, c.mailbox, c.secret_arn,
                     ConnectionStatus.NEEDS_ATTENTION, issue, c.connected_at,
                 )  # fmt: skip
+
+
+@dataclass
+class FakeUsers:
+    by_email: dict[str, UUID] = field(default_factory=dict)
+
+    async def core_user_id(self, email: str) -> UUID | None:
+        return self.by_email.get(email)
 
 
 @dataclass

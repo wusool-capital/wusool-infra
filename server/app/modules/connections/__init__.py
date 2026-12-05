@@ -7,18 +7,21 @@ person who is already signed in.
 """
 
 from app.modules.connections.api.router import STATE_COOKIE, router
-from app.modules.connections.application.mailboxes import ConnectedMailboxes
+from app.modules.connections.application.mailboxes import ConnectedMailboxes, DelegatedConnections
 from app.modules.connections.bootstrap import (
     connect_enabled,
     connected_mailboxes,
+    delegated_connections,
     user_token_source,
 )
 
 __all__ = [
     "STATE_COOKIE",
     "ConnectedMailboxes",
+    "DelegatedConnections",
     "connect_enabled",
     "connected_mailboxes",
+    "delegated_connections",
     "router",
     "user_token_source",
 ]
