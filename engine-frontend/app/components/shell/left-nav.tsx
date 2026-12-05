@@ -1,13 +1,18 @@
-import { useEffect } from "react";
+import { SignOut } from "@phosphor-icons/react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
+import { logOut } from "../../api";
 import logo from "../../assets/logo-line-white.png";
 import type { User } from "../../demo/types";
 import { START_PATH, isAvailable, navGroups } from "../../lib/nav";
+import { useNotice } from "../ui/toast";
 import { isLive } from "../../lib/data-mode";
 import { lastUrlInSection, rememberUrl } from "../../lib/page-memory";
 
 export function LeftNav({ user }: { user: User }) {
   const { pathname, search } = useLocation();
+  const [signingOut, setSigningOut] = useState(false);
+  const setNotice = useNotice();
   useEffect(() => {
     rememberUrl(pathname, search);
   }, [pathname, search]);
@@ -81,6 +86,26 @@ export function LeftNav({ user }: { user: User }) {
               <span className="left-nav__profile-role">{user.title}</span>
             </span>
           </NavLink>
+        )}
+        {isLive && (
+          <button
+            type="button"
+            className="icon-button icon-button--row"
+            aria-label="Sign out"
+            title="Sign out"
+            disabled={signingOut}
+            onClick={async () => {
+              setSigningOut(true);
+              try {
+                window.location.assign(await logOut());
+              } catch {
+                setSigningOut(false);
+                setNotice("Could not sign out. Try again.");
+              }
+            }}
+          >
+            <SignOut size={16} aria-hidden="true" />
+          </button>
         )}
       </div>
     </nav>

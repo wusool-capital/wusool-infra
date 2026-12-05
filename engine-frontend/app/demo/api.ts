@@ -95,6 +95,11 @@ export async function getCurrentUser() {
   return structuredClone(db.users.find((user) => user.id === CURRENT_USER_ID)!);
 }
 
+// Demo data has no session to end, so the browser just goes back to the start.
+export async function logOut(): Promise<string> {
+  return "/";
+}
+
 export async function getHome(userId: UserId): Promise<HomeData> {
   const mine = <T extends { ownerId: UserId }>(rows: T[]) => rows.filter((row) => row.ownerId === userId);
   const mandates = mine(db.deals).filter((deal) => deal.status === "Active" && deal.stage !== "Closed");
