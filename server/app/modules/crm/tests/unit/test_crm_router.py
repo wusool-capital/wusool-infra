@@ -5,7 +5,6 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.modules.auth import AccessClaims, AccessSignInError
 from app.modules.crm.api import router
 from app.modules.crm.api.problems import install_problem_handlers
 from app.modules.crm.application.lookup_service import LookupService
@@ -28,7 +27,7 @@ from app.modules.identity.api import dependencies
 from app.modules.identity.bootstrap import idempotency_store
 from app.modules.identity.tests.unit.fakes import FakeIdempotency, FakeProfiles, FakeUnit
 
-_TOKEN = {"Cf-Access-Jwt-Assertion": "token"}
+_TOKEN = {"Cookie": "engine_session=token"}
 
 
 @dataclass
@@ -59,13 +58,10 @@ def app_parts(monkeypatch: pytest.MonkeyPatch) -> _App:
     app.dependency_overrides[write_context] = lambda: unit
     app.dependency_overrides[idempotency_store] = lambda: store
 
-    async def verify(token: str) -> AccessClaims:
-        if token != "token":
-            raise AccessSignInError("bad")
-        return AccessClaims(email=JULES.email, sub="s")
-
-    monkeypatch.setattr(dependencies, "access_configured", lambda: True)
-    monkeypatch.setattr(dependencies, "verify_access_jwt", verify)
+    monkeypatch.setattr(dependencies, "session_configured", lambda: True)
+    monkeypatch.setattr(
+        dependencies, "read_session", lambda cookie: JULES.email if cookie == "token" else None
+    )
     monkeypatch.setattr(
         dependencies, "get_settings", lambda: SimpleNamespace(enforce_permissions=False)
     )

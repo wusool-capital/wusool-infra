@@ -7,7 +7,6 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.modules.auth import AccessClaims, AccessSignInError
 from app.modules.events import ChangedFieldsDetail
 from app.modules.identity import IdentityService, identity_service, router, write_context
 from app.modules.identity.api import dependencies
@@ -21,7 +20,7 @@ from app.modules.identity.tests.unit.fakes import (
 )
 from app.modules.utilities.api.problems import install_base_problem_handlers
 
-_TOKEN = {"Cf-Access-Jwt-Assertion": "token"}
+_TOKEN = {"Cookie": "engine_session=token"}
 _IF_MATCH = {**_TOKEN, "If-Match": '"2026-12-01T09:00:00+00:00"'}
 
 
@@ -39,13 +38,10 @@ def parts(monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, FakeProfiles, Fa
         dependencies, "get_settings", lambda: SimpleNamespace(enforce_permissions=False)
     )
 
-    async def verify(token: str) -> AccessClaims:
-        if token != "token":
-            raise AccessSignInError("bad")
-        return AccessClaims(email=JULES.email, sub="s")
-
-    monkeypatch.setattr(dependencies, "access_configured", lambda: True)
-    monkeypatch.setattr(dependencies, "verify_access_jwt", verify)
+    monkeypatch.setattr(dependencies, "session_configured", lambda: True)
+    monkeypatch.setattr(
+        dependencies, "read_session", lambda cookie: JULES.email if cookie == "token" else None
+    )
     return TestClient(app), profiles, unit
 
 
@@ -149,13 +145,14 @@ def test_a_patch_with_no_core_row_is_409(parts) -> None:
     assert unit.events == []
 
 
-def test_logout_records_an_event_and_returns_the_access_logout_path(parts) -> None:
+def test_logout_records_an_event_and_clears_the_session_cookie(parts) -> None:
     client, _, unit = parts
 
     response = client.post("/api/v1/auth/logout", headers=_TOKEN)
 
     assert response.status_code == 200
-    assert response.json() == {"logoutUrl": "/cdn-cgi/access/logout"}
+    assert response.json() == {"logoutUrl": "/signed-out?reason=signed_out"}
+    assert "engine_session=" in response.headers["set-cookie"]
     assert unit.events == [("user.logged_out", "Signed out", None)]
 
 
