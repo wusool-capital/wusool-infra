@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import logo from "../../assets/logo-line-white.png";
+import logo from "../../assets/logo-line-navy.png";
 
 // Shown from the first paint until the signed-in person loads (root HydrateFallback).
 // The still logo sits exactly where the animation draws it, so the swap does not jump.

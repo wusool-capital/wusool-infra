@@ -361,8 +361,8 @@ In the Engine (11 Nov 2026) tables use a light header so the rows lead and navy 
 - Served by the Worker when Google sign-in is on (`worker/sign-in-page.ts`). The demo has a copy at `/sign-in` and `/signed-out` (`routes/sign-in.tsx`). Both share `public/sign-in/sign-in.css`.
 
 ### App loader (5 Dec 2026)
-- Shown from the first paint until the signed-in person loads (root `HydrateFallback`). The screen is full `--navy`. In the middle is the Lottie `public/loader/engine-loader.json`, a 480 x 200 frame: the white logo dims and brightens over 2.4s while a 48px sky segment slides along a 160px sky track at 20%.
-- Before the script runs, a still logo sits exactly where the animation draws it, so nothing jumps when the animation takes over. Under reduced motion the animation shows one still frame.
+- Shown from the first paint until the signed-in person loads (root `HydrateFallback`). The screen is `--page` grey, the app's own background, so a fast load shows no flash. In the middle is the Lottie `public/loader/engine-loader.json`, a 480 x 200 frame: the navy logo (`assets/logo-line-navy.png`) dims and brightens over 2.4s while a 48px navy segment slides along a 160px `--line-strong` track.
+- Before the script runs, a still navy logo sits exactly where the animation draws it, so nothing jumps when the animation takes over. Under reduced motion the animation shows one still frame.
 - Made in LottieFiles Creator. To change it, re-export to the same path.
 
 ### Charts

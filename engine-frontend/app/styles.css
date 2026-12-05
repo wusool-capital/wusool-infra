@@ -112,8 +112,8 @@ button:not(:disabled) { cursor: pointer; }
 .left-nav__profile-role { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .avatar { display: inline-grid; flex: none; place-items: center; width: 28px; height: 28px; border: 1px solid var(--sky); border-radius: 50%; background: var(--sky-soft); color: var(--navy); font-size: 12px; font-weight: 600; }
 
-/* App loader (DESIGN.md "App loader"): navy like the sign-in panel, so signing in reads as one move. */
-.app-loader { position: fixed; inset: 0; display: grid; place-items: center; background: var(--navy); }
+/* App loader (DESIGN.md "App loader"): the app's own grey, so a fast load shows no flash. */
+.app-loader { position: fixed; inset: 0; display: grid; place-items: center; background: var(--page); }
 /* Same 480 x 200 box as the animation; the still logo matches the animation's logo box (70,56 to 410,112). */
 .app-loader__stage { position: relative; width: min(480px, 90vw); aspect-ratio: 480 / 200; }
 .app-loader__still { position: absolute; top: 28%; left: 14.583%; width: 70.833%; height: auto; }
