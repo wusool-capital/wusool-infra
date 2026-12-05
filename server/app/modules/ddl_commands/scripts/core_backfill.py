@@ -598,6 +598,14 @@ async def _scalar(session: AsyncSession, sql: str, **params: str | int | None) -
     return (await session.execute(text(sql), params)).scalar_one_or_none()
 
 
+def _parent_record_id(entry: AttioRecord) -> str:
+    """The list API sends the parent as a bare id; some payloads wrap it in an object."""
+    parent = cast(str | dict[str, str] | None, entry.get("parent_record_id"))
+    if isinstance(parent, dict):
+        return str(parent.get("record_id") or "")
+    return str(parent or "")
+
+
 async def run_search_lists(
     session: AsyncSession, client: AttioClientProtocol, *, result: RunResult
 ) -> None:
@@ -646,7 +654,7 @@ async def _move_list_entry(
     result: RunResult,
 ) -> None:
     entry_id = upsert.v.entry_id(entry)
-    org_attio_id = str(cast(dict[str, str], entry.get("parent_record_id", {})).get("record_id"))
+    org_attio_id = _parent_record_id(entry)
     org_id = await _scalar(
         session, "SELECT id FROM core.organizations WHERE attio_record_id = :o", o=org_attio_id
     )

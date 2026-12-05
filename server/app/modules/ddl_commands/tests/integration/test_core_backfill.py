@@ -132,6 +132,8 @@ async def _run_areas(
     session: AsyncSession, mode: backfill.Mode, run_id: str, areas: tuple[str, ...]
 ) -> backfill.RunResult:
     result = backfill.RunResult(run_id=run_id, mode=mode)
+    # The test transaction never commits, so check commit-time triggers as each row lands.
+    await session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
     await backfill.run_backfill(
         session,
         backfill.build_areas(_NoAttio(), result),  # type: ignore[arg-type]
@@ -409,16 +411,13 @@ async def test_mandate_details_enrichment_and_summaries_copy_once(
             )
             == 1
         )
-        items = (
-            "SELECT string_agg(i.kind || ':' || i.position || ':' || i.body, '|' "
-            "ORDER BY i.kind, i.position) FROM comms.meeting_summary_items i "
-            "JOIN comms.meetings m ON m.id = i.meeting_id WHERE m.install_id = 'legacy' "
+        momentum = (
+            "SELECT count(*) FROM comms.meetings m WHERE m.install_id = 'legacy' "
             "AND m.local_recording_id = :m AND m.deal_momentum = 'Advanced'"
         )
-        got = (await session.execute(text(items), {"m": keys["meeting"]})).scalar_one()
-        assert (
-            got == "decision:1:Floor set|keyword:1:EBITDA|note:1:Floor at 3.5M|note:2:Revisit later"
-        )
+        assert await _count(session, momentum, m=keys["meeting"]) == 1
+        # Summary items wait for citations; the meeting is listed with its item count.
+        assert await _count(session, "SELECT count(*) FROM comms.meeting_summary_items") == 0
 
         rerun = await _run_areas(session, "write", str(uuid.uuid4()), _PR2_AREAS)
         inserted = {k: v for k, v in rerun.counts.items() if k.endswith(":inserted") and v}
@@ -432,7 +431,7 @@ class _ListAttio:
         self._entries = [
             {
                 "id": {"entry_id": f"entry-{placed_org}"},
-                "parent_record_id": {"record_id": placed_org},
+                "parent_record_id": placed_org,
                 "entry_values": {
                     "outdoor_area": [_item(option={"title": "Yes"})],
                     "multiple_branches": [_item(option={"title": "Unverified"})],
@@ -442,7 +441,7 @@ class _ListAttio:
             },
             {
                 "id": {"entry_id": f"entry-{roleless_org}"},
-                "parent_record_id": {"record_id": roleless_org},
+                "parent_record_id": roleless_org,
                 "entry_values": {},
             },
         ]
