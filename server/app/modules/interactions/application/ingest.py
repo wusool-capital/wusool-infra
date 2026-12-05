@@ -15,6 +15,7 @@ from app.modules.google_workspace import (
     CursorExpired,
     MailMessage,
     MailSourcePort,
+    NotConnected,
 )
 from app.modules.interactions.application.mapping import email_to_item, event_to_item
 from app.modules.interactions.application.ports.comms_links import CommsLinksPort
@@ -96,6 +97,9 @@ class IngestService:
             ):
                 try:
                     written += await sync(mailbox)
+                except NotConnected:
+                    # Disconnected: paused, not failed. The saved position fills the gap later.
+                    logger.info("interactions_mailbox_paused mailbox=%s source=%s", mailbox, source)
                 except Exception:
                     # One failing mailbox must not stop the others; the next pass retries it.
                     logger.exception(

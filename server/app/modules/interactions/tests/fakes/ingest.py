@@ -108,9 +108,12 @@ class FakeMail:
         self.change_pages: list[MailPage] = []
         self.expire_changes = False
         self.fail_for: set[str] = set()
+        self.fail_with: Exception | None = None
         self.calls: list[tuple[str, str | date | None]] = []
 
     async def current_history_id(self, mailbox: str) -> str:
+        if self.fail_with is not None:
+            raise self.fail_with
         if mailbox in self.fail_for:
             raise RuntimeError("mail is down")
         self.calls.append(("current", mailbox))

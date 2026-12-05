@@ -32,3 +32,13 @@ async def test_an_unlisted_mailbox_without_a_grant_is_not_connected() -> None:
 
     with pytest.raises(NotConnected):
         await routed.token("b@x.com")
+
+
+def test_without_delegation_every_mailbox_needs_its_own_grant() -> None:
+    from app.modules.interactions.bootstrap import _token_source
+
+    own = _Source("own")
+
+    assert _token_source(["a@x.com"], None, None) is None
+    assert isinstance(_token_source(["a@x.com"], None, own), RoutedTokenSource)
+    assert _token_source(["a@x.com"], own, None) is own

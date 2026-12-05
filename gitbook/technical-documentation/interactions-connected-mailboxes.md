@@ -29,8 +29,9 @@ Every row hangs off a `comms.user_connections` row. A mailbox read by delegation
 
 ## Disconnecting and connecting again
 
-- **Jules and Ramzy:** disconnecting revokes their own grant. Their row goes back to delegated, so reading never pauses.
-- **Anyone else:** disconnecting pauses their mailbox. Connecting again reuses the same connection row. The next pass resumes from the saved sync position, so mail and meetings from the gap are filled in. If Google no longer holds that position, the engine re-reads from the last sync.
+- **Jules and Ramzy, while delegation is on:** disconnecting revokes their own grant. Their row goes back to delegated, so reading never pauses.
+- **After delegation is revoked:** set `INTERACTIONS_USE_DELEGATION` to `false`. They then behave like everyone else, and the service-account key is no longer needed.
+- **Anyone else, or with delegation off:** disconnecting pauses the mailbox, logged as paused, not failed. Connecting again reuses the same connection row. The next pass resumes from the saved sync position, so mail and meetings from the gap are filled in. If Google no longer holds that position, the engine re-reads from the last sync.
 
 If Google rejects a grant, the connection shows as needing attention until the person connects again. If the connections table can't be read, the listed mailboxes still sync.
 
@@ -41,5 +42,6 @@ If Google rejects a grant, the connection shows as needing attention until the p
 | `GOOGLE_CONNECT_ENABLED` | `false` | Lets people connect their own Gmail and Calendar. |
 | `GOOGLE_TOKEN_SECRET_PREFIX` | none | Secrets Manager path for refresh tokens. |
 | `GOOGLE_TOKEN_AWS_REGION` | `eu-central-1` | Region of those secrets. |
+| `INTERACTIONS_USE_DELEGATION` | `true` | Set `false` once domain-wide delegation is revoked. |
 
 Each environment also needs its Google OAuth client to list `https://<engine host>/api/v1/connections/google/callback` as a redirect address. Stopping and recovery steps are in the Google access runbook, `docs/runbooks/google-delegation.md`.
