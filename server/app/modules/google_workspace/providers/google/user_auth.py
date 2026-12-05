@@ -6,6 +6,7 @@ hasn't connected yet, so the move to per-person consent can go one mailbox at a 
 
 import asyncio
 import time
+from collections import defaultdict
 from collections.abc import Callable
 
 import httpx
@@ -48,10 +49,11 @@ class UserTokenSource:
         self._http = http
         self._clock = clock
         self._cache: dict[str, tuple[str, float]] = {}
-        self._lock = asyncio.Lock()
+        self._locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     async def token(self, mailbox: str) -> str:
-        async with self._lock:
+        # Per mailbox, so one slow Google call never holds up the others.
+        async with self._locks[mailbox]:
             cached = self._cache.get(mailbox)
             if cached and cached[1] - _REFRESH_MARGIN_S > self._clock():
                 return cached[0]
