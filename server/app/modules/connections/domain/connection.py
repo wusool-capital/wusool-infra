@@ -5,6 +5,9 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
+# Stands in for a token ARN while a mailbox is read through domain-wide delegation.
+DELEGATED_SECRET = "delegated"
+
 
 class ConnectionStatus(StrEnum):
     CONNECTED = "connected"
@@ -29,6 +32,10 @@ class Connection:
     status: ConnectionStatus
     issue: str | None
     connected_at: datetime
+
+    @property
+    def is_delegated(self) -> bool:
+        return self.secret_arn == DELEGATED_SECRET
 
 
 @dataclass(frozen=True)

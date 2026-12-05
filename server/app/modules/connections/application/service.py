@@ -29,7 +29,9 @@ class ConnectionService:
         self._required_scopes = required_scopes
 
     async def status(self, core_user_id: UUID) -> Connection | None:
-        return await self._store.live_for_user(core_user_id)
+        live = await self._store.live_for_user(core_user_id)
+        # A delegated row is how Wusool reads the mailbox, not something the person connected.
+        return None if live is None or live.is_delegated else live
 
     async def connect(
         self,
@@ -57,7 +59,7 @@ class ConnectionService:
 
     async def disconnect(self, core_user_id: UUID) -> bool:
         live = await self._store.live_for_user(core_user_id)
-        if live is None:
+        if live is None or live.is_delegated:
             return False
         # The row goes last, so a failure part-way leaves a connection the person can retry.
         token = await self._vault.get(live.secret_arn)

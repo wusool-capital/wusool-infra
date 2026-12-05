@@ -17,6 +17,7 @@ from app.modules.interactions.application.ingest import (
     IngestConfig,
     IngestService,
 )
+from app.modules.interactions.application.ports.comms_links import CommsLinksPort
 from app.modules.interactions.application.ports.interaction_store import (
     AddressLink,
     NewInteraction,
@@ -165,6 +166,7 @@ def make_service(
     config: IngestConfig = CONFIG,
     reviews: ReviewStorePort | None = None,
     connected: ConnectedMailboxes | None = None,
+    comms: CommsLinksPort | None = None,
 ) -> IngestService:
     return IngestService(
         store,
@@ -175,6 +177,7 @@ def make_service(
         clock=lambda: NOW,
         reviews=reviews,
         connected=connected,
+        comms=comms,
     )
 
 

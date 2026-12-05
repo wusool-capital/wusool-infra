@@ -9,6 +9,17 @@ Anyone can connect their own Gmail and Calendar on the Engine's Profile page. Th
 - **Storage:** the refresh token is a Secrets Manager secret. Only its ARN is stored, in `comms.user_connections`. A person has one live Google connection.
 - **Backfill:** the first pass for a new mailbox runs the usual 12-month backfill. No separate job exists.
 
+## Dual write to `comms`
+
+With `CRM_CORE_DUAL_WRITE` on, each saved page is also filed in the `comms` tables, in the same transaction. A row the new schema refuses is logged and skipped. It never rolls back the old write.
+
+- **Mail:** email threads, messages and participants. Mail without a thread, direction or sender stays in the old tables only.
+- **Meetings:** calendar events and attendees. An event ends where it starts, because Google's end time isn't carried yet. A cancelled meeting is flagged.
+- **Sync position:** one `comms.sync_cursors` row per mailbox and stream.
+- **Not written:** touchpoints, which need deal linking, and the 12-month purge. `comms` keeps everything.
+
+Every row hangs off a `comms.user_connections` row. A mailbox read by delegation, like Jules and Ramzy, gets a delegated row once its address is in `core.users`. Its `secret_arn` is `delegated`, and it carries no token. When the person connects, the same row takes their token and keeps its id, so earlier rows stay attached. Until then a mailbox with no row is written to the old tables only.
+
 ## Which token reads which mailbox
 
 | Mailbox | Token used |

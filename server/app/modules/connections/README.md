@@ -8,5 +8,7 @@ Lets a signed-in person connect their own Gmail and Calendar to the Engine.
 - The callback refuses a grant from a different Google account or with missing scopes.
 - `ConnectedMailboxes` is the only cross-module surface. It gives `google_workspace` a refresh token per mailbox.
 
+A mailbox read by delegation gets a delegated row (`secret_arn` is `delegated`) once its address is in `core.users`. Connecting later takes over that row and keeps its id, so rows filed under it stay attached.
+
 Off unless `GOOGLE_CONNECT_ENABLED=true`; every route then answers 503 `connect_disabled`.
 Terraform: set `google_tokens_enabled` in `stacks/toolkit` first so the instance role may write the secrets.

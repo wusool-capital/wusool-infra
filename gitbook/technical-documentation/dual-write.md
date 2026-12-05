@@ -28,8 +28,9 @@ to `0`.
 | Deal approval in matching | A mandate, through the Attio webhook that follows it |
 | Website lead tools | Name-only organization and person rows, so their links resolve |
 | WusoolScribe meetings and notes | Meetings (only with a desktop install ID), and notes |
+| Interactions engine | Mail, meetings and sync positions, in `comms` ([details](interactions-connected-mailboxes.md)) |
 
-Interaction rows are not mirrored, but their rollups are. Changes from the Engine,
+Their rollups reach `core` too. Changes from the Engine,
 Slack, MCP and the interactions engine reach `core` through the Attio webhook.
 Those writes go to Attio first.
 
@@ -59,9 +60,8 @@ reference data. So are a buyer role's target regions, countries and sector, a se
 role's sectors, and a person's roles. Each link holds a reference code, not an Attio title.
 A person's roles come from the `role` multi-select only, not the job title.
 
-A title becomes a code through the Attio option map in the reference data. Geographies also
-match country and region names. The reference data is seeded by migration `a7d31e9c5f04`, so
-the links fill on the next sync. A title the seed does not map stays empty and is counted as
+A title becomes a code through the Attio option map. Geographies also match country and region
+names. Migration `a7d31e9c5f04` seeds the reference data, so the links fill on the next sync. A title the seed does not map stays empty and is counted as
 skipped. A deal's stage title resolves through the stage map. A status-only title, such as
 Passed, sets the status and keeps the deal's last real stage, else Lead.
 
@@ -94,13 +94,12 @@ Attio field, so the interactions engine writes it to both schemas.
 A deal records its last and next interaction, last subject and owner, and connection strength.
 Each record has one stats row, written with the record.
 
-Owners and connections resolve to core users; one Attio does not know stays empty. A stats row writes only when a
-value changes, and each change is recorded against the record.
+Owners and connections resolve to core users; an unknown one stays empty. A stats row writes only when a
+value changes, and the change is recorded.
 
 ## Events
 
-Each core change is recorded in `audit.events` as `<entity>.synced` or
-`<entity>.removed`, with its source. An edit a workspace member made in Attio names
+Each core change is recorded in `audit.events` as `<entity>.synced` or `<entity>.removed`. An edit a workspace member made in Attio names
 that person; API-token and system edits show as Attio. A webhook keeps its raw body in
 `audit.raw_inputs`. Each changed row gets its own event, keyed on the delivery or batch
 and the row, so a rerun adds nothing. Email and domain changes are recorded on the
