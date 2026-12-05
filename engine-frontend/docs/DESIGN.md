@@ -352,6 +352,19 @@ In the Engine (11 Nov 2026) tables use a light header so the rows lead and navy 
 - Add connector drawer: one row per available service with Connect.
 - Edit profile drawer: Full name, Title, WhatsApp, then Save. Email comes from Google sign-in; role and access are set by an admin.
 
+### Sign-in page (5 Dec 2026)
+- Two columns, 7fr and 5fr (at least 400px). Under 768px they stack: a 220px brand band on top, then the sign-in column.
+- Brand panel: `--navy` fill. The lockup sits top left (white logo, a sky hairline at 40%, "Engine" in 15px white). Behind it is the dotted globe (`public/sign-in/globe.js`, a canvas). Land is drawn as sky dots that grow and brighten towards the viewer, and the far side shows faintly through. The globe faces the Gulf and sways ±22° over 36s, so the UAE stays in view. Arcs leave Dubai for Riyadh, London, Mumbai, Singapore, Cairo, Hong Kong and Frankfurt, drawing on and fading in turn. Dubai and Abu Dhabi pulse. A soft sky halo rings the globe. On the phone band the globe rises from the bottom like a horizon. Colours are `--navy`, `--sky` and white only.
+- Statement at the bottom left of the panel, over a navy fade: "Mandates, buyers and outreach in one place." in 28px white semibold, then "Wusool Capital's operating system for M&A advisors." in 13px white at 75%. Hidden on the phone band.
+- Sign-in column: `--page` background with a 20px dot field in `--line-strong` that fades out from the centre, and a 560px `--sky-soft` light behind the content. The content sits on the soft card (white, 16px corners, `--shadow` plus a wider `0 24px 48px` navy shadow at 6%), 32px padding (24px on phone), at most 424px wide, left aligned and centred vertically. It holds the 32px navy page title "Sign in to the Engine", a muted lead line, an optional reason banner (banner style), then the "Sign in with Google" button. The button is a navy pill, 44px high and full width, with Google's G in its own colours on a 24px white disc. Hover adds a 4px `--sky` ring. A hairline, then a 12px muted line, closes the card.
+- Motion exception: the globe is the one decorative loop in the Engine, and it appears only on this page. Under reduced motion it draws one still frame.
+- Served by the Worker (`worker/sign-in-page.ts`). Local dev, which runs without the Worker, has a copy at `/sign-in` and `/signed-out` (`routes/sign-in.tsx`). Both share `public/sign-in/sign-in.css`.
+
+### App loader (5 Dec 2026)
+- Shown from the first paint until the signed-in person loads (root `HydrateFallback`). The screen is `--page` grey, the app's own background, so a fast load shows no flash. In the middle is the Lottie `public/loader/engine-loader.json`, a 480 x 200 frame: the navy logo (`assets/logo-line-navy.png`) dims and brightens over 2.4s while a 48px navy segment slides along a 160px `--line-strong` track.
+- Before the script runs, a still navy logo sits exactly where the animation draws it, so nothing jumps when the animation takes over. Under reduced motion the animation shows one still frame.
+- Made in LottieFiles Creator. To change it, re-export to the same path.
+
 ### Charts
 - Bars: one series per chart in navy, 4px rounded top, flat on the baseline, at least a 12px gap between bars; no axis or grid, since the target line and the tile number carry the scale.
 - Target: a 1.5px dashed `--muted` line across the chart, named in the caption ("Dashed line: target 5").

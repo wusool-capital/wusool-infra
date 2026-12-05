@@ -20,6 +20,8 @@ export default [
   route("multiples", "routes/multiples.tsx"),
   route("settings/skills", "routes/skills.tsx"),
   route("profile", "routes/profile.tsx"),
-  route("signed-out", "routes/signed-out.tsx"),
+  // Copies of the Worker's sign-in page for local dev; deployed, the Worker answers these paths itself.
+  route("sign-in", "routes/sign-in.tsx", { id: "sign-in" }),
+  route("signed-out", "routes/sign-in.tsx", { id: "signed-out" }),
   route("*", "routes/not-found.tsx"),
 ] satisfies RouteConfig;

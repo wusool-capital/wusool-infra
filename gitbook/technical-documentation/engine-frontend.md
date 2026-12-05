@@ -18,11 +18,14 @@ production Toolkit, so its edits change the real CRM.
    `wusool-engine-prod` for the live Engine. A path that is not a file returns `index.html`,
    so reloads work.
 2. Sign in with Google is the only gate, on engine-dev and the live Engine. A visitor
-   without a valid `engine_session` cookie goes to the Toolkit's Google login before any
-   file is served. The Worker checks the cookie with its `SESSION_SECRET`, which must
-   equal the Toolkit's `ENGINE_SESSION_SECRET`. It answers 503 if the secret is missing.
-   The Sign out button beside the person's name calls `POST /api/v1/auth/logout`, which clears
-   the cookie, then opens the signed-out page.
+   without a valid `engine_session` cookie gets the sign-in page at `/sign-in` and no app
+   file. Its "Sign in with Google" button opens the Toolkit's Google login and keeps the
+   page they asked for in `next`. The Worker serves this page; only its own files in
+   `public/sign-in/` are public (decision 0010).
+
+   The Worker checks the cookie with its `SESSION_SECRET`, which must equal the Toolkit's
+   `ENGINE_SESSION_SECRET`. It answers 503 if the secret is missing. The Sign out button beside the person's name calls `POST /api/v1/auth/logout`, which clears
+   the cookie, then opens the sign-in page with "You are signed out.".
 3. The Toolkit then needs the same address on an active Attio member. Cloudflare Access
    no longer sits in front of either hostname.
 4. A small Worker script serves the app and forwards `/api/v1/*` to the Toolkit

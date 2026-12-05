@@ -2,6 +2,7 @@ import "@fontsource-variable/inter";
 import "./styles.css";
 import { Links, Meta, Outlet, Scripts, ScrollRestoration, useMatches } from "react-router";
 import type { Route } from "./+types/root";
+import { AppLoader } from "./components/shell/app-loader";
 import { LeftNav } from "./components/shell/left-nav";
 import { PhoneNotice } from "./components/shell/phone-notice";
 import { NoticeProvider, Toast } from "./components/ui/toast";
@@ -33,7 +34,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
 // SPA mode allows a loading state only on the root route; shown until data loads.
 export function HydrateFallback() {
-  return <p className="page muted">Loading…</p>;
+  return <AppLoader />;
 }
 
 export async function clientLoader() {

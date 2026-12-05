@@ -16,7 +16,7 @@ To bring up the live Engine for the first time:
 5. Promote `dev` to `prod`. `Deploy prod` rolls the Toolkit, which reads the new
    secret, and `Deploy engine` publishes the Worker. Restart the Toolkit if only the
    secret changed, because it reads secrets at startup.
-6. Check three things. The hostname redirects to the Google login.
+6. Check three things. The hostname redirects to the sign-in page (`/sign-in`).
    `/api/v1/me` answers 401 without a session. An advisor can sign
    in and see the Buyers page.
 
