@@ -18,7 +18,7 @@ Checks before a pull request: `./checks.sh` (typecheck and build), then click th
 
 ## Deploy (Cloudflare)
 
-Every merge to `dev` that touches `engine-frontend/` deploys engine-dev to Cloudflare Workers through `.github/workflows/deploy-engine.yml` (decision 0007). A merge to `prod` deploys the live Engine at `engine.wusoolcapital.com` through the same workflow, with `wrangler deploy --env production` (decision 0009). Config: `wrangler.jsonc`. Address: `engine-dev.wusoolcapital.com`, behind Sign in with Google. The live Engine is behind it too. The deploy role is managed in `infrastructure/terraform/stacks/engine-frontend`. Set the Worker secret `SESSION_SECRET` with `wrangler secret put` (same value as the Toolkit's `ENGINE_SESSION_SECRET`), or the Worker answers 503.
+Every merge to `dev` that touches `engine-frontend/` deploys engine-dev to Cloudflare Workers through `.github/workflows/deploy-engine.yml` (decision 0007). A merge to `prod` deploys the live Engine at `engine.wusoolcapital.com` through the same workflow, with `wrangler deploy --env production` (decision 0009). Config: `wrangler.jsonc`. Address: `engine-dev.wusoolcapital.com`, behind Sign in with Google. The live Engine is behind it too. The deploy role is managed in `infrastructure/terraform/stacks/engine-frontend`. Set the Worker secret `SESSION_SECRET` with `wrangler secret put` (same value as the Toolkit's `ENGINE_SESSION_SECRET`), or the Worker answers 503. Signed-out visitors get the Worker's own sign-in page (`worker/sign-in-page.ts`, decision 0010).
 
 Local check of the production setup: `npm run build`, then `npx wrangler dev`.
 

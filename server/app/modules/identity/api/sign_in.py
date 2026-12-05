@@ -43,9 +43,11 @@ def _callback_url(base: str) -> str:
 
 def _safe_next(path: str | None) -> str:
     # Only paths inside the app: anything else could bounce people to another site.
+    # Browsers drop tabs and newlines, so "/\t/evil.com" would become "//evil.com".
     if (
         path
         and path.startswith("/")
+        and not any(ord(char) < 0x20 or ord(char) == 0x7F for char in path)
         and "\\" not in path
         and not path.startswith("//")
         and path != "/api"

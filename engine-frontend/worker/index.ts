@@ -1,8 +1,9 @@
 // Serves the app and proxies /api/v1/* to the Toolkit, so the browser stays same-origin: no CORS.
 
-// Visitors without a valid session cookie go to Google login before any file is served.
+// Visitors without a valid session cookie get the sign-in page and nothing else.
 
 import { SESSION_COOKIE, SIGN_IN_COOKIE, cookieValue, hasSession } from "./session.ts";
+import { SIGNED_OUT_PATH, SIGNED_OUT_REASONS, SIGN_IN_FILES, SIGN_IN_PATH, safeNext, signInPage } from "./sign-in-page.ts";
 
 type Env = {
   ASSETS: { fetch: (request: Request) => Promise<Response> };
@@ -15,23 +16,6 @@ type Env = {
 const API_PREFIX = "/api/v1/";
 const LOGIN_PATH = "/api/v1/auth/google/login";
 const FORWARDED_COOKIES = [SESSION_COOKIE, SIGN_IN_COOKIE];
-
-// Fixed text per reason, so nothing from the URL is ever echoed into the page.
-const SIGNED_OUT_REASONS: Record<string, string> = {
-  signed_out: "You are signed out.",
-  unknown_user: "This email is not a Wusool team member. Ask an admin to add it in Attio.",
-  denied: "Google sign-in was cancelled.",
-  expired: "The sign-in took too long. Try again.",
-  failed: "Google could not confirm this account. Use your Wusool Google account.",
-};
-
-function signedOutPage(reason: string): Response {
-  const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wusool Engine</title>
-<body style="font:14px Inter,system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;color:#000523">
-<main style="max-width:360px;padding:24px"><h1 style="font-size:22px;margin:0 0 12px">Wusool Engine</h1>
-<p>${SIGNED_OUT_REASONS[reason]}</p><p><a href="/" style="color:#000523">Sign in again</a></p></main></body>`;
-  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
-}
 
 function forwardedCookies(request: Request): string | null {
   const header = request.headers.get("cookie");
@@ -56,19 +40,28 @@ export default {
       // The sign-in answers with redirects and cookies for the browser, so the Worker must not follow them.
       return fetch(proxied, { redirect: "manual" });
     }
-    // Open on purpose: a refused person has no session, and the app files are behind it.
-    const reason = url.searchParams.get("reason") ?? "";
-    if (url.pathname === "/signed-out" && reason in SIGNED_OUT_REASONS) {
-      return signedOutPage(reason);
+    // The sign-in page's own files, public by exact path; every other file stays behind the session.
+    if (SIGN_IN_FILES.has(url.pathname)) return env.ASSETS.fetch(request);
+    const next = safeNext(url.searchParams.get("next"));
+    const signInHref = `${LOGIN_PATH}?${new URLSearchParams({ next })}`;
+    // Open on purpose: a refused person has no session.
+    if (url.pathname === SIGNED_OUT_PATH) {
+      const reason = url.searchParams.get("reason") ?? "";
+      return signInPage(signInHref, Object.hasOwn(SIGNED_OUT_REASONS, reason) ? reason : null);
     }
     // Without the secret every cookie looks invalid and sign-in would loop forever.
-    if (!env.SESSION_SECRET) {
-      return new Response("Sign-in is not configured", { status: 503 });
+    if (!env.SESSION_SECRET) return new Response("Sign-in is not configured", { status: 503 });
+    const signedIn = await hasSession(request.headers.get("cookie"), env.SESSION_SECRET);
+    if (url.pathname === SIGN_IN_PATH) {
+      // Resolved and checked again, so no spelling of next can leave this hostname.
+      const target = new URL(next, url.origin);
+      const destination = target.origin === url.origin ? target.toString() : url.origin;
+      return signedIn ? Response.redirect(destination, 302) : signInPage(signInHref, null);
     }
-    if (!(await hasSession(request.headers.get("cookie"), env.SESSION_SECRET))) {
-      const login = new URL(LOGIN_PATH, url.origin);
-      login.searchParams.set("next", url.pathname + url.search);
-      return Response.redirect(login.toString(), 302);
+    if (!signedIn) {
+      const signIn = new URL(SIGN_IN_PATH, url.origin);
+      signIn.searchParams.set("next", url.pathname + url.search);
+      return Response.redirect(signIn.toString(), 302);
     }
     return env.ASSETS.fetch(request);
   },
