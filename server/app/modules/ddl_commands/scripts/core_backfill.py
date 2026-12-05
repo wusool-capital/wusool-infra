@@ -420,6 +420,22 @@ def _freshness(table: str, key: str) -> str:
     return f"SELECT attio_synced_at FROM core.{table} WHERE {key} = :key"  # noqa: S608
 
 
+# Whether a row's core twin is already removed; a pairing deal lives in core.counterparties.
+_ALREADY_REMOVED = {
+    "organizations": "SELECT removed_at IS NOT NULL FROM core.organizations "
+    "WHERE attio_record_id = :key",
+    "people": "SELECT removed_at IS NOT NULL FROM core.people WHERE attio_record_id = :key",
+    "buyer_roles": "SELECT removed_at IS NOT NULL FROM core.buyer_roles "
+    "WHERE attio_entry_id = :key",
+    "seller_roles": "SELECT removed_at IS NOT NULL FROM core.seller_roles "
+    "WHERE attio_entry_id = :key",
+    "mandates": "SELECT bool_and(removed) FROM (SELECT removed_at IS NOT NULL AS removed "
+    "FROM core.mandates WHERE attio_record_id = :key UNION ALL SELECT removed_at IS NOT NULL "
+    "FROM core.counterparties WHERE attio_pair_deal_record_id = :key) r",
+    "notes": "SELECT removed_at IS NOT NULL FROM core.notes WHERE attio_record_id = :key",
+}
+
+
 # -- notes come from Attio: public.notes keeps no payload for legacy_note_id --
 
 
@@ -567,6 +583,14 @@ async def _move_row(
     if spec.name == "notes" and row.note is None:
         for reason in _note_params(row)[1]:
             _unplace(result, spec.name, row.key, reason)
+    if row.removed and spec.name in _ALREADY_REMOVED:
+        already = (
+            await session.execute(text(_ALREADY_REMOVED[spec.name]), {"key": row.key})
+        ).scalar_one_or_none()
+        if already:
+            # Upsert-then-remove would clear and reset removed_at: two events on every rerun.
+            result.counts[f"{spec.name}:already_removed"] += 1
+            return
     if spec.freshness_sql is not None:
         synced = (
             await session.execute(text(spec.freshness_sql), {"key": row.key})
