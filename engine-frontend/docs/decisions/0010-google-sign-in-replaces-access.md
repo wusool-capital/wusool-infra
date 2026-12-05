@@ -1,6 +1,6 @@
 # 0010: Google sign-in replaces Cloudflare Access
 
-Date: 5 Dec 2026 · Status: accepted · Supersedes: the Access parts of 0007 and 0009
+Date: 5 Dec 2026 Â· Status: accepted Â· Supersedes: the Access parts of 0007 and 0009
 
 ## Context
 Access gated both Engine hostnames with an email one-time code. The Engine now has its own Google sign-in (AZM-187), so Access added a second login and a second place to manage who may sign in.

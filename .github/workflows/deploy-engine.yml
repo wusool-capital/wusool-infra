@@ -75,6 +75,7 @@ jobs:
           echo "$result"
           [[ "$result" == 302\ https://${ENGINE_HOSTNAME}/api/v1/auth/google/login* ]]
           # The API proxy refuses a request with no session.
-          api=$(curl -sS -o /dev/null -w '%{http_code}' "https://${ENGINE_HOSTNAME}/api/v1/me")
+          api=$(curl -sS -o /dev/null --retry 6 --retry-delay 10 --retry-all-errors \
+            -w '%{http_code}' "https://${ENGINE_HOSTNAME}/api/v1/me")
           echo "$api"
           [[ "$api" == 401 ]]

@@ -13,7 +13,7 @@
   "vars": { "TOOLKIT_ORIGIN": "https://63-184-6-136.sslip.io" },
   "assets": {
     "binding": "ASSETS",
-    // The Worker sees every request, so it can keep signed-out visitors off the files when Google sign-in is on.
+    // The Worker sees every request, so it can keep signed-out visitors off the files.
     "run_worker_first": ["/*"],
     "directory": "./build/client",
     // Any path that is not a file (/pipeline, /deals/d-falcon) gets index.html, so reloads and links work.
