@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Header, Response
+from fastapi import APIRouter, Header, Response
 
 from app.modules.auth import SESSION_COOKIE
 from app.modules.identity.api.dependencies import (
@@ -23,8 +23,6 @@ _PROBLEMS: dict[int | str, dict[str, type[ProblemDetail]]] = {
     status: {"model": ProblemDetail}
     for status in (400, 401, 403, 404, 409, 412, 422, 428, 502, 503)
 }
-
-LOGOUT_PATH = "/cdn-cgi/access/logout"
 
 router = APIRouter(prefix="/api/v1", tags=["identity"], responses=_PROBLEMS)
 router.include_router(sign_in_router)
@@ -103,16 +101,8 @@ async def update_me(
     response_model=LogoutView,
     dependencies=[require(Permission.PROFILE_VIEW_OWN)],
 )
-async def log_out(
-    unit: WriteUnitDep,
-    response: Response,
-    engine_session: Annotated[
-        str | None, Cookie(alias=SESSION_COOKIE, include_in_schema=False)
-    ] = None,
-) -> LogoutView:
+async def log_out(unit: WriteUnitDep, response: Response) -> LogoutView:
     await unit.record("user.logged_out", "Signed out")
-    if engine_session is None:
-        return LogoutView(logout_url=LOGOUT_PATH)
-    # A Google session has no Access logout page to visit; the cookie is the sign-in.
+    # The cookie is the whole sign-in, so deleting it signs the person out.
     response.delete_cookie(SESSION_COOKIE, path="/")
     return LogoutView(logout_url=f"{SIGNED_OUT}?reason=signed_out")

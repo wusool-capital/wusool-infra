@@ -1,7 +1,7 @@
 # identity
 
-Who is signed in to the Engine and what they may do. It owns sign-in through
-Cloudflare Access, the profile routes, permission checks, and the shared write
+Who is signed in to the Engine and what they may do. It owns sign-in with
+Google sessions, the profile routes, permission checks, and the shared write
 and `Idempotency-Key` dependencies that other modules' write routes use.
 Sign-in matches an email to its other team-domain address (`ENGINE_EMAIL_DOMAINS`).
 
@@ -13,12 +13,12 @@ Sign-in matches an email to its other team-domain address (`ENGINE_EMAIL_DOMAINS
 | `PATCH /me` | `updateProfile` |
 | `POST /auth/logout` | `logOut` |
 
-- **Sign-in.** `require_user` (exported as `CurrentUser`) reads the
-  `Cf-Access-Jwt-Assertion` token Cloudflare Access adds, and `auth` verifies
-  it. The token's email must match an active `users` row. A bad token gets 401,
-  an unknown email 403, and a server with no `CF_ACCESS_TEAM_DOMAIN` and
-  `CF_ACCESS_ENGINE_AUD` 503. Every `/api/v1` route in other modules depends on
-  `CurrentUser`.
+- **Sign-in.** `require_user` (exported as `CurrentUser`) reads the signed
+  `engine_session` cookie that Google sign-in sets, and `auth` verifies it. The
+  email in it must match an active `users` row, checked on every request. No or
+  a bad cookie gets 401, an unknown email 403, and a server with no
+  `ENGINE_SESSION_SECRET` 503. Cloudflare's `Cf-Access-Jwt-Assertion` header is
+  ignored. Every `/api/v1` route in other modules depends on `CurrentUser`.
 - **Profile.** `GET /me` returns the signed-in person with `fullName`, `title`,
   `whatsapp`, `timeZone`, `slackUserId`, `roles` and `permissions`, read from
   `core.users`. Its `ETag` is the row's `updated_at`. Without a core row the
@@ -29,8 +29,8 @@ Sign-in matches an email to its other team-domain address (`ENGINE_EMAIL_DOMAINS
   `whatsapp` is stored in E.164 form and `timeZone` must be an IANA name. A
   person with no core row gets 409 `profile_unavailable`. Each change records a
   `user.profile_updated` event with the changed field names, not their values.
-- **Logout.** `POST /auth/logout` records `user.logged_out` and returns
-  `{"logoutUrl": "/cdn-cgi/access/logout"}` for the Engine to open.
+- **Logout.** `POST /auth/logout` records `user.logged_out`, clears the session
+  cookie and returns `{"logoutUrl": "/signed-out?reason=signed_out"}` for the Engine to open.
 - **Errors.** Every error is an RFC 9457 problem. Shared shapes come from
   `utilities/api/problems.py`. `install_identity_problem_handlers` adds
   `stale_version` (412) and `profile_unavailable` (409).
