@@ -197,3 +197,18 @@ def test_a_list_entry_parent_is_read_as_a_bare_id_or_an_object() -> None:
     assert backfill._parent_record_id({"parent_record_id": "org-1"}) == "org-1"  # type: ignore[typeddict-unknown-key]
     assert backfill._parent_record_id({"parent_record_id": {"record_id": "org-2"}}) == "org-2"  # type: ignore[typeddict-unknown-key]
     assert backfill._parent_record_id({}) == ""
+
+
+def test_an_out_of_range_seller_score_is_emptied_and_listed() -> None:
+    raw = {
+        "id": {"entry_id": "entry-1"},
+        "entry_values": {
+            "repeat_revenue_pct": [{"active_until": None, "value": 3400000}],
+            "gross_margin_pct": [{"active_until": None, "value": 42.5}],
+        },
+    }
+    row = backfill.SourceRow(key="entry-1", raw=raw, org_attio_id="org-1")  # type: ignore[arg-type]
+    params, reasons = backfill._seller_params(row)
+    assert params["repeat_revenue_pct"] is None
+    assert params["gross_margin_pct"] == 42.5
+    assert reasons == ["invalid_value:repeat_revenue_pct=3400000.0"]
