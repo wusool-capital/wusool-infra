@@ -139,9 +139,7 @@ infrastructure alerts topic. Its first step is in the runbook
 1. Seed the reference data.
 2. Promote to prod with the dual write off.
 3. Turn it on in prod with a high `CORE_GAP_THRESHOLD`.
-4. Run the backfill: `python -m app.modules.ddl_commands.scripts.core_backfill --mode report`,
-   then `--mode write`, from the toolkit image. It reuses this mirror, so it writes the same
-   rows as the webhook, and a rerun adds no rows and no events. See the `ddl_commands` README.
+4. Run the backfill.
 5. Set `CORE_GAP_THRESHOLD` back to `0`.
 
 Dev has no Attio webhook or nightly resync.
