@@ -64,3 +64,6 @@ toolkit_instance_type = "t3.small"
 # RDS-managed master secret for wusool-dev-postgres: the deploy migration step
 # reads it for DDL, because the app itself only has a data-only login.
 toolkit_db_master_secret_arn = "arn:aws:secretsmanager:eu-central-1:030179310793:secret:rds!db-e8bdd9d8-8f57-49c5-825a-6dc1f1416108-rF5A3x"
+
+# Toolkit keeps Connect refresh tokens under /wusool/dev/google-tokens (GOOGLE_CONNECT_ENABLED).
+google_tokens_enabled = true
