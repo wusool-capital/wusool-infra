@@ -31,6 +31,7 @@ from app.modules.google_workspace import (
     DelegatedTokenSource,
     FallbackTokenSource,
     GmailClient,
+    ServiceAccountKey,
     TokenSource,
 )
 from app.modules.google_workspace import get_settings as get_google_settings
@@ -236,6 +237,17 @@ async def run_interactions_forever() -> None:
         logger.exception("interactions_stopped: could not start or keep running")
 
 
+def _token_source(
+    listed: Sequence[str], delegated: TokenSource | None, own: TokenSource | None
+) -> TokenSource | None:
+    """Listed mailboxes try their own grant, then delegation if still on; others only theirs."""
+    if own is None:
+        return delegated
+    if delegated is None:
+        return RoutedTokenSource(listed, own, own)
+    return RoutedTokenSource(listed, FallbackTokenSource(own, delegated), own)
+
+
 class _CommsLinks:
     """Adapts the connections module to the ingest service's `CommsLinksPort`."""
 
@@ -251,15 +263,17 @@ async def _start() -> None:
     if not settings.interactions_enabled:
         logger.info("interactions_disabled: set INTERACTIONS_ENABLED=true to start the loop")
         return
-    try:
-        key = get_google_settings().service_account_key()
-    except ValidationError:
-        # The message is deliberately generic: the error text must never carry key material.
-        logger.error("interactions_not_started: GOOGLE_SERVICE_ACCOUNT_JSON is not valid")
-        return
-    if key is None:
-        logger.error("interactions_not_started: GOOGLE_SERVICE_ACCOUNT_JSON is not set")
-        return
+    key: ServiceAccountKey | None = None
+    if settings.interactions_use_delegation:
+        try:
+            key = get_google_settings().service_account_key()
+        except ValidationError:
+            # The message is deliberately generic: the error text must never carry key material.
+            logger.error("interactions_not_started: GOOGLE_SERVICE_ACCOUNT_JSON is not valid")
+            return
+        if key is None:
+            logger.error("interactions_not_started: GOOGLE_SERVICE_ACCOUNT_JSON is not set")
+            return
 
     sessionmaker = get_sessionmaker()
     engine = get_engine()
@@ -271,19 +285,24 @@ async def _start() -> None:
         next_window_days=settings.interactions_next_window_days,
     )
     async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT_S) as http:
-        try:
-            delegated = DelegatedTokenSource(key, http, (GMAIL_READONLY, CALENDAR_READONLY))
-        except ValueError:
-            # Generic on purpose, like the check above: never echo anything from the key.
-            logger.error("interactions_not_started: the service-account private key can't be read")
-            return
-        tokens: TokenSource = delegated
-        connected: Callable[[], Awaitable[tuple[str, ...]]] | None = None
+        delegated: DelegatedTokenSource | None = None
+        if key is not None:
+            try:
+                delegated = DelegatedTokenSource(key, http, (GMAIL_READONLY, CALENDAR_READONLY))
+            except ValueError:
+                # Generic on purpose, like the check above: never echo anything from the key.
+                logger.error(
+                    "interactions_not_started: the service-account private key can't be read"
+                )
+                return
         own = user_token_source(http) if connect_enabled() else None
-        if own is not None:
-            # Listed mailboxes keep delegation until their owner connects; others need a grant.
-            tokens = RoutedTokenSource(settings.mailboxes, FallbackTokenSource(own, delegated), own)
-            connected = connected_mailboxes().mailboxes
+        tokens = _token_source(settings.mailboxes, delegated, own)
+        if tokens is None:
+            logger.error("interactions_not_started: delegation is off and connecting is not set up")
+            return
+        connected: Callable[[], Awaitable[tuple[str, ...]]] | None = (
+            connected_mailboxes().mailboxes if own is not None else None
+        )
         service = IngestService(
             SqlAlchemyInteractionStore(sessionmaker),
             SqlAlchemyRecordDirectory(sessionmaker),

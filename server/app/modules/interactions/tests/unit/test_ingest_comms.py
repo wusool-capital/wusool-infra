@@ -57,3 +57,14 @@ async def test_mail_still_flows_when_the_comms_lookup_breaks() -> None:
     assert store.batches
     assert {b.connection_id for b in store.batches} == {None}
     assert report.failures == ()
+
+
+async def test_a_mailbox_without_a_grant_is_paused_not_failed() -> None:
+    from app.modules.google_workspace import NotConnected
+
+    mail = FakeMail()
+    mail.fail_with = NotConnected(JULES)
+
+    report = await make_service(FakeStore(), mail).run_pass()
+
+    assert report.failures == ()
