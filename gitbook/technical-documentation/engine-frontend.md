@@ -21,9 +21,10 @@ production Toolkit, so its edits change the real CRM.
    without a valid `engine_session` cookie gets the sign-in page at `/sign-in` and no app
    file. Its "Sign in with Google" button opens the Toolkit's Google login and keeps the
    page they asked for in `next`. The Worker serves this page; only its own files in
-   `public/sign-in/` are public (decision 0010). The Worker checks the cookie with its `SESSION_SECRET`, which must
-   equal the Toolkit's `ENGINE_SESSION_SECRET`. It answers 503 if the secret is missing.
-   The Sign out button beside the person's name calls `POST /api/v1/auth/logout`, which clears
+   `public/sign-in/` are public (decision 0010).
+
+   The Worker checks the cookie with its `SESSION_SECRET`, which must equal the Toolkit's
+   `ENGINE_SESSION_SECRET`. It answers 503 if the secret is missing. The Sign out button beside the person's name calls `POST /api/v1/auth/logout`, which clears
    the cookie, then opens the sign-in page with "You are signed out.".
 3. The Toolkit then needs the same address on an active Attio member. Cloudflare Access
    no longer sits in front of either hostname.
