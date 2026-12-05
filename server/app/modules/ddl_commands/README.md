@@ -323,9 +323,13 @@ codes differ is a mismatch. Titles `ref` cannot map yet are counted as `unresolv
 and do not count. A buyer role's target sector is compared the same way.
 
 A live deal is reported as `expected_missing`, and does not count, when its stage `ref`
-cannot resolve yet or it has no owner. Its owner is Deal Owner, or else the workspace
-member who created it (`raw_attio` `created_by`), matched in `core.users`; an API-token
-creator gives no owner.
+cannot resolve yet, it has no owner, or its client has no live core role (a pairing's seller
+needs a seller role). Its owner is Deal Owner, or else the workspace member who created it
+(`raw_attio` `created_by`), matched in `core.users`; an API-token creator gives no owner.
+A role is `expected_missing` when it is inactive, its organization is not in core (counted
+there), or, for sellers, its organization already holds core's single live seller role. An
+organization whose primary domain core gives another organization counts as
+`expected_field_mismatch`. Each link gap carries `samples` with both sides' codes.
 
 ### The backfill (AZM-184)
 

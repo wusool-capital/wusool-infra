@@ -68,6 +68,8 @@ from app.modules.crm.persistence.core_stats import StatsPlan, StatsWrite, apply_
 from app.modules.events import EventInput, EventLinks, SqlAlchemyEventRecorder
 
 _logger = logging.getLogger("app.modules.crm.core_mirror")
+# Column types are fixed by migration, so one lookup per table lasts the process.
+_SCALED_NUMERICS: dict[str, dict[str, str]] = {}
 
 type BindValue = str | int | bool | Decimal | date | datetime | UUID | list[str] | None
 type Columns = tuple[tuple[str, str], ...]
@@ -286,7 +288,14 @@ class SqlAlchemyCoreMirror:
         if ensure_only:
             return MirrorOutcome.UNCHANGED
 
-        diff = " OR ".join(f"{n} IS DISTINCT FROM {e}" for n, e in columns)
+        scaled = await self._scaled_numerics(qualified)
+        # Compare as stored: numeric(5,2) keeps 33.33 of 33.333, so a raw compare never settles.
+        diff = " OR ".join(
+            f"{n} IS DISTINCT FROM CAST({e} AS {scaled[n]})"
+            if n in scaled
+            else f"{n} IS DISTINCT FROM {e}"
+            for n, e in columns
+        )
         row_changed = (
             await self._session.execute(
                 text(f"SELECT EXISTS (SELECT 1 FROM {qualified} WHERE id = :_id AND ({diff}))"),
@@ -315,6 +324,22 @@ class SqlAlchemyCoreMirror:
         await apply_links(self._session, plans, event_id=event_id)
         await self._apply_stats(stats_plan, event_id)
         return MirrorOutcome.WRITTEN
+
+    async def _scaled_numerics(self, qualified: str) -> dict[str, str]:
+        """Each numeric column with a declared scale, and its type, e.g. `numeric(5,2)`."""
+        cached = _SCALED_NUMERICS.get(qualified)
+        if cached is None:
+            rows = await self._session.execute(
+                text(
+                    "SELECT attname, format_type(atttypid, atttypmod) FROM pg_attribute "
+                    "WHERE attrelid = CAST(:t AS regclass) AND atttypid = 'numeric'::regtype "
+                    "AND atttypmod > 0 AND NOT attisdropped"
+                ),
+                {"t": qualified},
+            )
+            cached = {str(name): str(kind) for name, kind in rows}
+            _SCALED_NUMERICS[qualified] = cached
+        return cached
 
     async def _stats_plan(self, stats: StatsWrite | None, parent_id: UUID) -> StatsPlan | None:
         if stats is None:

@@ -837,6 +837,25 @@ async def test_seller_role_sectors_land_from_the_sector_titles(
     assert sectors.scalars().all() == [f"{prefix}_health"]
 
 
+async def test_a_value_the_column_rounds_is_unchanged_on_the_next_write(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    org_id = f"org-{uuid.uuid4()}"
+    entry = f"entry-{uuid.uuid4()}"
+    mirror = core_mirror(db_session, _event())
+    await mirror.upsert_organization(CoreOrganization(attio_record_id=org_id, name="Seller Co"))
+    role = CoreSellerRole(
+        attio_entry_id=entry,
+        organization_attio_id=org_id,
+        lead_quality_score=Decimal("33.333"),
+    )
+    await mirror.upsert_seller_role(role)
+
+    again = await core_mirror(db_session, _event()).upsert_seller_role(role)
+
+    assert again is MirrorOutcome.UNCHANGED
+
+
 async def test_second_buyer_role_without_a_sector_hits_the_org_sector_index(
     db_session: AsyncSession, dual_write_on: None
 ) -> None:
