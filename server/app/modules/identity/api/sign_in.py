@@ -33,6 +33,8 @@ router = APIRouter(prefix="/auth", include_in_schema=False)
 _STATE_COOKIE = "engine_signin"
 _STATE_PATH = "/api/v1/auth"
 _HOME = "/"
+# The one page the Worker serves without a session, so a refusal can be shown.
+SIGNED_OUT = "/signed-out"
 
 
 def _callback_url(base: str) -> str:
@@ -67,7 +69,7 @@ def _read_state(raw: str) -> _SignInState:
 
 def _fail(reason: str) -> RedirectResponse:
     response = RedirectResponse(
-        f"{_HOME}?{urlencode({'signin_error': reason})}", status.HTTP_303_SEE_OTHER
+        f"{SIGNED_OUT}?{urlencode({'reason': reason})}", status.HTTP_303_SEE_OTHER
     )
     response.delete_cookie(_STATE_COOKIE, path=_STATE_PATH)
     return response
