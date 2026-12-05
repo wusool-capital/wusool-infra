@@ -16,8 +16,14 @@ variable "prod_hostname" {
   default     = "engine.wusoolcapital.com"
 }
 
-variable "access_enabled" {
-  description = "Keep Cloudflare Access in front of the Engine. Set false once Google sign-in is live to remove the Access apps and policy."
+variable "dev_access_enabled" {
+  description = "Keep Cloudflare Access in front of engine-dev. Set false once Google sign-in works there to remove its Access app."
+  type        = bool
+  default     = true
+}
+
+variable "prod_access_enabled" {
+  description = "Keep Cloudflare Access in front of the live Engine. Set false only after every advisor has signed in with Google on prod."
   type        = bool
   default     = true
 }
