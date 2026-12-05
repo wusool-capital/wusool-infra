@@ -3,6 +3,7 @@ reconciliation and the gap report, against the real public and core schemas.
 Each test runs in a rolled-back transaction and skips without a reachable database.
 """
 
+import json
 import uuid
 from collections.abc import Iterator
 from typing import Any
@@ -415,6 +416,8 @@ async def test_gap_report_flags_a_link_mismatch_and_ignores_unresolved_titles(
     organizations = next(g for g in report.links if g.entity == "organizations")
     assert linked in organizations.sample_keys
     assert unknown not in organizations.sample_keys
+    sample = next(x for x in organizations.samples if x.key == linked)
+    assert (sample.public, sample.core) == ((f"{prefix}_sector",), ())
     assert organizations.unresolved_titles >= 1
     assert report.passed is False
 
@@ -705,3 +708,114 @@ async def test_a_webhook_event_names_the_member_who_edited_in_attio(
             )
         ).one()
     assert tuple(row) == (expected_kind, member if expected_kind == "user" else None)
+
+
+def _mirror(session: AsyncSession) -> Any:  # noqa: ANN401 - the CoreMirrorPort
+    return core_mirror(
+        session,
+        MirrorEvent(actor_kind="system", source="engine", idempotency_key=f"t:{uuid.uuid4()}"),
+    )
+
+
+async def test_gap_report_lists_an_inactive_duplicate_role_as_expected(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    org, entry = f"org-{uuid.uuid4()}", f"entry-{uuid.uuid4()}"
+    await db_session.execute(
+        text("INSERT INTO organizations (attio_id, name) VALUES (:id, 'Dup Org')"), {"id": org}
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO buyer_roles (legacy_entry_id, org_attio_id, is_active) "
+            "VALUES (:entry, :org, false)"
+        ),
+        {"entry": entry, "org": org},
+    )
+    await _mirror(db_session).upsert_organization(
+        CoreOrganization(attio_record_id=org, name="Dup Org")
+    )
+
+    report = await build_report(db_session, threshold=0)
+
+    buyers = next(e for e in report.entities if e.entity == "buyer_roles")
+    assert entry not in buyers.sample_keys
+    assert buyers.expected_missing >= 1
+
+
+async def test_gap_report_lists_a_deal_whose_client_has_no_role_as_expected(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    member, seller, deal = (f"{k}-{uuid.uuid4()}" for k in ("member", "seller", "deal"))
+    title = f"Stage {uuid.uuid4().hex[:8]}"
+    await db_session.execute(
+        text(
+            "INSERT INTO ref.attio_stage_map "
+            "(attio_stage_title, stage_code, status_code, is_canonical) "
+            "VALUES (:title, 'lead', NULL, false)"
+        ),
+        {"title": title},
+    )
+    await _mirror(db_session).upsert_user(
+        CoreUser(
+            attio_workspace_member_id=member,
+            email=f"{uuid.uuid4().hex}@acme.com",
+            full_name="Owner",
+            is_active=True,
+        )
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO deals (attio_id, name, stage, raw_attio) "
+            "VALUES (:id, 'No role', :stage, CAST(:raw AS jsonb))"
+        ),
+        {
+            "id": deal,
+            "stage": title,
+            # Created by a known member, so only the missing seller role leaves it out.
+            "raw": json.dumps(
+                {
+                    "values": {
+                        "seller_id": [{"target_record_id": seller}],
+                        "created_by": [
+                            {
+                                "referenced_actor_type": "workspace-member",
+                                "referenced_actor_id": member,
+                            }
+                        ],
+                    }
+                }
+            ),
+        },
+    )
+
+    report = await build_report(db_session, threshold=0)
+
+    deals = next(e for e in report.entities if e.entity == "deals")
+    assert deal not in deals.sample_keys
+    assert deals.expected_missing >= 1
+
+
+async def test_gap_report_lists_a_domain_another_organization_holds_as_expected(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    holder, other = f"org-{uuid.uuid4()}", f"org-{uuid.uuid4()}"
+    domain = f"d{uuid.uuid4().hex[:10]}.com"
+    for org in (holder, other):
+        await db_session.execute(
+            text(
+                "INSERT INTO organizations (attio_id, name, domains) "
+                "VALUES (:id, 'Same', CAST(ARRAY[:domain] AS text[]))"
+            ),
+            {"id": org, "domain": domain},
+        )
+    mirror = _mirror(db_session)
+    await mirror.upsert_organization(
+        CoreOrganization(attio_record_id=holder, name="Same", domains=(domain,))
+    )
+    await mirror.upsert_organization(CoreOrganization(attio_record_id=other, name="Same"))
+
+    report = await build_report(db_session, threshold=0)
+
+    organizations = next(e for e in report.entities if e.entity == "organizations")
+    assert other not in organizations.sample_keys
+    assert organizations.expected_field_mismatch >= 1
