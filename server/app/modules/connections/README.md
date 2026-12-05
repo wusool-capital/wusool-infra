@@ -1,0 +1,12 @@
+# connections
+
+Lets a signed-in person connect their own Gmail and Calendar to the Engine.
+
+- `GET /api/v1/connections/google` shows the state; `DELETE` disconnects.
+- `/google/start` and `/google/callback` run the Google consent flow (hidden from the API schema).
+- The refresh token is stored in Secrets Manager under `GOOGLE_TOKEN_SECRET_PREFIX`; only its ARN is in `comms.user_connections`.
+- The callback refuses a grant from a different Google account or with missing scopes.
+- `ConnectedMailboxes` is the only cross-module surface. It gives `google_workspace` a refresh token per mailbox.
+
+Off unless `GOOGLE_CONNECT_ENABLED=true`; every route then answers 503 `connect_disabled`.
+Terraform: set `google_tokens_enabled` in `stacks/toolkit` first so the instance role may write the secrets.

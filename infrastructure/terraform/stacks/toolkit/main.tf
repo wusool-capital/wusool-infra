@@ -53,6 +53,7 @@ module "wusool_toolkit" {
   alarm_topic_arn           = data.terraform_remote_state.base.outputs.alarm_topic_arn
   us_east_1_alarm_topic_arn = data.terraform_remote_state.base.outputs.us_east_1_alarm_topic_arn
   interactions_sync_alarm   = var.interactions_sync_alarm
+  google_tokens_enabled     = var.google_tokens_enabled
   secrets_manager_secret_arns = compact([
     aws_secretsmanager_secret.wusool_toolkit.arn,
     var.toolkit_db_master_secret_arn,

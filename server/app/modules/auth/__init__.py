@@ -2,9 +2,12 @@
 `matching_engine` and the Wusool MCP in `mcp`) and Sign in with Google for the Engine."""
 
 from app.modules.auth.providers.google_identity import (
+    GoogleGrant,
     GoogleIdentity,
     GoogleSignInError,
     google_authorize_url,
+    google_connect_url,
+    google_grant_from_code,
     google_identity_from_code,
     google_sign_in_configured,
 )
@@ -29,6 +32,7 @@ from app.modules.auth.session import (
 
 __all__ = [
     "SESSION_COOKIE",
+    "GoogleGrant",
     "GoogleIdentity",
     "GoogleSignInError",
     "SlackIdentity",
@@ -36,6 +40,8 @@ __all__ = [
     "authorize_url",
     "cookie_secure",
     "google_authorize_url",
+    "google_connect_url",
+    "google_grant_from_code",
     "google_identity_from_code",
     "google_sign_in_configured",
     "identity_from_code",
