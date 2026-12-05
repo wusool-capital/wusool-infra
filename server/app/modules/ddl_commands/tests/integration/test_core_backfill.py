@@ -312,8 +312,8 @@ async def _seed_mandate_details(session: AsyncSession) -> dict[str, str]:
     await session.execute(
         text(
             "INSERT INTO core.mandates (attio_record_id, code_name, name, side, stage_code, "
-            "owner_user_id, client_seller_role_id) VALUES (:deal, CAST(:deal AS text), 'Deal', 'sell', "
-            "'outreach', :user, :seller)"
+            "owner_user_id, client_seller_role_id) VALUES (:deal, CAST(:deal AS text), "
+            "'Deal', 'sell', 'outreach', :user, :seller)"
         ),
         {"deal": keys["deal"], "user": user_id, "seller": seller_id},
     )
