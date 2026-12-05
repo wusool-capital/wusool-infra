@@ -4,7 +4,7 @@ Reads only. Nothing here writes to Attio.
 """
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
@@ -30,6 +30,9 @@ from app.modules.interactions.domain.linking import Ambiguity, resolve_link, sha
 from app.modules.interactions.domain.windows import months_before
 
 logger = logging.getLogger(__name__)
+
+# Addresses of people who connected their own account, read on top of the static list.
+ConnectedMailboxes = Callable[[], Awaitable[tuple[str, ...]]]
 
 # Used only when Google issues no sync token: re-read this much recent calendar each pass.
 _RECENT_CALENDAR_WINDOW = timedelta(days=7)
@@ -67,7 +70,9 @@ class IngestService:
         config: IngestConfig,
         clock: Callable[[], datetime] = _utc_now,
         reviews: ReviewStorePort | None = None,
+        connected: ConnectedMailboxes | None = None,
     ) -> None:
+        self._connected = connected
         self._reviews = reviews
         self._store = store
         self._directory = directory
@@ -79,7 +84,7 @@ class IngestService:
     async def run_pass(self) -> PassReport:
         written = 0
         failures: list[str] = []
-        for mailbox in self._config.mailboxes:
+        for mailbox in await self._mailboxes():
             for source, sync in (
                 (Source.GMAIL, self._sync_gmail),
                 (Source.CALENDAR, self._sync_calendar),
@@ -109,6 +114,17 @@ class IngestService:
             len(report.failures),
         )
         return report
+
+    async def _mailboxes(self) -> tuple[str, ...]:
+        if self._connected is None:
+            return self._config.mailboxes
+        try:
+            extra = await self._connected()
+        except Exception:
+            # The static list must keep syncing when the connections table is unreachable.
+            logger.exception("interactions_connected_mailboxes_failed")
+            return self._config.mailboxes
+        return (*self._config.mailboxes, *(m for m in extra if m not in self._config.mailboxes))
 
     async def purge_expired(self) -> int:
         cutoff = months_before(self._clock(), self._config.retention_months)

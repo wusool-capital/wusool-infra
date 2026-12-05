@@ -22,7 +22,7 @@ from app.modules.google_workspace import (
 )
 from app.modules.interactions import bootstrap
 from app.modules.interactions.application.attio_write import WriteReport
-from app.modules.interactions.application.ingest import IngestConfig, PassReport
+from app.modules.interactions.application.ingest import ConnectedMailboxes, IngestConfig, PassReport
 from app.modules.interactions.application.ports.interaction_store import InteractionStorePort
 from app.modules.interactions.application.ports.record_directory import RecordDirectoryPort
 from app.modules.interactions.application.ports.review import ReviewStorePort
@@ -261,6 +261,7 @@ async def test_the_enabled_loop_asks_for_both_scopes_and_runs_under_the_lock(
             calendar: CalendarSourcePort,
             config: IngestConfig,
             reviews: ReviewStorePort | None = None,
+            connected: ConnectedMailboxes | None = None,
         ) -> None:
             seen.config = config
 
