@@ -17,9 +17,9 @@ variable "prod_hostname" {
 }
 
 variable "dev_access_enabled" {
-  description = "Keep Cloudflare Access in front of engine-dev. Set false once Google sign-in works there to remove its Access app."
+  description = "Keep Cloudflare Access in front of engine-dev. Off: Google sign-in has gated it since the Access app was removed."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "prod_access_enabled" {
