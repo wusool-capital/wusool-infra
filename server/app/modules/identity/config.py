@@ -18,6 +18,21 @@ class IdentitySettings(SecretsManagerSettings):
         default=False, validation_alias="IDENTITY_ENFORCE_PERMISSIONS"
     )
 
+    # Both team domains map to one person until Attio is retired.
+    engine_email_domains: str = "wusoolcapital.com dopaminecap.com"
+
+    @field_validator("engine_email_domains")
+    @classmethod
+    def normalize_email_domains(cls, value: str) -> str:
+        domains = value.lower().split()
+        if not domains:
+            raise ValueError("engine_email_domains needs at least one domain")
+        return " ".join(domains)
+
+    @property
+    def email_domains(self) -> tuple[str, ...]:
+        return tuple(self.engine_email_domains.split())
+
     @field_validator("database_url")
     @classmethod
     def normalize_database_url(cls, value: str) -> str:

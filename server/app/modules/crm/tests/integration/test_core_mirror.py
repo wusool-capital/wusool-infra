@@ -5,6 +5,7 @@ transactions. Needs a reachable disposable Postgres (`DATABASE_URL`); skips othe
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from decimal import Decimal
 from uuid import UUID
 
 import pytest
@@ -557,6 +558,65 @@ async def test_a_user_change_keeps_its_field_history(
         {"m": member},
     )
     assert [tuple(r) for r in rows] == [("Old", "New")]
+
+
+async def test_a_connection_score_lands_once_and_records_its_change(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    org = f"org-{uuid.uuid4()}"
+    mirror = core_mirror(db_session, _event())
+    await mirror.upsert_organization(CoreOrganization(attio_record_id=org, name="Scored"))
+
+    first = await core_mirror(db_session, _event()).set_organization_score(org, Decimal("42.50"))
+    again = await core_mirror(db_session, _event()).set_organization_score(org, Decimal("42.50"))
+    moved = await core_mirror(db_session, _event()).set_organization_score(org, Decimal("47.00"))
+
+    assert (first, again, moved) == (
+        MirrorOutcome.WRITTEN,
+        MirrorOutcome.UNCHANGED,
+        MirrorOutcome.WRITTEN,
+    )
+    score = await db_session.execute(
+        text(
+            "SELECT s.connection_strength_score FROM core.organization_interaction_stats s "
+            "JOIN core.organizations o ON o.id = s.organization_id WHERE o.attio_record_id = :k"
+        ),
+        {"k": org},
+    )
+    assert score.scalar_one() == Decimal("47.00")
+    assert await _list_changes(
+        db_session, "core.organization_interaction_stats", "connection_strength_score"
+    ) == [("42.50", "47.00")]
+
+
+async def test_a_score_for_a_person_not_in_core_is_skipped(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    mirror = core_mirror(db_session, _event())
+
+    outcome = await mirror.set_person_score(f"person-{uuid.uuid4()}", Decimal("10"))
+
+    assert outcome is MirrorOutcome.SKIPPED
+
+
+async def test_buyer_role_deal_counts_land(db_session: AsyncSession, dual_write_on: None) -> None:
+    org, entry = f"org-{uuid.uuid4()}", f"entry-{uuid.uuid4()}"
+    mirror = core_mirror(db_session, _event())
+    await mirror.upsert_organization(CoreOrganization(attio_record_id=org, name="Buyer Co"))
+    await mirror.upsert_buyer_role(
+        CoreBuyerRole(
+            attio_entry_id=entry, organization_attio_id=org, deals_introduced=3, deals_converted=1
+        )
+    )
+
+    counts = await db_session.execute(
+        text(
+            "SELECT deals_introduced, deals_converted FROM core.buyer_roles "
+            "WHERE attio_entry_id = :k"
+        ),
+        {"k": entry},
+    )
+    assert tuple(counts.one()) == (3, 1)
 
 
 async def _seed_link_refs(session: AsyncSession, prefix: str) -> None:

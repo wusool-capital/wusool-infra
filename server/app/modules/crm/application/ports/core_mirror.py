@@ -5,6 +5,7 @@ skipped and counted, never raised, so the public write still commits. Only an
 infrastructure failure propagates.
 """
 
+from decimal import Decimal
 from typing import Protocol
 
 from app.modules.crm.domain.core_records import (
@@ -62,3 +63,9 @@ class CoreMirrorPort(Protocol):
     async def remove_note(self, attio_record_id: str) -> MirrorOutcome: ...
 
     async def upsert_meeting(self, meeting: CoreMeeting) -> MirrorOutcome: ...
+
+    async def set_organization_score(
+        self, attio_record_id: str, score: Decimal
+    ) -> MirrorOutcome: ...
+
+    async def set_person_score(self, attio_record_id: str, score: Decimal) -> MirrorOutcome: ...

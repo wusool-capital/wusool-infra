@@ -51,6 +51,7 @@ lead_magnets/
       strategic_analysis.py        # /analyze's deterministic pros/cons/insights fallback
       email.py                     # confirmation + internal email content
       data/valuation.json          # 1000 M&A deals, 127 VC rounds, 31 comp sectors
+                                   # (also seeds market.*: engine 0023, a frozen copy)
     benchmark/
       benchmark.py                 # the percentile engine + js_round
       benchmark_dataset.py         # generated seed + fallback copy of the peer dataset; do not hand-edit

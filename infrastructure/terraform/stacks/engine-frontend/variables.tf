@@ -16,6 +16,12 @@ variable "prod_hostname" {
   default     = "engine.wusoolcapital.com"
 }
 
+variable "access_enabled" {
+  description = "Keep Cloudflare Access in front of the Engine. Set false once Google sign-in is live to remove the Access apps and policy."
+  type        = bool
+  default     = true
+}
+
 variable "allowed_email_domains" {
   description = "Only addresses at these domains can sign in. The team's mail is on both while it moves."
   type        = list(string)

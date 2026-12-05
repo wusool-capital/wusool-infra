@@ -108,3 +108,19 @@ async def test_raw_input_is_stored_once_with_its_hash(db_session: AsyncSession) 
         text("SELECT sha256 FROM audit.raw_inputs WHERE id = :id"), {"id": first}
     )
     assert len(stored.scalar_one()) == 64
+
+
+async def test_a_backfill_payload_is_a_stored_raw_input(db_session: AsyncSession) -> None:
+    # The AZM-184 backfill keeps each record's payload under one source, kind in external_id.
+    raw_id = await SqlAlchemyEventRecorder(db_session).record_raw_input(
+        RawInput(
+            source="backfill",
+            content_type="application/json",
+            body=b'{"values": {}}',
+            external_id=f"attio:{uuid.uuid4()}",
+        )
+    )
+    stored = await db_session.execute(
+        text("SELECT source FROM audit.raw_inputs WHERE id = :id"), {"id": raw_id}
+    )
+    assert stored.scalar_one() == "backfill"

@@ -3,6 +3,7 @@
 Who is signed in to the Engine and what they may do. It owns sign-in through
 Cloudflare Access, the profile routes, permission checks, and the shared write
 and `Idempotency-Key` dependencies that other modules' write routes use.
+Sign-in matches an email to its other team-domain address (`ENGINE_EMAIL_DOMAINS`).
 
 ## Endpoints (`/api/v1`)
 

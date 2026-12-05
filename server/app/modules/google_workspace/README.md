@@ -27,6 +27,7 @@ google_workspace/
     ports/                       # TokenSource, MailSourcePort, CalendarSourcePort (Protocols)
   providers/google/
     auth.py                      # ServiceAccountKey, DelegatedTokenSource
+    user_auth.py                 # UserTokenSource (a person's refresh token), FallbackTokenSource
     http.py                      # one authenticated GET with retries, parsed into a model
     models.py                    # Pydantic shapes of the Gmail and Calendar replies
     gmail.py, calendar.py        # GmailClient, CalendarClient

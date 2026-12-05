@@ -85,6 +85,8 @@ written first.
 - **The score.** The numeric score behind strength goes to `connection_strength_score` on
   `organizations` and `person`, straight to Postgres, only when it changed. It has no Attio
   attribute, so the webhook never overwrites it. It is skipped where strength is left alone.
+  With `CRM_CORE_DUAL_WRITE` on, the same transaction writes it to the core interaction stats
+  (`set_organization_score` / `set_person_score` on the crm mirror), with an event per change.
 - **Clearing.** A field that should be empty is sent as an empty list, which live Attio
   accepts for every field kind. A label with no recent interactions drops to Very weak
   instead of being emptied, and the strongest user is kept. First and last dates are never
