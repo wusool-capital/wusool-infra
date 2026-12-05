@@ -121,6 +121,12 @@ variable "toolkit_db_master_secret_arn" {
   default     = ""
 }
 
+variable "google_tokens_enabled" {
+  description = "Let Toolkit keep people's Google refresh tokens in Secrets Manager. Set true with GOOGLE_CONNECT_ENABLED."
+  type        = bool
+  default     = false
+}
+
 variable "interactions_sync_alarm" {
   description = "Create the stale Attio-sync alarm (prod only). Set true when the interactions engine goes live."
   type        = bool
