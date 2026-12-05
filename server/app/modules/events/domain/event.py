@@ -37,6 +37,7 @@ RawInputSource = Literal[
     "bedrock",
     "google_places",
     "firecrawl",
+    "backfill",
 ]
 
 _EVENT_TYPE = re.compile(r"^[a-z_]+\.[a-z_]+$")

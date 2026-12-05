@@ -258,6 +258,8 @@ class CoreBuyerRole:
     ticket_size_text: str | None = None
     key_contact_attio_id: str | None = None
     last_mandate_briefing_on: date | None = None
+    deals_introduced: int | None = None
+    deals_converted: int | None = None
     # Attio option titles, resolved to `ref` codes by the mirror.
     target_regions: tuple[str, ...] = ()
     target_countries: tuple[str, ...] = ()

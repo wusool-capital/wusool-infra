@@ -112,6 +112,8 @@ in the caller's transaction, after the public write:
   `ref` data that is not seeded, or any other database error is skipped and counted, and the
   public write still commits. Skip codes are `ref_missing:<table>`, `parent_missing:<parent>`,
   `owner_missing`, `invalid_value`, `constraint_violation` and `database_error`.
+- `set_organization_score` and `set_person_score` write the interactions engine's
+  connection strength score to the core stats row; it has no Attio field, so no webhook carries it.
 - Email and domain changes are recorded on the parent person or organization in
   `audit.record_changes` (field `emails` or `domains`, primary first), as link changes are.
 - The app role `wusool_app` may delete only where a migration grants it. A new core delete

@@ -7,12 +7,13 @@ row needs no change rows, because its event already covers the insert.
 
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-type StatsValue = str | datetime | UUID | None
+type StatsValue = str | datetime | UUID | Decimal | None
 
 
 @dataclass(frozen=True, kw_only=True)

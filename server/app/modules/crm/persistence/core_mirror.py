@@ -129,7 +129,7 @@ class _Children:
     apply: Callable[[UUID, UUID], Awaitable[None]]
 
 
-# What the public mirror methods take: one record, or an Attio id plus a name.
+# What the public mirror methods take: one record, or an Attio id plus a name or score.
 type _MirrorArg = (
     CoreUser
     | CoreOrganization
@@ -139,6 +139,7 @@ type _MirrorArg = (
     | CoreMandate
     | CoreNote
     | CoreMeeting
+    | Decimal
     | str
 )
 
@@ -1222,6 +1223,62 @@ class SqlAlchemyCoreMirror:
             ),
         )
 
+    # -- connection strength ------------------------------------------------
+
+    @_contained(MirrorEntity.ORGANIZATION)
+    async def set_organization_score(self, attio_record_id: str, score: Decimal) -> MirrorOutcome:
+        return await self._set_score(
+            MirrorEntity.ORGANIZATION,
+            attio_record_id,
+            score,
+            parent_table="organizations",
+            stats_table="core.organization_interaction_stats",
+            key="organization_id",
+            links_for=lambda org_id: EventLinks(organization_id=org_id),
+        )
+
+    @_contained(MirrorEntity.PERSON)
+    async def set_person_score(self, attio_record_id: str, score: Decimal) -> MirrorOutcome:
+        return await self._set_score(
+            MirrorEntity.PERSON,
+            attio_record_id,
+            score,
+            parent_table="people",
+            stats_table="core.person_interaction_stats",
+            key="person_id",
+            links_for=lambda person_id: EventLinks(person_id=person_id),
+        )
+
+    async def _set_score(
+        self,
+        entity: MirrorEntity,
+        attio_record_id: str,
+        score: Decimal,
+        *,
+        parent_table: str,
+        stats_table: str,
+        key: str,
+        links_for: Callable[[UUID], EventLinks],
+    ) -> MirrorOutcome:
+        # The score lives only in Postgres, so it reaches core from the engine, not a webhook.
+        parent_id = await self._lookup(
+            f"SELECT id FROM core.{parent_table} WHERE attio_record_id = :key LIMIT 1",  # noqa: S608
+            {"key": attio_record_id},
+        )
+        if parent_id is None:
+            return self._skip(entity, parent_missing(parent_table))
+        write = StatsWrite(table=stats_table, key=key, columns={"connection_strength_score": score})
+
+        async def apply() -> MirrorOutcome:
+            plan = await plan_stats(self._session, write, parent_id)
+            if not plan.changed:
+                return MirrorOutcome.UNCHANGED
+            event_id = await self._record(entity, "synced", links_for(parent_id), parent_id)
+            await apply_stats(self._session, plan, event_id=event_id)
+            return MirrorOutcome.WRITTEN
+
+        return await self._guarded(entity, attio_record_id, apply)
+
 
 def _organization_params(org: CoreOrganization) -> dict[str, BindValue]:
     return {
@@ -1309,6 +1366,8 @@ def _buyer_role_params(
         "ticket_size_text": role.ticket_size_text,
         "key_contact_attio_id": role.key_contact_attio_id,
         "last_mandate_briefing_on": role.last_mandate_briefing_on,
+        "deals_introduced": role.deals_introduced,
+        "deals_converted": role.deals_converted,
     }
 
 
@@ -1341,6 +1400,8 @@ def _buyer_role_columns() -> Columns:
         ("ticket_size_text", ":ticket_size_text"),
         ("key_contact_person_id", _PERSON_ID),
         ("last_mandate_briefing_on", ":last_mandate_briefing_on"),
+        ("deals_introduced", ":deals_introduced"),
+        ("deals_converted", ":deals_converted"),
         ("removed_at", "NULL"),
     )
 
@@ -1480,6 +1541,12 @@ class NoopCoreMirror:
         return MirrorOutcome.UNCHANGED
 
     async def upsert_meeting(self, meeting: CoreMeeting) -> MirrorOutcome:
+        return MirrorOutcome.UNCHANGED
+
+    async def set_organization_score(self, attio_record_id: str, score: Decimal) -> MirrorOutcome:
+        return MirrorOutcome.UNCHANGED
+
+    async def set_person_score(self, attio_record_id: str, score: Decimal) -> MirrorOutcome:
         return MirrorOutcome.UNCHANGED
 
 
