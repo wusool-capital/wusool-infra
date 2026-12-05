@@ -61,8 +61,8 @@ The API behind these pages, including sign-in and the error codes, is in
   Toolkit's Engine modules run `Engine quality (required)`. It runs typecheck, a
   check that the generated API client matches the Toolkit's OpenAPI spec, and build.
 * **Merging to `dev`** runs `deploy-engine.yml` with `VITE_DATA=live`: checks,
-  build, `wrangler deploy`, then a check that the hostname redirects to a sign-in
-  (Access or Google) and `/api/v1/me` answers with an Access redirect or a 401.
+  build, `wrangler deploy`, then a gate check. The hostname must redirect to a
+  sign-in, Access or Google. `/api/v1/me` must answer with an Access redirect or a 401.
   The run fails if either is open.
   Local work and tests use `VITE_DATA=demo`, the default.
 * **Merging to `prod`** runs the same workflow for the live Engine, with
