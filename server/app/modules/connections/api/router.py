@@ -169,4 +169,8 @@ async def google_connect_callback(
         return _back(refused.reason.value)
     except GoogleSignInError:
         return _back(RefusalReason.FAILED.value)
+    except Exception:
+        # A browser redirect must land on /profile, not on a raw 500 from Secrets Manager or SQL.
+        logger.exception("google_connect_failed")
+        return _back(RefusalReason.FAILED.value)
     return _back("connected")

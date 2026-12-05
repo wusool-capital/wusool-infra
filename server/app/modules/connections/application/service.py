@@ -47,9 +47,12 @@ class ConnectionService:
         except GrantRefused as exc:
             logger.warning("google_connect_refused reason=%s", exc)
             raise ConnectRefused(RefusalReason.FAILED) from exc
+        # A refused grant is still live at Google, so drop it rather than leave it behind.
         if not self._required_scopes <= grant.scopes:
+            await self._oauth.revoke(grant.refresh_token)
             raise ConnectRefused(RefusalReason.SCOPES_MISSING)
         if not await is_same_person(grant.email):
+            await self._oauth.revoke(grant.refresh_token)
             raise ConnectRefused(RefusalReason.WRONG_ACCOUNT)
         # The vault write is by person, so a retry after a failed save just overwrites it.
         secret_arn = await self._vault.put(core_user_id, grant.refresh_token)
