@@ -606,3 +606,156 @@ async def test_a_meeting_recorder_resolves_to_its_user_or_is_listed(
         )
         assert recorded == 1
         assert f"recorder_unresolved:nobody-{tag}" in {u.reason for u in result.unplaced}
+
+
+async def _seed_interaction(
+    session: AsyncSession, mailbox: str, channel: str, source_id: str, sender: str
+) -> None:
+    interaction = (
+        await session.execute(
+            text(
+                "INSERT INTO interactions (id, mailbox, channel, source_id, dedupe_key, "
+                "occurred_at, direction, thread_id, subject, cancelled, created_at, updated_at) "
+                "VALUES (gen_random_uuid(), :mb, :ch, :src, :src, now(), NULL, :thread, 'Hello', "
+                "false, now(), now()) RETURNING id"
+            ),
+            {"mb": mailbox, "ch": channel, "src": source_id, "thread": f"thread-{source_id}"},
+        )
+    ).scalar_one()
+    for email, role in (
+        (sender, "from"),
+        ("client@acme.com", "to" if channel == "email" else "attendee"),
+    ):
+        await session.execute(
+            text(
+                "INSERT INTO interaction_participants (id, interaction_id, email, domain, role, "
+                "created_at) VALUES (gen_random_uuid(), :i, :e, split_part(:e, '@', 2), :r, now())"
+            ),
+            {"i": interaction, "e": email, "r": role},
+        )
+
+
+async def test_email_and_calendar_move_onto_delegated_connections(
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    async with db_sessionmaker() as session:
+        jules, ramzy = "Jules@WusoolCapital.com", "ramzy@wusoolcapital.com"
+        await session.execute(
+            text(
+                "INSERT INTO core.users (attio_workspace_member_id, email, full_name) "
+                "VALUES (:m, :e, 'Jules') RETURNING id"
+            ),
+            {"m": f"member-{uuid.uuid4()}", "e": "jules@wusoolcapital.com"},
+        )
+        tag = uuid.uuid4().hex[:8]
+        await _seed_interaction(session, jules, "email", f"msg-{tag}", jules)
+        await _seed_interaction(session, jules, "meeting", f"evt-{tag}", jules)
+        await _seed_interaction(session, ramzy, "email", f"msg-r-{tag}", ramzy)
+        await _seed_interaction(
+            session, f"shared-{tag}@acme.com", "email", f"msg-s-{tag}", "x@acme.com"
+        )
+        await session.execute(
+            text(
+                "INSERT INTO mailbox_sync_cursors (mailbox, source, cursor, created_at, "
+                "updated_at) VALUES (:mb, 'gmail', 'history-42', now(), now())"
+            ),
+            {"mb": jules},
+        )
+        await session.commit()
+
+        result = await _run_areas(session, "write", str(uuid.uuid4()), ("email_calendar",))
+        reasons = {u.reason for u in result.unplaced}
+        assert "user_missing:ramzy@wusoolcapital.com" in reasons
+        assert f"mailbox_not_delegated:shared-{tag}@acme.com" in reasons
+
+        connection = (
+            "SELECT c.id FROM comms.user_connections c JOIN core.users u ON u.id = c.user_id "
+            "WHERE lower(u.email) = 'jules@wusoolcapital.com' AND c.revoked_at IS NULL"
+        )
+        shape = await _count(
+            session,
+            f"SELECT count(*) FROM comms.user_connections WHERE id = ({connection}) "
+            "AND connector_code = 'google' AND account_label = 'jules@wusoolcapital.com' "
+            "AND secret_arn = 'delegated' AND scopes = '' AND status = 'connected'",
+        )
+        assert shape == 1
+        message = (
+            f"SELECT count(*) FROM comms.email_messages m JOIN comms.email_threads t "
+            f"ON t.id = m.thread_id WHERE t.connection_id = ({connection}) "
+            "AND m.gmail_message_id = :src AND m.direction = 'outbound'"
+        )
+        assert await _count(session, message, src=f"msg-{tag}") == 1
+        assert (
+            await _count(
+                session,
+                "SELECT count(*) FROM comms.email_participants p JOIN comms.email_messages m "
+                "ON m.id = p.message_id WHERE m.gmail_message_id = :src",
+                src=f"msg-{tag}",
+            )
+            == 2
+        )
+        assert (
+            await _count(
+                session,
+                "SELECT count(*) FROM comms.calendar_attendees a JOIN comms.calendar_events e "
+                "ON e.id = a.event_id WHERE e.google_event_id = :src",
+                src=f"evt-{tag}",
+            )
+            == 2
+        )
+        assert (
+            await _count(
+                session,
+                f"SELECT count(*) FROM comms.sync_cursors WHERE connection_id = ({connection}) "
+                "AND stream = 'gmail' AND cursor = 'history-42'",
+            )
+            == 1
+        )
+
+        rerun = await _run_areas(session, "write", str(uuid.uuid4()), ("email_calendar",))
+        inserted = {k: v for k, v in rerun.counts.items() if k.endswith(":inserted") and v}
+        assert inserted == {}
+
+
+async def test_an_existing_live_google_row_is_reused(
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    async with db_sessionmaker() as session:
+        user_id = (
+            await session.execute(
+                text(
+                    "INSERT INTO core.users (attio_workspace_member_id, email, full_name) "
+                    "VALUES (:m, 'jules@wusoolcapital.com', 'Jules') RETURNING id"
+                ),
+                {"m": f"member-{uuid.uuid4()}"},
+            )
+        ).scalar_one()
+        existing = (
+            await session.execute(
+                text(
+                    "INSERT INTO comms.user_connections (user_id, connector_code, account_label, "
+                    "secret_arn, status, connected_at) VALUES (:u, 'google', "
+                    "'jules@wusoolcapital.com', 'delegated', 'connected', now()) RETURNING id"
+                ),
+                {"u": user_id},
+            )
+        ).scalar_one()
+        tag = uuid.uuid4().hex[:8]
+        await _seed_interaction(
+            session, "jules@wusoolcapital.com", "email", f"m-{tag}", "x@acme.com"
+        )
+        await session.commit()
+
+        await _run_areas(session, "write", str(uuid.uuid4()), ("email_calendar",))
+        rows = await _count(
+            session,
+            "SELECT count(*) FROM comms.user_connections WHERE user_id = :u",
+            u=str(user_id),
+        )
+        assert rows == 1
+        on_existing = await _count(
+            session,
+            "SELECT count(*) FROM comms.email_threads WHERE connection_id = :c",
+            c=str(existing),
+        )
+        assert on_existing == 1

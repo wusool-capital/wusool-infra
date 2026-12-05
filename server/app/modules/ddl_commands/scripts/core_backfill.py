@@ -242,8 +242,15 @@ async def _read_people(session: AsyncSession) -> list[SourceRow]:
     return await _read_records(session, "person", score=True)
 
 
+def _is_pairing(row: SourceRow) -> bool:
+    values = upsert.v.vals(row.raw)
+    return bool(upsert.v.ref(values, "buyer_id")) and bool(upsert.v.ref(values, "seller_id"))
+
+
 async def _read_deals(session: AsyncSession) -> list[SourceRow]:
-    return await _read_records(session, "deals", score=False)
+    """Pairings last, so a buyer's own buy-side deal lands before its pairings attach (#572)."""
+    rows = await _read_records(session, "deals", score=False)
+    return sorted(rows, key=lambda row: (_is_pairing(row), row.key))
 
 
 async def _read_buyer_roles(session: AsyncSession) -> list[SourceRow]:
@@ -555,11 +562,18 @@ async def run_area(
 
 async def run_copy(copy: CopySpec, session: AsyncSession, *, mode: Mode, result: RunResult) -> None:
     """Lists what the copy cannot place, then runs it; a failed statement stops the run."""
+
+    def params(sql: str) -> dict[str, list[str]]:
+        if ":mailboxes" not in sql:
+            return {}
+        return {"mailboxes": [m.lower() for m in get_settings().interactions_mailboxes.split()]}
+
     if copy.skipped is not None:
-        for key, reason in (await session.execute(text(copy.skipped))).all():
+        rows = (await session.execute(text(copy.skipped), params(copy.skipped))).all()
+        for key, reason in rows:
             _unplace(result, copy.name, str(key), str(reason))
     for number, statement in enumerate(copy.statements, start=1):
-        added = (await session.execute(text(statement))).scalar_one()
+        added = (await session.execute(text(statement), params(statement))).scalar_one()
         result.counts[f"{copy.name}:step{number}:inserted"] += int(added)
     if mode == "write":
         await session.commit()

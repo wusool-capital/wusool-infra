@@ -355,6 +355,9 @@ activities, stage history, Attio guards and raw events. It also writes the manda
 (team, terms, material cards, legacy counts) and person enrichment. The `search_lists` area
 fetches the nursery and pharmatech lists read-only from Attio into the prospect list tables.
 Tables that were empty on prod are checked, and any row found is reported.
+Email and calendar (`email_calendar`) move onto one delegated Google connection per mailbox in
+`INTERACTIONS_MAILBOXES`, written as #568 writes it, or onto the user's existing live row.
+Pairing deals are sorted after the other deals, so a buyer's own buy-side deal lands first.
 
 Recovery is fix-forward: correct the script and rerun. Run it only from the deployed
 toolkit image, never from a laptop.

@@ -718,6 +718,103 @@ MEETING_SUMMARIES = CopySpec(
     ),
 )
 
+# Email and calendar: one delegated Google connection per mailbox, as #568's ensure_delegated
+# writes it; a user's existing live row is reused, never duplicated (Sinan and Abhay, 5 Dec).
+_MAILBOXES = (
+    "(SELECT DISTINCT lower(x.mailbox) AS mailbox FROM (SELECT mailbox FROM public.interactions "
+    "UNION SELECT mailbox FROM public.mailbox_sync_cursors) x)"
+)
+_CONNECTION = (
+    "(SELECT c.id FROM comms.user_connections c JOIN core.users u ON u.id = c.user_id "
+    "WHERE lower(u.email) = lower({0}) AND c.connector_code = 'google' "
+    "AND c.revoked_at IS NULL AND lower({0}) = ANY (:mailboxes) LIMIT 1)"
+)
+_FROM_EMAIL = (
+    "(SELECT p.email FROM public.interaction_participants p WHERE p.interaction_id = i.id "
+    "AND p.role = 'from' ORDER BY p.email LIMIT 1)"
+)
+
+EMAIL_CALENDAR = CopySpec(
+    name="email_calendar",
+    skipped=(
+        "SELECT m.mailbox, CASE WHEN NOT (m.mailbox = ANY (:mailboxes)) "
+        "THEN 'mailbox_not_delegated:' || m.mailbox ELSE 'user_missing:' || m.mailbox END "
+        f"FROM {_MAILBOXES} m WHERE NOT (m.mailbox = ANY (:mailboxes)) OR NOT EXISTS "
+        "(SELECT 1 FROM core.users u WHERE lower(u.email) = m.mailbox)"
+    ),
+    statements=(
+        _counted(
+            "INSERT INTO comms.user_connections (user_id, connector_code, account_label, "
+            "secret_arn, scopes, status, connected_at) "
+            "SELECT u.id, 'google', m.mailbox, 'delegated', '', 'connected', now() "
+            f"FROM {_MAILBOXES} m JOIN core.users u ON lower(u.email) = m.mailbox "
+            "WHERE m.mailbox = ANY (:mailboxes) AND NOT EXISTS (SELECT 1 FROM "
+            "comms.user_connections c WHERE c.user_id = u.id AND c.connector_code = 'google' "
+            "AND c.revoked_at IS NULL) ON CONFLICT DO NOTHING"
+        ),
+        _counted(
+            "INSERT INTO comms.email_threads (connection_id, gmail_thread_id, subject) "
+            "SELECT DISTINCT ON (conn, thread) conn, thread, subject FROM (SELECT "
+            f"{_CONNECTION.format('i.mailbox')} AS conn, COALESCE(i.thread_id, i.source_id) "
+            "AS thread, i.subject, i.occurred_at FROM public.interactions i "
+            "WHERE i.channel = 'email') s WHERE conn IS NOT NULL "
+            "ORDER BY conn, thread, occurred_at ON CONFLICT DO NOTHING"
+        ),
+        _counted(
+            "INSERT INTO comms.email_messages (thread_id, gmail_message_id, direction, sent_at, "
+            "from_email) "
+            "SELECT t.id, i.source_id, COALESCE(i.direction, CASE WHEN lower("
+            f"{_FROM_EMAIL}) = lower(i.mailbox) THEN 'outbound' ELSE 'inbound' END), "
+            f"i.occurred_at, COALESCE({_FROM_EMAIL}, i.mailbox) FROM public.interactions i "
+            "JOIN comms.email_threads t ON t.connection_id = "
+            f"{_CONNECTION.format('i.mailbox')} "
+            "AND t.gmail_thread_id = COALESCE(i.thread_id, i.source_id) "
+            "WHERE i.channel = 'email' ON CONFLICT DO NOTHING"
+        ),
+        _counted(
+            "INSERT INTO comms.email_participants (message_id, email, role, display_name, "
+            "person_id, organization_id) "
+            "SELECT msg.id, p.email, p.role, p.display_name, "
+            f"{_PERSON.format('p.person_attio_id')}, {_ORG.format('p.organization_attio_id')} "
+            "FROM public.interaction_participants p "
+            "JOIN public.interactions i ON i.id = p.interaction_id AND i.channel = 'email' "
+            "JOIN comms.email_threads t ON t.connection_id = "
+            f"{_CONNECTION.format('i.mailbox')} "
+            "AND t.gmail_thread_id = COALESCE(i.thread_id, i.source_id) "
+            "JOIN comms.email_messages msg ON msg.thread_id = t.id "
+            "AND msg.gmail_message_id = i.source_id "
+            "WHERE p.role IN ('from', 'to', 'cc') ON CONFLICT DO NOTHING"
+        ),
+        _counted(
+            "INSERT INTO comms.calendar_events (connection_id, google_event_id, starts_at, "
+            "ends_at, title, is_cancelled) "
+            f"SELECT {_CONNECTION.format('i.mailbox')}, i.source_id, i.occurred_at, "
+            "i.occurred_at, i.subject, i.cancelled FROM public.interactions i "
+            f"WHERE i.channel = 'meeting' AND {_CONNECTION.format('i.mailbox')} IS NOT NULL "
+            "ON CONFLICT DO NOTHING"
+        ),
+        _counted(
+            "INSERT INTO comms.calendar_attendees (event_id, email, person_id, display_name, "
+            "is_organizer) "
+            "SELECT DISTINCT ON (e.id, lower(p.email)) e.id, p.email, "
+            f"{_PERSON.format('p.person_attio_id')}, p.display_name, p.role = 'from' "
+            "FROM public.interaction_participants p "
+            "JOIN public.interactions i ON i.id = p.interaction_id AND i.channel = 'meeting' "
+            "JOIN comms.calendar_events e ON e.connection_id = "
+            f"{_CONNECTION.format('i.mailbox')} AND e.google_event_id = i.source_id "
+            "ORDER BY e.id, lower(p.email), p.role = 'from' DESC ON CONFLICT DO NOTHING"
+        ),
+        _counted(
+            "INSERT INTO comms.sync_cursors (connection_id, stream, cursor, backfill_page_token, "
+            "backfill_completed_at, last_synced_at) "
+            f"SELECT {_CONNECTION.format('s.mailbox')}, s.source, s.cursor, "
+            "s.backfill_page_token, s.backfill_completed_at, s.last_synced_at "
+            f"FROM public.mailbox_sync_cursors s WHERE {_CONNECTION.format('s.mailbox')} "
+            "IS NOT NULL ON CONFLICT DO NOTHING"
+        ),
+    ),
+)
+
 # Empty on prod when counted (Sinan, 5 Dec): any row found now is reported, never skipped.
 EMPTY_TABLES = CopySpec(
     name="empty_tables_check",
@@ -758,5 +855,6 @@ COPIES: tuple[CopySpec, ...] = (
     PERSON_ENRICHMENT,
     USER_ACCESS,
     MEETING_SUMMARIES,
+    EMAIL_CALENDAR,
     EMPTY_TABLES,
 )
