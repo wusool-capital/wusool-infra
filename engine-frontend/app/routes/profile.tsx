@@ -66,7 +66,6 @@ export default function Profile({ loaderData: data }: Route.ComponentProps) {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const setNotice = useNotice();
   const { profile, user } = data;
   const rows = [...data.connections].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
   const countOf = (status: ConnectionStatus) => data.connections.filter((row) => row.status === status).length;
