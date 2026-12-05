@@ -72,4 +72,5 @@ The pages themselves are in [Wusool Engine frontend](engine-frontend.md).
   WhatsApp must be an international number, and time zone an IANA name, such as
   `Asia/Dubai`.
 * `POST /api/v1/auth/logout` returns the Access sign-out path to open. For a Google
-  session it clears the cookie and returns `/`.
+  session it clears the cookie and returns `/signed-out?reason=signed_out`. A refused
+  sign-in lands on `/signed-out?reason=…`, a page the Worker serves without a session.

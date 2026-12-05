@@ -127,7 +127,7 @@ def test_an_unknown_person_gets_no_session(parts, monkeypatch: pytest.MonkeyPatc
         "/api/v1/auth/google/callback", params={"code": "good-code", "state": state}
     )
 
-    assert response.headers["location"] == "/?signin_error=unknown_user"
+    assert response.headers["location"] == "/signed-out?reason=unknown_user"
     assert client.get("/api/v1/me").status_code == 401
 
 
@@ -160,7 +160,7 @@ def test_a_callback_that_does_not_match_the_sign_in_is_refused(
 
     response = client.get("/api/v1/auth/google/callback", params=params)
 
-    assert response.headers["location"] == f"/?signin_error={expected}"
+    assert response.headers["location"] == f"/signed-out?reason={expected}"
 
 
 def test_a_token_google_rejects_is_a_failed_sign_in(parts, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -172,7 +172,7 @@ def test_a_token_google_rejects_is_a_failed_sign_in(parts, monkeypatch: pytest.M
         "/api/v1/auth/google/callback", params={"code": "good-code", "state": state}
     )
 
-    assert response.headers["location"] == "/?signin_error=failed"
+    assert response.headers["location"] == "/signed-out?reason=failed"
 
 
 @pytest.mark.parametrize("target", ["//evil.example.com", "https://evil.example.com", "/api/v1/me"])
@@ -206,7 +206,10 @@ def test_logout_clears_the_session(parts, monkeypatch: pytest.MonkeyPatch) -> No
 
     response = client.post("/api/v1/auth/logout")
 
-    assert (response.status_code, response.json()) == (200, {"logoutUrl": "/"})
+    assert (response.status_code, response.json()) == (
+        200,
+        {"logoutUrl": "/signed-out?reason=signed_out"},
+    )
     assert client.get("/api/v1/me").status_code == 401
 
 
