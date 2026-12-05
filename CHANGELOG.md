@@ -36,6 +36,7 @@ for current production evidence and open handover items.
 
 ### Fixed
 
+- Connecting Google mailboxes (AZM-187) could not reach the database in a deployed environment: its `DATABASE_URL` was not switched to the async driver, so every connections lookup failed and the interactions engine skipped its `comms` rows. It now converts the URL like every other module.
 - The dual write no longer records an event with no change for a value its column rounds. A score of 33.333 is stored as 33.33, and every rerun used to see a difference.
 - The core gap report counts only gaps it cannot explain, so `CORE_GAP_THRESHOLD` can return to 0. Deals whose client has no role, inactive or second seller roles, and domains another organization owns are listed as expected. Link gaps show sample codes from both sides.
 - The Engine profile page's Log out now ends the session. Before, it only opened the signed-out page, so the person stayed signed in.
