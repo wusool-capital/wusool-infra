@@ -46,7 +46,8 @@ ddl_commands/
                        # upload (bulk_upload.py, bulk_store.py, bulk_file.py,
                        # bulk_columns.py, bulk_report.py)
   scripts/            # attio_sync_full_resync.py — standalone nightly batch job;
-                       # core_gap_report.py — public vs core comparison, run at its end
+                       # core_gap_report.py — public vs core comparison, run at its end;
+                       # core_backfill.py — one-off public → core backfill (AZM-184)
   tests/
 ```
 
@@ -325,6 +326,29 @@ A live deal is reported as `expected_missing`, and does not count, when its stag
 cannot resolve yet or it has no owner. Its owner is Deal Owner, or else the workspace
 member who created it (`raw_attio` `created_by`), matched in `core.users`; an API-token
 creator gives no owner.
+
+### The backfill (AZM-184)
+
+`scripts/core_backfill.py` copies the existing public rows into core once, through the same
+projection and mirror, so it writes exactly what the webhook writes. It reads `raw_attio`
+from each public table; notes are re-fetched read-only from Attio, since `public.notes`
+keeps no payload. Areas run in foreign-key order: users, organizations, people, buyer roles,
+seller roles, mandates, notes.
+
+- `--mode report` runs every write in one transaction and rolls it back, so the database's
+  own constraints decide what would not fit. `--mode write` commits every 200 rows and runs
+  the gap report at the end.
+- Each row stores its payload in `audit.raw_inputs` (source `backfill`, `attio:<id>`) and
+  records events keyed `backfill:<run>:<area>:<entity>:<core id>`. Unchanged rows write
+  nothing, so a rerun adds no rows and no events. Resume with `--areas` and `--from-batch`.
+- A `database_error` stops the run in both modes. A row whose core `attio_synced_at` is newer
+  than the run's read is skipped as `newer_in_core`; an empty `raw_attio` as
+  `raw_attio_missing`. Inactive duplicate roles and local-only notes are skipped by decision.
+- Every skipped row is logged (`core backfill unplaced {...}`) with a proposed action, and
+  `--out <dir>` also writes `summary.json` and `unplaced.csv`.
+
+Recovery is fix-forward: correct the script and rerun. Run it only from the deployed
+toolkit image, never from a laptop.
 
 The full resync runs the report after its own work, only while `CRM_CORE_DUAL_WRITE` is on
 (off, nothing writes core, so every row would read as a gap). It fails when the unexpected

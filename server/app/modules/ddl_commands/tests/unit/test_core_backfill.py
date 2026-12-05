@@ -1,0 +1,129 @@
+"""The backfill's guards, without a database: what is skipped, what stops the run."""
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+
+from app.modules.crm import MirrorEntity, MirrorOutcome, MirrorTally, SkipCode, SkipReason
+from app.modules.ddl_commands.scripts import core_backfill as backfill
+
+
+class _Result:
+    def __init__(self, value: object) -> None:
+        self._value = value
+
+    def scalar_one_or_none(self) -> object:
+        return self._value
+
+
+class _Session:
+    """Answers the freshness query with a fixed `attio_synced_at`."""
+
+    def __init__(self, synced: datetime | None) -> None:
+        self._synced = synced
+
+    async def execute(self, *_args: Any, **_kwargs: Any) -> _Result:
+        return _Result(self._synced)
+
+
+def _spec(name: str, written: list[str]) -> backfill.AreaSpec:
+    async def read(_session: Any) -> list[backfill.SourceRow]:
+        return []
+
+    async def write(_mirror: Any, row: backfill.SourceRow) -> MirrorOutcome:
+        written.append(row.key)
+        return MirrorOutcome.WRITTEN
+
+    return backfill.AreaSpec(
+        name=name, read=read, write=write, freshness_sql="SELECT attio_synced_at"
+    )
+
+
+def _result() -> backfill.RunResult:
+    return backfill.RunResult(run_id="run-1", mode="report")
+
+
+async def test_a_row_without_a_payload_is_listed_and_never_written() -> None:
+    written: list[str] = []
+    result = _result()
+    row = backfill.SourceRow(key="org-1", raw={})
+    await backfill._move_row(
+        _Session(None),  # type: ignore[arg-type]
+        _spec("organizations", written),
+        row,
+        run_id="run-1",
+        read_at=datetime.now(UTC),
+        result=result,
+    )
+    assert written == []
+    assert [u.reason for u in result.unplaced] == ["raw_attio_missing"]
+
+
+async def test_an_inactive_duplicate_role_is_skipped() -> None:
+    written: list[str] = []
+    result = _result()
+    row = backfill.SourceRow(key="entry-1", raw={"id": {}}, is_active=False)  # type: ignore[typeddict-item]
+    await backfill._move_row(
+        _Session(None),  # type: ignore[arg-type]
+        _spec("seller_roles", written),
+        row,
+        run_id="run-1",
+        read_at=datetime.now(UTC),
+        result=result,
+    )
+    assert written == []
+    assert [u.reason for u in result.unplaced] == ["inactive_duplicate_role"]
+
+
+async def test_a_row_a_webhook_wrote_after_the_read_is_not_overwritten() -> None:
+    written: list[str] = []
+    result = _result()
+    read_at = datetime.now(UTC)
+    row = backfill.SourceRow(key="org-1", raw={"id": {}})  # type: ignore[typeddict-item]
+    await backfill._move_row(
+        _Session(read_at + timedelta(seconds=5)),  # type: ignore[arg-type]
+        _spec("organizations", written),
+        row,
+        run_id="run-1",
+        read_at=read_at,
+        result=result,
+    )
+    assert written == []
+    assert [u.reason for u in result.unplaced] == ["newer_in_core"]
+
+
+def test_a_database_error_stops_the_run() -> None:
+    tally = MirrorTally()
+    tally.record(
+        MirrorEntity.ORGANIZATION,
+        MirrorOutcome.SKIPPED,
+        SkipReason(code=SkipCode.DATABASE_ERROR),
+    )
+    with pytest.raises(backfill.BackfillAborted):
+        backfill._fold(_result(), "organizations", "org-1", tally)
+
+
+def test_other_skips_are_listed_with_an_action() -> None:
+    tally = MirrorTally()
+    tally.record(
+        MirrorEntity.MANDATE, MirrorOutcome.SKIPPED, SkipReason(code=SkipCode.OWNER_MISSING)
+    )
+    tally.record(MirrorEntity.ORGANIZATION, MirrorOutcome.WRITTEN)
+    result = _result()
+    backfill._fold(result, "mandates", "deal-1", tally)
+    assert [(u.reason, u.proposed_action) for u in result.unplaced] == [
+        ("owner_missing", "Set the Deal Owner in Attio")
+    ]
+    assert result.counts["mandates:organization:written"] == 1
+
+
+def test_parent_missing_proposes_creating_the_parent() -> None:
+    assert "Create the missing parent" in backfill._action("parent_missing:seller_role")
+
+
+def test_areas_must_be_known() -> None:
+    args = backfill.parse_args(["--mode", "report", "--areas", "organizations,people"])
+    assert args.mode == "report"
+    assert args.areas == "organizations,people"
+    assert args.from_batch == 1
