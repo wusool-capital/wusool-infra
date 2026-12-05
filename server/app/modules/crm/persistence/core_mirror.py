@@ -35,6 +35,7 @@ from app.modules.crm.domain.core_records import (
     CoreMeeting,
     CoreNote,
     CoreOrganization,
+    CorePairDeal,
     CorePerson,
     CoreSellerRole,
     CoreUser,
@@ -43,6 +44,7 @@ from app.modules.crm.domain.core_records import (
     MirrorOutcome,
     MirrorTally,
     SkipReason,
+    counterparty_status,
     parent_missing,
     ref_missing,
 )
@@ -175,6 +177,17 @@ def _contained[M: Callable[..., Coroutine[None, None, MirrorOutcome]]](
         return cast(M, run)
 
     return wrap
+
+
+@dataclass(frozen=True, kw_only=True)
+class _BuySidePlan:
+    """The buy-side mandate a buyer's first `/find-match` pairing opens."""
+
+    code_name: str
+    name: str
+    stage_code: str
+    buyer_role_id: UUID
+    owner_id: UUID
 
 
 class SqlAlchemyCoreMirror:
@@ -961,6 +974,8 @@ class SqlAlchemyCoreMirror:
     @_contained(MirrorEntity.MANDATE)
     async def upsert_mandate(self, mandate: CoreMandate) -> MirrorOutcome:
         entity = MirrorEntity.MANDATE
+        # A deal that lost its buyer stops being a pairing.
+        await self._retire_pair(mandate.attio_record_id)
         owner_key = mandate.owner_attio_id or mandate.creator_attio_id
         owner_id = await self._lookup(
             "SELECT id FROM core.users WHERE attio_workspace_member_id = :key LIMIT 1",
@@ -1090,6 +1105,7 @@ class SqlAlchemyCoreMirror:
     @_contained(MirrorEntity.MANDATE)
     async def remove_mandate(self, attio_record_id: str) -> MirrorOutcome:
         entity = MirrorEntity.MANDATE
+        await self._retire_pair(attio_record_id)
         return await self._guarded(
             entity,
             attio_record_id,
@@ -1100,6 +1116,246 @@ class SqlAlchemyCoreMirror:
                 params={"key": attio_record_id},
                 links_for=lambda mandate_id: EventLinks(mandate_id=mandate_id),
             ),
+        )
+
+    # -- buyer–seller pairings ---------------------------------------------
+
+    async def _retire(
+        self,
+        entity: MirrorEntity,
+        table: str,
+        key_column: str,
+        key: str,
+        links_for: Callable[[UUID], EventLinks],
+    ) -> None:
+        """Soft-removes the live row a deal held as the other kind, if there is one."""
+        live = await self._lookup(
+            f"SELECT id FROM core.{table} WHERE {key_column} = :key AND removed_at IS NULL",
+            {"key": key},
+        )
+        if live is None:
+            return
+        await self._guarded(
+            entity,
+            key,
+            lambda: self._remove_row(
+                entity=entity,
+                table=table,
+                find_where=f"{key_column} = :key",
+                params={"key": key},
+                links_for=links_for,
+            ),
+        )
+
+    async def _retire_pair(self, attio_record_id: str) -> None:
+        await self._retire(
+            MirrorEntity.COUNTERPARTY,
+            "counterparties",
+            "attio_pair_deal_record_id",
+            attio_record_id,
+            lambda counterparty_id: EventLinks(counterparty_id=counterparty_id),
+        )
+
+    @_contained(MirrorEntity.COUNTERPARTY)
+    async def upsert_pair_deal(self, pair: CorePairDeal) -> MirrorOutcome:
+        entity = MirrorEntity.COUNTERPARTY
+        ref = (
+            await self._session.execute(
+                text(f"SELECT ({_STAGE_CODE}) AS stage_code, ({_STATUS_CODE}) AS status_code"),
+                {
+                    "stage_title": pair.stage_title,
+                    "status_title": pair.status_title,
+                    "record_id": pair.attio_record_id,
+                },
+            )
+        ).one()
+        if ref.stage_code is None:
+            return self._skip(entity, ref_missing("mandate_stages"))
+        if ref.status_code is None:
+            return self._skip(entity, ref_missing("mandate_statuses"))
+        seller = (
+            await self._session.execute(
+                text(
+                    "SELECT sr.id AS role_id, sr.organization_id FROM core.seller_roles sr "
+                    "JOIN core.organizations o ON o.id = sr.organization_id "
+                    "WHERE o.attio_record_id = :key AND sr.removed_at IS NULL "
+                    "ORDER BY sr.is_active DESC, sr.created_at LIMIT 1"
+                ),
+                {"key": pair.seller_attio_id},
+            )
+        ).one_or_none()
+        if seller is None:
+            return self._skip(entity, parent_missing("seller_role"))
+        owner_id = await self._lookup(
+            "SELECT id FROM core.users WHERE attio_workspace_member_id = :key LIMIT 1",
+            {"key": pair.owner_attio_id or pair.creator_attio_id},
+        )
+        # The buyer's own buy-side mandate; an active one wins, then the newest.
+        mandate_id = await self._lookup(
+            "SELECT m.id FROM core.mandates m "
+            "JOIN core.buyer_roles br ON br.id = m.client_buyer_role_id "
+            "JOIN core.organizations o ON o.id = br.organization_id "
+            "WHERE o.attio_record_id = :buyer AND m.side = 'buy' AND m.removed_at IS NULL "
+            "AND m.attio_record_id IS DISTINCT FROM :pair "
+            "ORDER BY (m.status_code = 'active') DESC, m.created_at DESC LIMIT 1",
+            {"buyer": pair.buyer_attio_id, "pair": pair.attio_record_id},
+        )
+        buy_side = None
+        if mandate_id is None:
+            buy_side = await self._buy_side_plan(pair, ref.stage_code, owner_id)
+            if isinstance(buy_side, SkipReason):
+                return self._skip(entity, buy_side)
+        status = counterparty_status(ref.stage_code, ref.status_code)
+        passed_reason = f"Marked {ref.status_code} in Attio" if status == "passed" else None
+        params: dict[str, BindValue] = {
+            "attio_pair_deal_record_id": pair.attio_record_id,
+            "organization_id": seller.organization_id,
+            "seller_role_id": seller.role_id,
+            "status_code": status,
+            "passed_reason": passed_reason,
+            "owner_user_id": owner_id,
+        }
+        columns: Columns = (
+            ("attio_pair_deal_record_id", ":attio_pair_deal_record_id"),
+            ("mandate_id", ":mandate_id"),
+            ("mandate_side", "'buy'"),
+            ("organization_id", ":organization_id"),
+            ("seller_role_id", ":seller_role_id"),
+            ("status_code", ":status_code"),
+            ("passed_reason", ":passed_reason"),
+            ("owner_user_id", ":owner_user_id"),
+            ("source", "'attio'"),
+            ("removed_at", "NULL"),
+        )
+
+        async def write() -> MirrorOutcome:
+            target = mandate_id if buy_side is None else await self._open_buy_side(buy_side)
+            params["mandate_id"] = target
+            before = await self._session.execute(
+                text(
+                    "SELECT status_code FROM core.counterparties "
+                    "WHERE attio_pair_deal_record_id = :key"
+                ),
+                {"key": pair.attio_record_id},
+            )
+            previous = before.scalar_one_or_none()
+            outcome = await self._write_row(
+                entity=entity,
+                table="counterparties",
+                find_where="attio_pair_deal_record_id = :attio_pair_deal_record_id",
+                params=params,
+                columns=columns,
+                links_for=lambda counterparty_id: EventLinks(
+                    counterparty_id=counterparty_id,
+                    mandate_id=target,
+                    organization_id=seller.organization_id,
+                ),
+            )
+            if previous != status:
+                await self._enter_status(
+                    pair.attio_record_id, status, passed_reason, moved=previous is not None
+                )
+            return outcome
+
+        outcome = await self._guarded(entity, pair.attio_record_id, write)
+        if outcome is not MirrorOutcome.SKIPPED:
+            # The dual write used to mirror a pairing as a mandate; that row goes once it lands.
+            await self._retire(
+                MirrorEntity.MANDATE,
+                "mandates",
+                "attio_record_id",
+                pair.attio_record_id,
+                lambda old_mandate: EventLinks(mandate_id=old_mandate),
+            )
+        return outcome
+
+    async def _buy_side_plan(
+        self, pair: CorePairDeal, stage_code: str, owner_id: UUID | None
+    ) -> "_BuySidePlan | SkipReason":
+        """What the buyer's first pairing needs to open the buyer's buy-side mandate."""
+        if owner_id is None:
+            return OWNER_MISSING
+        buyer = (
+            await self._session.execute(
+                text(
+                    "SELECT br.id AS role_id, o.name FROM core.buyer_roles br "
+                    "JOIN core.organizations o ON o.id = br.organization_id "
+                    "WHERE o.attio_record_id = :key AND br.removed_at IS NULL "
+                    "ORDER BY br.is_active DESC, br.created_at LIMIT 1"
+                ),
+                {"key": pair.buyer_attio_id},
+            )
+        ).one_or_none()
+        if buyer is None:
+            return parent_missing("buyer_role")
+        return _BuySidePlan(
+            code_name=f"buy-side:{pair.buyer_attio_id}",
+            name=f"{buyer.name} buy-side",
+            stage_code=stage_code,
+            buyer_role_id=buyer.role_id,
+            owner_id=owner_id,
+        )
+
+    async def _open_buy_side(self, plan: "_BuySidePlan") -> UUID:
+        """Opens the buyer's mandate once; Attio has no deal for it, so later syncs leave it."""
+        params: dict[str, BindValue] = {
+            "code_name": plan.code_name,
+            "name": plan.name,
+            "stage_code": plan.stage_code,
+            "client_buyer_role_id": plan.buyer_role_id,
+            "owner_user_id": plan.owner_id,
+        }
+        columns: Columns = (
+            ("code_name", ":code_name"),
+            ("name", ":name"),
+            ("side", "'buy'"),
+            ("stage_code", ":stage_code"),
+            ("status_code", "'active'"),
+            ("client_buyer_role_id", ":client_buyer_role_id"),
+            ("owner_user_id", ":owner_user_id"),
+        )
+        outcome = await self._write_row(
+            entity=MirrorEntity.MANDATE,
+            table="mandates",
+            find_where="code_name = :code_name",
+            params=params,
+            columns=columns,
+            links_for=lambda mandate_id: EventLinks(mandate_id=mandate_id),
+            ensure_only=True,
+        )
+        self._tally.record(MirrorEntity.MANDATE, outcome)
+        found = await self._find("core.mandates", "code_name = :code_name", params)
+        if found is None:
+            raise RuntimeError(f"buy-side mandate {plan.code_name} vanished after its insert")
+        return found
+
+    async def _enter_status(
+        self, pair_key: str, status: str, passed_reason: str | None, *, moved: bool
+    ) -> None:
+        """The DDL keeps the status history in step with the counterparty's status."""
+        if moved:
+            await self._session.execute(
+                text(
+                    "UPDATE core.counterparties SET status_changed_at = now() "
+                    "WHERE attio_pair_deal_record_id = :key"
+                ),
+                {"key": pair_key},
+            )
+        await self._session.execute(
+            text(
+                "UPDATE core.counterparty_status_history h SET left_at = now() "
+                "FROM core.counterparties c WHERE c.attio_pair_deal_record_id = :key "
+                "AND h.counterparty_id = c.id AND h.left_at IS NULL"
+            ),
+            {"key": pair_key},
+        )
+        await self._session.execute(
+            text(
+                "INSERT INTO core.counterparty_status_history (counterparty_id, status_code, "
+                "entered_at, passed_reason, source) SELECT id, :status, now(), :reason, 'attio' "
+                "FROM core.counterparties WHERE attio_pair_deal_record_id = :key"
+            ),
+            {"key": pair_key, "status": status, "reason": passed_reason},
         )
 
     # -- notes and meetings ----------------------------------------------
@@ -1532,6 +1788,9 @@ class NoopCoreMirror:
         return MirrorOutcome.UNCHANGED
 
     async def remove_mandate(self, attio_record_id: str) -> MirrorOutcome:
+        return MirrorOutcome.UNCHANGED
+
+    async def upsert_pair_deal(self, pair: CorePairDeal) -> MirrorOutcome:
         return MirrorOutcome.UNCHANGED
 
     async def upsert_note(self, note: CoreNote) -> MirrorOutcome:

@@ -205,11 +205,19 @@ async def _notes(session: AsyncSession) -> tuple[_Snapshots, _Snapshots]:
     return _keyed(public), _keyed(core)
 
 
+# Mirrors `project_mandate`: a deal naming both a buyer and a seller is a pairing.
+_IS_PAIR = (
+    "jsonb_array_length(COALESCE(d.raw_attio -> 'values' -> 'buyer_id', '[]'::jsonb)) > 0 "
+    "AND jsonb_array_length(COALESCE(d.raw_attio -> 'values' -> 'seller_id', '[]'::jsonb)) > 0"
+)
+
 # Mirrors the dual write: Deal Owner, else the workspace member who created the deal.
 _DEALS_WITHOUT_OWNER = text(
     """
     SELECT d.attio_id FROM deals d
-    WHERE d.removed_at IS NULL AND NOT EXISTS (
+    WHERE d.removed_at IS NULL AND NOT ("""
+    + _IS_PAIR
+    + """) AND NOT EXISTS (
       SELECT 1 FROM core.users u
       WHERE u.attio_workspace_member_id = COALESCE(
         d.owner_attio_id,
@@ -224,7 +232,10 @@ async def _deals(session: AsyncSession) -> tuple[_Snapshots, _Snapshots, set[str
     owner (neither Deal Owner nor the creating member is a known user)."""
     public_rows = (
         await session.execute(
-            text("SELECT attio_id, removed_at IS NOT NULL, name, stage FROM deals")
+            text(  # noqa: S608
+                f"SELECT d.attio_id, d.removed_at IS NOT NULL, d.name, d.stage, {_IS_PAIR} "
+                "FROM deals d"
+            )
         )
     ).all()
     resolvable = {
@@ -238,8 +249,10 @@ async def _deals(session: AsyncSession) -> tuple[_Snapshots, _Snapshots, set[str
             )
         )
     }
+    # A pairing is a counterparty in core, which has no name to compare.
     public = {
-        str(r[0]): _Snapshot(removed=bool(r[1]), fields=_text_fields(r[2:3])) for r in public_rows
+        str(r[0]): _Snapshot(removed=bool(r[1]), fields=() if r[4] else _text_fields(r[2:3]))
+        for r in public_rows
     }
     unresolved = {str(r[0]) for r in public_rows if not r[1] and r[3] not in resolvable}
     unresolved |= {str(r[0]) for r in await session.execute(_DEALS_WITHOUT_OWNER)}
@@ -251,7 +264,16 @@ async def _deals(session: AsyncSession) -> tuple[_Snapshots, _Snapshots, set[str
             )
         )
     ).all()
-    return public, _keyed(core), unresolved
+    pairs = (
+        await session.execute(
+            text(
+                "SELECT attio_pair_deal_record_id, removed_at IS NOT NULL FROM core.counterparties "
+                "WHERE attio_pair_deal_record_id IS NOT NULL"
+            )
+        )
+    ).all()
+    # A pairing's retired mandate row stays behind; its counterparty is what counts.
+    return public, {**_keyed(core), **_keyed(pairs)}, unresolved
 
 
 async def _users(session: AsyncSession) -> tuple[_Snapshots, _Snapshots]:
