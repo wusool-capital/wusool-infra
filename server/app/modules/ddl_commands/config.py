@@ -40,6 +40,9 @@ class Settings(SecretsManagerSettings):
     # Unexpected core-vs-public gaps tolerated by the nightly reconcile before it fails.
     core_gap_threshold: int = 0
 
+    # The delegated mailboxes the interactions engine reads; the backfill gives each a connection.
+    interactions_mailboxes: str = "jules@wusoolcapital.com ramzy@wusoolcapital.com"
+
     @field_validator("database_url")
     @classmethod
     def normalize_database_url(cls, value: str) -> str:

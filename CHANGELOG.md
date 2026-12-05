@@ -12,6 +12,7 @@ for current production evidence and open handover items.
 
 ### Added
 
+- The backfill also carries each mandate's team, engagement terms, material cards and legacy counts. It moves person enrichment, meeting summary items and the two Attio search lists too. Email and calendar history moves onto delegated Google connections.
 - A `/find-match` pairing reaches core as a counterparty, as the go-live plan models it, not as a mandate. A pairing is a deal that names both a buyer and a seller. The seller becomes a counterparty on the buyer's buy-side mandate, and the deal's stage sets its status. A buyer's first pairing opens its buy-side mandate, and later pairings join it. A pairing the dual write already mirrored as a mandate is retired once its counterparty lands.
 - The AZM-184 backfill script copies the public tables into the new schemas. Users, organizations, people, roles, mandates and notes go through the dual-write mirror. Every other table is copied and re-keyed to core. Report mode rolls back after each area and lists every row that would not fit. Write mode is rerun-safe and stops on a database error. It never overwrites newer webhook data.
 - The Engine has a sign-in page at `/sign-in`. A navy panel shows a dotted globe with deal arcs leaving Dubai. The "Sign in with Google" button returns people to the page they asked for. A refused sign-in or a sign-out shows the same page with its reason. While the app loads after sign-in, the grey page shows the animated navy Wusool Capital logo in place of the plain "Loading…" text.
