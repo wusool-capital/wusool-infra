@@ -17,7 +17,13 @@ production Toolkit, so its edits change the real CRM.
    `engine-frontend/build/client`, and the Worker serves them: `wusool-engine-dev` for dev and
    `wusool-engine-prod` for the live Engine. A path that is not a file returns `index.html`,
    so reloads work.
-2. Cloudflare Access sits in front of the hostname. A visitor enters an
+2. Sign in with Google is the target gate. When the Worker's `GOOGLE_SIGN_IN` variable
+   is `true`, a visitor without a valid `engine_session` cookie goes to the Toolkit's
+   Google login before any file is served. The Worker checks the cookie with its
+   `SESSION_SECRET`, which must equal the Toolkit's `ENGINE_SESSION_SECRET`. It answers 503
+   if the flag is on and the secret is missing. Until the flag is on, the next
+   step describes the gate.
+   Cloudflare Access sits in front of the hostname. A visitor enters an
    `@wusoolcapital.com` or `@dopaminecap.com` address, Access emails a one-time
    code, and the sign-in lasts 24 hours. Other addresses get no code. The Toolkit
    then needs the same address on an active Attio member.
