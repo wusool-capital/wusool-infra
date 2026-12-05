@@ -19,7 +19,6 @@ from app.modules.crm import (
     CorePairDeal,
     CoreSellerRole,
     CoreUser,
-    MirrorEntity,
     MirrorEvent,
     MirrorOutcome,
     core_mirror,
@@ -215,16 +214,80 @@ async def test_a_deal_that_loses_its_buyer_becomes_a_mandate_again(
     assert (await db_session.execute(_COUNTERPARTY, {"k": deal})).one().removed is True
 
 
-async def test_a_buyer_with_no_buy_mandate_is_skipped_and_listed(
+async def test_a_buyers_first_pairing_opens_its_buy_side_mandate_and_the_next_reuses_it(
+    db_session: AsyncSession, dual_write_on: None
+) -> None:
+    parties = await _parties(db_session, with_buy_mandate=False)
+    first, second = f"deal-{uuid.uuid4()}", f"deal-{uuid.uuid4()}"
+    other_seller = f"seller-{uuid.uuid4()}"
+    mirror = core_mirror(db_session, _event())
+    await mirror.upsert_organization(CoreOrganization(attio_record_id=other_seller, name="S2"))
+    await mirror.upsert_seller_role(
+        CoreSellerRole(attio_entry_id=f"entry-{uuid.uuid4()}", organization_attio_id=other_seller)
+    )
+
+    await mirror.upsert_pair_deal(_pair(parties, first))
+    again = await core_mirror(db_session, _event()).upsert_pair_deal(
+        CorePairDeal(
+            attio_record_id=second,
+            buyer_attio_id=parties.buyer,
+            seller_attio_id=other_seller,
+            stage_title="Qualified",
+            status_title="Active",
+            owner_attio_id=parties.owner,
+        )
+    )
+
+    mandate = (
+        await db_session.execute(
+            text(
+                "SELECT id, side, status_code, name, attio_record_id FROM core.mandates "
+                "WHERE code_name = :c"
+            ),
+            {"c": f"buy-side:{parties.buyer}"},
+        )
+    ).one()
+    on_it = await db_session.execute(
+        text("SELECT count(*) FROM core.counterparties WHERE mandate_id = :m"), {"m": mandate.id}
+    )
+    assert again is MirrorOutcome.WRITTEN
+    assert (mandate.side, mandate.status_code, mandate.name, mandate.attio_record_id) == (
+        "buy",
+        "active",
+        f"{parties.buyer} buy-side",
+        None,
+    )
+    assert on_it.scalar_one() == 2
+
+
+async def test_a_pairing_with_no_owner_and_no_buy_mandate_is_skipped_and_keeps_its_mandate(
     db_session: AsyncSession, dual_write_on: None
 ) -> None:
     parties = await _parties(db_session, with_buy_mandate=False)
     deal = f"deal-{uuid.uuid4()}"
     mirror = core_mirror(db_session, _event())
+    await mirror.upsert_mandate(
+        CoreMandate(
+            attio_record_id=deal,
+            name="Pair",
+            owner_attio_id=parties.owner,
+            side="sell",
+            client_attio_id=parties.seller,
+            stage_title="Qualified",
+        )
+    )
+    ownerless = CorePairDeal(
+        attio_record_id=deal,
+        buyer_attio_id=parties.buyer,
+        seller_attio_id=parties.seller,
+        stage_title="Qualified",
+    )
 
-    outcome = await mirror.upsert_pair_deal(_pair(parties, deal))
+    outcome = await core_mirror(db_session, _event()).upsert_pair_deal(ownerless)
 
+    still_live = await db_session.execute(
+        text("SELECT removed_at IS NULL FROM core.mandates WHERE attio_record_id = :k"),
+        {"k": deal},
+    )
     assert outcome is MirrorOutcome.SKIPPED
-    assert [
-        (line.entity, line.reason) for line in mirror.tally.lines() if line.reason is not None
-    ] == [(MirrorEntity.COUNTERPARTY, "parent_missing:mandate")]
+    assert still_live.scalar_one() is True

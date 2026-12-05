@@ -37,7 +37,7 @@ changes reach `core` through the Attio webhook, after Attio.
 A row is skipped, not failed, when the core schema cannot hold it yet:
 
 - `ref_missing:<table>`: a reference table, such as a deal stage, is not seeded.
-- `parent_missing:<parent>`: the row's parent, such as the buyer's mandate, is not in `core` yet.
+- `parent_missing:<parent>`: the row's parent, such as a seller role, is not in `core` yet.
 - `owner_missing`: a deal has no owner, so its mandate cannot be written.
 - `ref_missing:attio_option_map`: an Attio option title has no reference code yet. Only that
   link is skipped, and its row is still written.
