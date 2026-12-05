@@ -324,9 +324,19 @@ _MEETING_EXTRAS = (
     "'scribe_meeting_id', m.scribe_meeting_id, 'removed_at', m.removed_at)"
 )
 
+# Scribe never fixed the recorder's format, so it may be an email, Slack id or Attio member.
+_RECORDER = (
+    "(SELECT u.id FROM core.users u WHERE u.email = m.created_by_ref "
+    "OR u.slack_user_id = m.created_by_ref "
+    "OR u.attio_workspace_member_id = m.created_by_ref LIMIT 1)"
+)
+
 MEETINGS = CopySpec(
     name="meetings",
-    skipped=None,
+    skipped=(
+        "SELECT m.id::text, 'recorder_unresolved:' || m.created_by_ref FROM public.meetings m "
+        f"WHERE m.created_by_ref IS NOT NULL AND {_RECORDER} IS NULL"
+    ),
     statements=(
         _counted(
             "INSERT INTO audit.raw_inputs (source, external_id, received_at, content_type, "
@@ -355,6 +365,12 @@ MEETINGS = CopySpec(
             f"SELECT {_MEETING_FOR.format('m.id')}, m.transcript FROM public.meetings m "
             "WHERE m.transcript IS NOT NULL ON CONFLICT (meeting_id) DO NOTHING"
         ),
+        # Also fills meetings an earlier run inserted before the recorder was mapped.
+        "WITH upd AS (UPDATE comms.meetings cm SET recorded_by = r.user_id FROM ("
+        f"SELECT {_MEETING_FOR.format('m.id')} AS meeting_id, {_RECORDER} AS user_id "
+        "FROM public.meetings m WHERE m.created_by_ref IS NOT NULL) r "
+        "WHERE cm.id = r.meeting_id AND r.user_id IS NOT NULL AND cm.recorded_by IS NULL "
+        "RETURNING 1) SELECT count(*) FROM upd",
     ),
 )
 

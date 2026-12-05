@@ -531,3 +531,78 @@ async def test_search_lists_become_prospect_lists_with_answers(
         before = await _count(session, "SELECT count(*) FROM audit.events")
         await run()
         assert await _count(session, "SELECT count(*) FROM audit.events") == before
+
+
+class _NoNotesAttio:
+    """Attio returns no live notes, as for a note already deleted there."""
+
+    async def post(self, path: str, json_body: dict[str, Any]) -> dict[str, Any]:
+        return {"data": []}
+
+
+async def test_a_note_deleted_in_attio_lands_in_core_as_removed(
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    async with db_sessionmaker() as session:
+        note_id = f"note-{uuid.uuid4()}"
+        await session.execute(
+            text(
+                "INSERT INTO notes (attio_id, note_type, content, removed_at) "
+                "VALUES (:n, 'Manual', 'old call notes', now())"
+            ),
+            {"n": note_id},
+        )
+        await session.commit()
+        result = backfill.RunResult(run_id=str(uuid.uuid4()), mode="write")
+        await backfill.run_backfill(
+            session,
+            backfill.build_areas(_NoNotesAttio(), result),  # type: ignore[arg-type]
+            selected=("notes",),
+            mode="write",
+            run_id=result.run_id,
+            result=result,
+        )
+        removed = await _count(
+            session,
+            "SELECT count(*) FROM core.notes WHERE attio_record_id = :n "
+            "AND removed_at IS NOT NULL AND content = 'old call notes' AND note_type = 'manual'",
+            n=note_id,
+        )
+        assert removed == 1
+
+
+async def test_a_meeting_recorder_resolves_to_its_user_or_is_listed(
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    async with db_sessionmaker() as session:
+        tag = uuid.uuid4().hex[:8]
+        email = f"rec-{tag}@example.com"
+        known, unknown = str(uuid.uuid4()), str(uuid.uuid4())
+        user_id = (
+            await session.execute(
+                text(
+                    "INSERT INTO core.users (attio_workspace_member_id, email, full_name) "
+                    "VALUES (:m, :e, 'Recorder') RETURNING id"
+                ),
+                {"m": f"member-{tag}", "e": email},
+            )
+        ).scalar_one()
+        for meeting_id, ref in ((known, email), (unknown, f"nobody-{tag}")):
+            await session.execute(
+                text(
+                    "INSERT INTO meetings (id, occurred_at, source, metadata, status, created_at, "
+                    "created_by_ref) VALUES (:m, now(), 'in_house', '{}', 'completed', now(), :r)"
+                ),
+                {"m": meeting_id, "r": ref},
+            )
+        await session.commit()
+        result = await _run_areas(session, "write", str(uuid.uuid4()), ("meetings",))
+        recorded = await _count(
+            session,
+            "SELECT count(*) FROM comms.meetings WHERE install_id = 'legacy' "
+            "AND local_recording_id = :m AND recorded_by = :u",
+            m=known,
+            u=str(user_id),
+        )
+        assert recorded == 1
+        assert f"recorder_unresolved:nobody-{tag}" in {u.reason for u in result.unplaced}

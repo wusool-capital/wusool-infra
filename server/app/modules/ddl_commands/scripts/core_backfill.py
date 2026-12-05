@@ -41,6 +41,7 @@ from app.modules.attio.domain.records import AttioRecord
 from app.modules.attio.providers.attio.retry import get_with_retry, post_with_retry
 from app.modules.crm import (
     CoreMirrorPort,
+    CoreNote,
     MirrorEvent,
     MirrorOutcome,
     MirrorTally,
@@ -109,6 +110,8 @@ class SourceRow:
     score: Decimal | None = None
     name: str | None = None
     email: str | None = None
+    # A note already deleted in Attio: rebuilt from public, since Attio no longer returns it.
+    note: CoreNote | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -295,7 +298,40 @@ async def _write_mandate(mirror: CoreMirrorPort, row: SourceRow) -> MirrorOutcom
 
 
 async def _write_note(mirror: CoreMirrorPort, row: SourceRow) -> MirrorOutcome:
+    if row.note is not None:
+        return await write_core(mirror, row.note)
     return await write_core(mirror, project_note(upsert._note_params(row.raw)))
+
+
+async def _remove_note(mirror: CoreMirrorPort, key: str) -> MirrorOutcome:
+    return await mirror.remove_note(key)
+
+
+_REMOVED_NOTES = (
+    "SELECT n.attio_id, n.note_type, n.content, n.primary_role::text AS primary_role, "
+    "n.created_at, n.organization_id, n.person_id, b.legacy_entry_id AS buyer_entry, "
+    "s.legacy_entry_id AS seller_entry FROM notes n "
+    "LEFT JOIN buyer_roles b ON b.id = n.buyer_role_id "
+    "LEFT JOIN seller_roles s ON s.id = n.seller_role_id "
+    "WHERE n.attio_id IS NOT NULL AND n.removed_at IS NOT NULL ORDER BY n.attio_id"
+)
+
+
+def _removed_note(r: dict[str, object]) -> SourceRow:
+    key = str(r["attio_id"])
+    note = CoreNote(
+        attio_record_id=key,
+        note_type=str(r["note_type"] or "manual").lower(),
+        content=str(r["content"] or ""),
+        primary_role=str(r["primary_role"]).lower() if r["primary_role"] else None,
+        noted_at=cast(datetime | None, r["created_at"]),
+        organization_attio_id=cast(str | None, r["organization_id"]),
+        person_attio_id=cast(str | None, r["person_id"]),
+        buyer_role_attio_entry_id=cast(str | None, r["buyer_entry"]),
+        seller_role_attio_entry_id=cast(str | None, r["seller_entry"]),
+    )
+    raw = cast(AttioRecord, {"public_note": {k: str(v) for k, v in r.items() if v is not None}})
+    return SourceRow(key=key, raw=raw, removed=True, note=note)
 
 
 async def _remove_organization(mirror: CoreMirrorPort, key: str) -> MirrorOutcome:
@@ -352,6 +388,9 @@ def _notes_reader(
         async for record in _attio_notes(client):
             if upsert.in_scope(record):
                 rows.append(SourceRow(key=upsert.v.record_id(record) or "", raw=record))
+        live = {row.key for row in rows}
+        removed = [_removed_note(r) for r in await _rows(session, _REMOVED_NOTES)]
+        rows.extend(row for row in removed if row.key not in live)
         return sorted(rows, key=lambda row: row.key)
 
     return read
@@ -395,7 +434,12 @@ def build_areas(client: AttioClientProtocol, result: RunResult) -> dict[str, Are
             remove=_remove_mandate,
             freshness_sql=_freshness("mandates", "attio_record_id"),
         ),
-        "notes": AreaSpec(name="notes", read=_notes_reader(client, result), write=_write_note),
+        "notes": AreaSpec(
+            name="notes",
+            read=_notes_reader(client, result),
+            write=_write_note,
+            remove=_remove_note,
+        ),
     }
 
 
