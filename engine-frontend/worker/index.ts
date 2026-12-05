@@ -44,10 +44,11 @@ export default {
       return fetch(proxied, { redirect: "manual" });
     }
     if (env.GOOGLE_SIGN_IN === "true") {
-      // Open on purpose: a refused person has no session, and the app files are behind it.
+      // The sign-in page's own files, public by exact path; every other file stays behind the session.
       if (SIGN_IN_FILES.has(url.pathname)) return env.ASSETS.fetch(request);
       const next = safeNext(url.searchParams.get("next"));
       const signInHref = `${LOGIN_PATH}?${new URLSearchParams({ next })}`;
+      // Open on purpose: a refused person has no session.
       if (url.pathname === SIGNED_OUT_PATH) {
         const reason = url.searchParams.get("reason") ?? "";
         return signInPage(signInHref, Object.hasOwn(SIGNED_OUT_REASONS, reason) ? reason : null);

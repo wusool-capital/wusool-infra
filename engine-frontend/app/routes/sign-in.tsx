@@ -25,7 +25,12 @@ function loadGlobe(): Promise<void> {
     const script = document.createElement("script");
     script.src = "/sign-in/globe.js";
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error("Could not load the globe"));
+    script.onerror = () => {
+      // Forget the failure, so the next visit to the page tries again.
+      globeScript = null;
+      script.remove();
+      reject(new Error("Could not load the globe"));
+    };
     document.head.append(script);
   });
   return globeScript;

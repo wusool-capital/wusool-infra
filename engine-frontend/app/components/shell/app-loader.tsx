@@ -28,6 +28,8 @@ export function AppLoader() {
         setDrawn(true);
       });
       destroy = () => player.destroy();
+    }, () => {
+      // The player failed to load: the still logo stays, which is enough.
     });
     return () => {
       cancelled = true;

@@ -29,7 +29,7 @@ After each tab: typecheck, build, click through every flow at 1440px and 390px w
 - **One layer.** At most one dialog or drawer over a page. A dialog never opens another dialog.
 - **No fees on screen-shareable pages.** Fee terms appear only behind an explicit "Show terms" click.
 - **No helpers in the product.** No tooltips, tours or "?" bubbles. Labels and buttons must be clear on their own. Exception: a "Build notes" toggle, visible to admins in staging only, for the tech handover.
-- **Purposeful interaction.** Pointer cursor and hover effects only on clickable elements. Motion only to show a change of state, off when the user prefers reduced motion.
+- **Purposeful interaction.** Pointer cursor and hover effects only on clickable elements. Motion only to show a change of state, off when the user prefers reduced motion. One exception: the sign-in page's globe (DESIGN.md "Sign-in page").
 - **Invented demo data.** No real client names or numbers. A "Demo" badge beside the Engine name says it is a demo account.
 
 ## AI usage policy

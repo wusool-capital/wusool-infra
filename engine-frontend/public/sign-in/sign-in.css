@@ -1,4 +1,4 @@
-/* Sign-in page (DESIGN.md "Sign-in page"). The live page loads without the app bundle, so it repeats the tokens it uses from styles.css. */
+/* Sign-in page (DESIGN.md). It loads without the app bundle, so it repeats its tokens from styles.css. */
 @font-face {
   font-family: "Inter Variable";
   font-style: normal;
@@ -38,14 +38,15 @@
 .sign-in__brand { position: absolute; top: var(--space-8); left: var(--space-8); display: flex; align-items: center; gap: var(--space-3); }
 .sign-in__logo { display: block; height: 24px; width: auto; }
 .sign-in__divider { width: 1px; height: 20px; background: rgb(198 225 238 / 0.4); }
-.sign-in__product { color: var(--sky); font-size: 15px; font-weight: 500; }
+.sign-in__product { color: var(--surface); font-size: 15px; font-weight: 500; }
 /* The navy fade keeps the statement readable where the globe's lower edge passes behind it. */
 .sign-in__statement { position: absolute; right: 0; bottom: 0; left: 0; padding: 96px var(--space-8) var(--space-8); background: linear-gradient(to top, var(--navy) 45%, rgb(0 5 35 / 0)); }
 .sign-in__headline { max-width: 440px; margin: 0 0 var(--space-2); color: var(--surface); font-size: 28px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; }
-.sign-in__tagline { margin: 0; color: var(--sky); font-size: 13px; }
+/* Sky is never text (CLAUDE.md), so the secondary line is white, softened. */
+.sign-in__tagline { margin: 0; color: rgb(255 255 255 / 0.75); font-size: 13px; }
 
 .sign-in__column { position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: var(--space-8); }
-/* Depth without new colours: a dot field that echoes the globe, fading out from a soft sky light behind the card. */
+/* Depth without new colours: a dot field echoing the globe, and a soft sky light behind the card. */
 .sign-in__column::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(circle, var(--line-strong) 1px, transparent 1.5px); background-size: 20px 20px; mask-image: radial-gradient(ellipse 70% 60% at 50% 50%, black 30%, transparent 80%); }
 .sign-in__column::after { content: ""; position: absolute; top: 50%; left: 50%; width: 560px; height: 560px; border-radius: 50%; background: radial-gradient(closest-side, var(--sky-soft), rgb(234 243 248 / 0)); transform: translate(-50%, -50%); }
 /* The soft card from DESIGN.md, raised a step further: it is the only surface on the page. */

@@ -4,7 +4,7 @@
 export const SIGN_IN_PATH = "/sign-in";
 export const SIGNED_OUT_PATH = "/signed-out";
 
-// The only app files a signed-out visitor may load. Exact paths: a prefix would let the SPA fallback hand out index.html.
+// The only files a signed-out visitor may load. Exact paths: a prefix would let the fallback serve index.html.
 export const SIGN_IN_FILES = new Set([
   "/sign-in/sign-in.css",
   "/sign-in/globe.js",
@@ -73,7 +73,7 @@ ${notice}
 </div>
 </main>
 <script src="/sign-in/globe.js"></script>
-<script>WusoolGlobe.mount(document.querySelector("[data-globe]"));</script>
+<script>window.WusoolGlobe?.mount(document.querySelector("[data-globe]"));</script>
 </body>
 </html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
