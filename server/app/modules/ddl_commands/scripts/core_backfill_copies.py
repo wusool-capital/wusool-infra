@@ -520,20 +520,27 @@ MATERIALS = CopySpec(
 )
 
 # An advisor title is a first name; it matches the workspace member with that first name.
+_FIRST_NAME_MATCHES = (
+    "(SELECT count(*) FROM core.users u WHERE lower(split_part(u.full_name, ' ', 1)) = "
+    "lower(a.title))"
+)
+# Only a first name that names exactly one user joins the team; two users would both join.
 _ADVISORS = (
     "SELECT m.id AS mandate_id, u.id AS user_id, u.full_name FROM public.deals d "
     "JOIN core.mandates m ON m.attio_record_id = d.attio_id "
     "CROSS JOIN LATERAL unnest(d.assigned_advisor) AS a(title) "
-    "JOIN core.users u ON lower(split_part(u.full_name, ' ', 1)) = lower(a.title)"
+    "JOIN core.users u ON lower(split_part(u.full_name, ' ', 1)) = lower(a.title) "
+    f"WHERE {_FIRST_NAME_MATCHES} = 1"
 )
 
 MANDATE_TEAM = CopySpec(
     name="mandate_team",
     skipped=(
-        "SELECT d.attio_id, 'advisor_unresolved:' || a.title FROM public.deals d "
-        "CROSS JOIN LATERAL unnest(d.assigned_advisor) AS a(title) WHERE NOT EXISTS "
-        "(SELECT 1 FROM core.users u WHERE lower(split_part(u.full_name, ' ', 1)) = "
-        "lower(a.title))"
+        "SELECT d.attio_id, CASE WHEN "
+        f"{_FIRST_NAME_MATCHES} = 0 THEN 'advisor_unresolved:' || a.title "
+        "ELSE 'advisor_ambiguous:' || a.title END FROM public.deals d "
+        "CROSS JOIN LATERAL unnest(d.assigned_advisor) AS a(title) "
+        f"WHERE {_FIRST_NAME_MATCHES} <> 1"
     ),
     statements=(
         _counted(
@@ -574,7 +581,10 @@ ENGAGEMENT_TERMS = CopySpec(
         "SELECT d.attio_id, CASE WHEN d.fee > 100 OR d.fee < 0 THEN 'invalid_value:fee' "
         "ELSE 'inferred_value:agreement_type=structured' END "
         f"{_DEAL_MANDATE}WHERE (d.fee IS NOT NULL OR d.retainer_amount IS NOT NULL) "
-        "AND (d.fee > 100 OR d.fee < 0 OR m.side = 'sell')"
+        "AND (d.fee > 100 OR d.fee < 0 OR m.side = 'sell') "
+        "UNION ALL SELECT d.attio_id, 'invalid_value:retainer_currency' FROM public.deals d "
+        "WHERE d.retainer_amount IS NOT NULL "
+        "AND COALESCE(d.retainer_amount ->> 'currency', 'USD') <> 'USD'"
     ),
     statements=(
         _counted(

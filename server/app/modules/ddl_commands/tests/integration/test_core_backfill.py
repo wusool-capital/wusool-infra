@@ -759,3 +759,49 @@ async def test_an_existing_live_google_row_is_reused(
             c=str(existing),
         )
         assert on_existing == 1
+
+
+async def test_an_ambiguous_advisor_and_a_non_usd_retainer_are_listed(
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    async with db_sessionmaker() as session:
+        keys = await _seed_mandate_details(session)
+        advisor = (
+            await session.execute(
+                text("SELECT assigned_advisor[1] FROM deals WHERE attio_id = :d"),
+                {"d": keys["deal"]},
+            )
+        ).scalar_one()
+        await session.execute(
+            text(
+                "INSERT INTO core.users (attio_workspace_member_id, email, full_name) "
+                "VALUES (:m, :e, :n)"
+            ),
+            {
+                "m": f"member-{uuid.uuid4()}",
+                "e": f"{uuid.uuid4().hex}@example.com",
+                "n": f"{advisor} Y",
+            },
+        )
+        await session.execute(
+            text(
+                'UPDATE deals SET retainer_amount = \'{"amount": 1000, "currency": "EUR"}\' '
+                "WHERE attio_id = :d"
+            ),
+            {"d": keys["deal"]},
+        )
+        await session.commit()
+
+        result = await _run_areas(
+            session, "write", str(uuid.uuid4()), ("mandate_team", "engagement_terms")
+        )
+        reasons = {(u.key, u.reason) for u in result.unplaced}
+        assert (keys["deal"], f"advisor_ambiguous:{advisor}") in reasons
+        assert (keys["deal"], "invalid_value:retainer_currency") in reasons
+        team = await _count(
+            session,
+            "SELECT count(*) FROM core.mandate_team t JOIN core.mandates m ON m.id = t.mandate_id "
+            "WHERE m.attio_record_id = :d",
+            d=keys["deal"],
+        )
+        assert team == 0
