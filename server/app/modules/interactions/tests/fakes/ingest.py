@@ -12,7 +12,12 @@ from app.modules.google_workspace import (
     MailMessage,
     MailPage,
 )
-from app.modules.interactions.application.ingest import IngestConfig, IngestService
+from app.modules.interactions.application.ingest import (
+    ConnectedMailboxes,
+    IngestConfig,
+    IngestService,
+)
+from app.modules.interactions.application.ports.comms_links import CommsLinksPort
 from app.modules.interactions.application.ports.interaction_store import (
     AddressLink,
     NewInteraction,
@@ -103,9 +108,12 @@ class FakeMail:
         self.change_pages: list[MailPage] = []
         self.expire_changes = False
         self.fail_for: set[str] = set()
+        self.fail_with: Exception | None = None
         self.calls: list[tuple[str, str | date | None]] = []
 
     async def current_history_id(self, mailbox: str) -> str:
+        if self.fail_with is not None:
+            raise self.fail_with
         if mailbox in self.fail_for:
             raise RuntimeError("mail is down")
         self.calls.append(("current", mailbox))
@@ -160,6 +168,8 @@ def make_service(
     directory: FakeDirectory | None = None,
     config: IngestConfig = CONFIG,
     reviews: ReviewStorePort | None = None,
+    connected: ConnectedMailboxes | None = None,
+    comms: CommsLinksPort | None = None,
 ) -> IngestService:
     return IngestService(
         store,
@@ -169,6 +179,8 @@ def make_service(
         config,
         clock=lambda: NOW,
         reviews=reviews,
+        connected=connected,
+        comms=comms,
     )
 
 

@@ -38,9 +38,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.attio import AttioClient, AttioClientProtocol
 from app.modules.attio.config import get_settings as get_attio_settings
 from app.modules.attio.domain.records import AttioRecord
-from app.modules.attio.providers.attio.retry import post_with_retry
+from app.modules.attio.providers.attio.retry import get_with_retry, post_with_retry
 from app.modules.crm import (
     CoreMirrorPort,
+    CoreNote,
     MirrorEvent,
     MirrorOutcome,
     MirrorTally,
@@ -49,6 +50,7 @@ from app.modules.crm import (
 )
 from app.modules.ddl_commands.config import get_settings
 from app.modules.ddl_commands.persistence import attio_sync as upsert
+from app.modules.ddl_commands.persistence.attio_sync_types import SellerRoleParams
 from app.modules.ddl_commands.persistence.core_projection import (
     project_buyer_role,
     project_mandate,
@@ -79,7 +81,15 @@ AREAS: tuple[str, ...] = (
     "notes",
 )
 # Then the plain table copies, after the core rows they re-key to.
-ALL_AREAS: tuple[str, ...] = AREAS + tuple(copy.name for copy in COPIES)
+ALL_AREAS: tuple[str, ...] = AREAS + tuple(copy.name for copy in COPIES) + ("search_lists",)
+# The Attio search lists that become core prospect lists; both look for sellers.
+SEARCH_LISTS: tuple[tuple[str, str], ...] = (
+    ("nursery_search", "Nursery Search"),
+    ("pharmatech_search", "PharmaTech Search"),
+)
+# Select attributes that are not yes/no criteria; their values travel in the raw input.
+_NOT_CRITERIA = frozenset({"subsector"})
+_ANSWERS = {"yes": "yes", "no": "no", "unverified": "unverified"}
 _COPY_BY_NAME = {copy.name: copy for copy in COPIES}
 _BATCH_SIZE = 200
 _ATTIO_PAGE = 500
@@ -101,6 +111,8 @@ class SourceRow:
     score: Decimal | None = None
     name: str | None = None
     email: str | None = None
+    # A note already deleted in Attio: rebuilt from public, since Attio no longer returns it.
+    note: CoreNote | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -231,8 +243,15 @@ async def _read_people(session: AsyncSession) -> list[SourceRow]:
     return await _read_records(session, "person", score=True)
 
 
+def _is_pairing(row: SourceRow) -> bool:
+    values = upsert.v.vals(row.raw)
+    return bool(upsert.v.ref(values, "buyer_id")) and bool(upsert.v.ref(values, "seller_id"))
+
+
 async def _read_deals(session: AsyncSession) -> list[SourceRow]:
-    return await _read_records(session, "deals", score=False)
+    """Pairings last, so a buyer's own buy-side deal lands before its pairings attach (#572)."""
+    rows = await _read_records(session, "deals", score=False)
+    return sorted(rows, key=lambda row: (_is_pairing(row), row.key))
 
 
 async def _read_buyer_roles(session: AsyncSession) -> list[SourceRow]:
@@ -277,8 +296,50 @@ async def _write_buyer_role(mirror: CoreMirrorPort, row: SourceRow) -> MirrorOut
     return await write_core(mirror, project_buyer_role(params))
 
 
-async def _write_seller_role(mirror: CoreMirrorPort, row: SourceRow) -> MirrorOutcome:
+# numeric(5,2) score and percent columns on core.seller_roles, with their allowed range.
+_SELLER_RANGES: dict[str, tuple[float, float]] = {
+    **{
+        name: (-999.99, 999.99)
+        for name in (
+            "readiness_score",
+            "lead_quality_score",
+            "benchmark_score",
+            "gross_margin_pct",
+            "pct_ebitda_margin",
+            "pct_revenue_growth",
+            "pct_revenue_per_employee",
+            "pct_concentration",
+            "pct_gross_margin",
+            "pct_premises_cost",
+            "pct_recurring_revenue",
+            "pct_capital_efficiency",
+            "pct_revenue_scale",
+        )
+    },
+    "largest_customer_revenue_pct": (0, 100),
+    "repeat_revenue_pct": (0, 100),
+}
+
+
+def _seller_params(row: SourceRow) -> tuple[SellerRoleParams, list[str]]:
+    """The role's params with out-of-range scores emptied, and one reason per emptied field.
+
+    One bad Attio value (a revenue typed into a percent) would otherwise refuse the whole role.
+    """
     params = upsert._seller_role_params(row.org_attio_id or "", row.raw, row.is_active)
+    values = cast(dict[str, float | None], params)
+    bad = [
+        name
+        for name, (low, high) in _SELLER_RANGES.items()
+        if isinstance(values.get(name), int | float)
+        and not low <= cast(float, values[name]) <= high
+    ]
+    reasons = [f"invalid_value:{name}={values[name]}" for name in bad]
+    return cast(SellerRoleParams, {**params, **dict.fromkeys(bad)}), reasons
+
+
+async def _write_seller_role(mirror: CoreMirrorPort, row: SourceRow) -> MirrorOutcome:
+    params, _reasons = _seller_params(row)
     return await write_core(mirror, project_seller_role(params))
 
 
@@ -287,7 +348,40 @@ async def _write_mandate(mirror: CoreMirrorPort, row: SourceRow) -> MirrorOutcom
 
 
 async def _write_note(mirror: CoreMirrorPort, row: SourceRow) -> MirrorOutcome:
+    if row.note is not None:
+        return await write_core(mirror, row.note)
     return await write_core(mirror, project_note(upsert._note_params(row.raw)))
+
+
+async def _remove_note(mirror: CoreMirrorPort, key: str) -> MirrorOutcome:
+    return await mirror.remove_note(key)
+
+
+_REMOVED_NOTES = (
+    "SELECT n.attio_id, n.note_type, n.content, n.primary_role::text AS primary_role, "
+    "n.created_at, n.organization_id, n.person_id, b.legacy_entry_id AS buyer_entry, "
+    "s.legacy_entry_id AS seller_entry FROM notes n "
+    "LEFT JOIN buyer_roles b ON b.id = n.buyer_role_id "
+    "LEFT JOIN seller_roles s ON s.id = n.seller_role_id "
+    "WHERE n.attio_id IS NOT NULL AND n.removed_at IS NOT NULL ORDER BY n.attio_id"
+)
+
+
+def _removed_note(r: dict[str, object]) -> SourceRow:
+    key = str(r["attio_id"])
+    note = CoreNote(
+        attio_record_id=key,
+        note_type=str(r["note_type"] or "manual").lower(),
+        content=str(r["content"] or ""),
+        primary_role=str(r["primary_role"]).lower() if r["primary_role"] else None,
+        noted_at=cast(datetime | None, r["created_at"]),
+        organization_attio_id=cast(str | None, r["organization_id"]),
+        person_attio_id=cast(str | None, r["person_id"]),
+        buyer_role_attio_entry_id=cast(str | None, r["buyer_entry"]),
+        seller_role_attio_entry_id=cast(str | None, r["seller_entry"]),
+    )
+    raw = cast(AttioRecord, {"public_note": {k: str(v) for k, v in r.items() if v is not None}})
+    return SourceRow(key=key, raw=raw, removed=True, note=note)
 
 
 async def _remove_organization(mirror: CoreMirrorPort, key: str) -> MirrorOutcome:
@@ -344,6 +438,9 @@ def _notes_reader(
         async for record in _attio_notes(client):
             if upsert.in_scope(record):
                 rows.append(SourceRow(key=upsert.v.record_id(record) or "", raw=record))
+        live = {row.key for row in rows}
+        removed = [_removed_note(r) for r in await _rows(session, _REMOVED_NOTES)]
+        rows.extend(row for row in removed if row.key not in live)
         return sorted(rows, key=lambda row: row.key)
 
     return read
@@ -387,7 +484,12 @@ def build_areas(client: AttioClientProtocol, result: RunResult) -> dict[str, Are
             remove=_remove_mandate,
             freshness_sql=_freshness("mandates", "attio_record_id"),
         ),
-        "notes": AreaSpec(name="notes", read=_notes_reader(client, result), write=_write_note),
+        "notes": AreaSpec(
+            name="notes",
+            read=_notes_reader(client, result),
+            write=_write_note,
+            remove=_remove_note,
+        ),
     }
 
 
@@ -446,6 +548,10 @@ async def _move_row(
     if spec.name in ("buyer_roles", "seller_roles") and not row.is_active:
         _unplace(result, spec.name, row.key, "inactive_duplicate_role")
         return
+    if spec.name == "seller_roles":
+        # The role still moves; only the out-of-range fields are left empty and listed.
+        for reason in _seller_params(row)[1]:
+            _unplace(result, spec.name, row.key, reason)
     if spec.freshness_sql is not None:
         synced = (
             await session.execute(text(spec.freshness_sql), {"key": row.key})
@@ -503,15 +609,171 @@ async def run_area(
 
 async def run_copy(copy: CopySpec, session: AsyncSession, *, mode: Mode, result: RunResult) -> None:
     """Lists what the copy cannot place, then runs it; a failed statement stops the run."""
+
+    def params(sql: str) -> dict[str, list[str]]:
+        if ":mailboxes" not in sql:
+            return {}
+        return {"mailboxes": [m.lower() for m in get_settings().interactions_mailboxes.split()]}
+
     if copy.skipped is not None:
-        for key, reason in (await session.execute(text(copy.skipped))).all():
+        rows = (await session.execute(text(copy.skipped), params(copy.skipped))).all()
+        for key, reason in rows:
             _unplace(result, copy.name, str(key), str(reason))
     for number, statement in enumerate(copy.statements, start=1):
-        added = (await session.execute(text(statement))).scalar_one()
+        added = (await session.execute(text(statement), params(statement))).scalar_one()
         result.counts[f"{copy.name}:step{number}:inserted"] += int(added)
     if mode == "write":
         await session.commit()
     _logger.info("core backfill: %s copied", copy.name)
+
+
+async def _attio_entries(client: AttioClientProtocol, slug: str) -> AsyncIterator[AttioRecord]:
+    offset = 0
+    while True:
+        response = await post_with_retry(
+            client, f"/lists/{slug}/entries/query", {"limit": _ATTIO_PAGE, "offset": offset}
+        )
+        page = cast(list[AttioRecord], response.get("data", []))
+        for entry in page:
+            yield entry
+        if len(page) < _ATTIO_PAGE:
+            return
+        offset += _ATTIO_PAGE
+
+
+async def _scalar(session: AsyncSession, sql: str, **params: str | int | None) -> UUID | None:
+    return (await session.execute(text(sql), params)).scalar_one_or_none()
+
+
+def _parent_record_id(entry: AttioRecord) -> str:
+    """The list API sends the parent as a bare id; some payloads wrap it in an object."""
+    parent = cast(str | dict[str, str] | None, entry.get("parent_record_id"))
+    if isinstance(parent, dict):
+        return str(parent.get("record_id") or "")
+    return str(parent or "")
+
+
+async def run_search_lists(
+    session: AsyncSession, client: AttioClientProtocol, *, result: RunResult
+) -> None:
+    """Fetches both Attio search lists read-only and writes core's prospect lists."""
+    for slug, name in SEARCH_LISTS:
+        info = await get_with_retry(client, f"/lists/{slug}")
+        attio_list_id = str(info["data"]["id"]["list_id"])
+        attributes = (await get_with_retry(client, f"/lists/{slug}/attributes"))["data"]
+        criteria = [
+            (str(a["api_slug"]), str(a["title"]))
+            for a in attributes
+            if a.get("type") == "select"
+            and not a.get("is_multiselect")
+            and a["api_slug"] not in _NOT_CRITERIA
+        ]
+        await session.execute(
+            text(
+                "INSERT INTO core.prospect_lists (attio_list_id, name, kind, looking_for) "
+                "VALUES (:attio, :name, 'search', 'sellers') ON CONFLICT (attio_list_id) DO NOTHING"
+            ),
+            {"attio": attio_list_id, "name": name},
+        )
+        list_id = await _scalar(
+            session, "SELECT id FROM core.prospect_lists WHERE attio_list_id = :a", a=attio_list_id
+        )
+        for position, (code, label) in enumerate(criteria, start=1):
+            await session.execute(
+                text(
+                    "INSERT INTO core.prospect_list_criteria (list_id, code, label, "
+                    "attio_attribute, position) VALUES (:list, :code, :label, :code, :pos) "
+                    "ON CONFLICT (list_id, code) DO NOTHING"
+                ),
+                {"list": list_id, "code": code, "label": label, "pos": position},
+            )
+        result.counts[f"search_lists:{slug}:criteria"] += len(criteria)
+        async for entry in _attio_entries(client, slug):
+            await _move_list_entry(session, slug, list_id, entry, criteria, result)
+
+
+async def _move_list_entry(
+    session: AsyncSession,
+    slug: str,
+    list_id: UUID | None,
+    entry: AttioRecord,
+    criteria: list[tuple[str, str]],
+    result: RunResult,
+) -> None:
+    entry_id = upsert.v.entry_id(entry)
+    org_attio_id = _parent_record_id(entry)
+    org_id = await _scalar(
+        session, "SELECT id FROM core.organizations WHERE attio_record_id = :o", o=org_attio_id
+    )
+    seller_id = await _scalar(
+        session,
+        "SELECT id FROM core.seller_roles WHERE organization_id = :o AND removed_at IS NULL "
+        "ORDER BY is_active DESC, created_at LIMIT 1",
+        o=str(org_id) if org_id else None,
+    )
+    if org_id is None or seller_id is None:
+        reason = "parent_missing:organization" if org_id is None else "role_missing:list_entry"
+        _unplace(result, f"search_lists:{slug}", entry_id, reason)
+        return
+    values = upsert.v.vals(entry)
+    raw_input_id = await _raw_input(session, SourceRow(key=entry_id, raw=entry))
+    added_by = await _scalar(
+        session,
+        "SELECT id FROM core.users WHERE attio_workspace_member_id = :m",
+        m=upsert.v.actor(values, "created_by"),
+    )
+    branch_count = upsert.v.number(values, "branch_count")
+    evidence = upsert.v.first(values, "evidence")
+    await session.execute(
+        text(
+            "INSERT INTO core.prospect_list_entries (list_id, list_looking_for, organization_id, "
+            "seller_role_id, attio_entry_id, branch_count, evidence, added_by) VALUES (:list, "
+            "'sellers', :org, :seller, :entry, :branches, :evidence, :added_by) "
+            "ON CONFLICT DO NOTHING"
+        ),
+        {
+            "list": list_id,
+            "org": org_id,
+            "seller": seller_id,
+            "entry": entry_id,
+            "branches": int(branch_count) if branch_count is not None else None,
+            "evidence": str(evidence) if evidence is not None else None,
+            "added_by": added_by,
+        },
+    )
+    row_id = await _scalar(
+        session, "SELECT id FROM core.prospect_list_entries WHERE attio_entry_id = :e", e=entry_id
+    )
+    if row_id is None:
+        # Core keeps one live entry per company per list; this is a second Attio entry for it.
+        _unplace(result, f"search_lists:{slug}", entry_id, "duplicate_list_entry")
+        return
+    await session.execute(
+        text(
+            "INSERT INTO audit.events (event_type, actor_kind, organization_id, source, summary, "
+            "idempotency_key, raw_input_id) VALUES ('prospect_list_entry.synced', 'system', :org, "
+            "'system', 'Search list entry from Attio', :key, :raw) "
+            "ON CONFLICT (idempotency_key) DO NOTHING"
+        ),
+        {"org": org_id, "key": f"backfill:list_entry:{entry_id}", "raw": raw_input_id},
+    )
+    for code, _label in criteria:
+        title = upsert.v.first(values, code)
+        if title is None:
+            continue
+        answer = _ANSWERS.get(str(title).lower())
+        if answer is None:
+            # "Partial" has no core answer; it stays in the entry's raw input for review.
+            _unplace(result, f"search_lists:{slug}", entry_id, f"unmapped_answer:{code}:{title}")
+            continue
+        await session.execute(
+            text(
+                "INSERT INTO core.prospect_list_answers (entry_id, list_id, criterion_code, "
+                "answer) VALUES (:entry, :list, :code, :answer) ON CONFLICT DO NOTHING"
+            ),
+            {"entry": row_id, "list": list_id, "code": code, "answer": answer},
+        )
+    result.counts[f"search_lists:{slug}:entries"] += 1
 
 
 async def run_backfill(
@@ -523,6 +785,7 @@ async def run_backfill(
     run_id: str,
     result: RunResult,
     from_batch: int = 1,
+    client: AttioClientProtocol | None = None,
 ) -> None:
     """Runs the selected areas in dependency order.
 
@@ -541,6 +804,12 @@ async def run_backfill(
                     result=result,
                     from_batch=from_batch if index == 0 else 1,
                 )
+            elif name == "search_lists":
+                if client is None:
+                    raise ValueError("search_lists needs an Attio client")
+                await run_search_lists(session, client, result=result)
+                if mode == "write":
+                    await session.commit()
             else:
                 await run_copy(_COPY_BY_NAME[name], session, mode=mode, result=result)
             if mode == "report" and not result.single_transaction:
@@ -617,6 +886,7 @@ async def run(argv: Sequence[str]) -> int:
                 run_id=result.run_id,
                 result=result,
                 from_batch=args.from_batch,
+                client=client,
             )
     except BackfillAborted as exc:
         _logger.error("core backfill: stopped on a database error: %s", exc)

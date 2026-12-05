@@ -324,9 +324,19 @@ _MEETING_EXTRAS = (
     "'scribe_meeting_id', m.scribe_meeting_id, 'removed_at', m.removed_at)"
 )
 
+# Scribe never fixed the recorder's format, so it may be an email, Slack id or Attio member.
+_RECORDER = (
+    "(SELECT u.id FROM core.users u WHERE u.email = m.created_by_ref "
+    "OR u.slack_user_id = m.created_by_ref "
+    "OR u.attio_workspace_member_id = m.created_by_ref LIMIT 1)"
+)
+
 MEETINGS = CopySpec(
     name="meetings",
-    skipped=None,
+    skipped=(
+        "SELECT m.id::text, 'recorder_unresolved:' || m.created_by_ref FROM public.meetings m "
+        f"WHERE m.created_by_ref IS NOT NULL AND {_RECORDER} IS NULL"
+    ),
     statements=(
         _counted(
             "INSERT INTO audit.raw_inputs (source, external_id, received_at, content_type, "
@@ -355,6 +365,12 @@ MEETINGS = CopySpec(
             f"SELECT {_MEETING_FOR.format('m.id')}, m.transcript FROM public.meetings m "
             "WHERE m.transcript IS NOT NULL ON CONFLICT (meeting_id) DO NOTHING"
         ),
+        # Also fills meetings an earlier run inserted before the recorder was mapped.
+        "WITH upd AS (UPDATE comms.meetings cm SET recorded_by = r.user_id FROM ("
+        f"SELECT {_MEETING_FOR.format('m.id')} AS meeting_id, {_RECORDER} AS user_id "
+        "FROM public.meetings m WHERE m.created_by_ref IS NOT NULL) r "
+        "WHERE cm.id = r.meeting_id AND r.user_id IS NOT NULL AND cm.recorded_by IS NULL "
+        "RETURNING 1) SELECT count(*) FROM upd",
     ),
 )
 
@@ -445,6 +461,388 @@ DEAL_STAGE_EVENTS = CopySpec(
     ),
 )
 
+_DEAL_MANDATE = "FROM public.deals d JOIN core.mandates m ON m.attio_record_id = d.attio_id "
+
+LEGACY_COUNTS = CopySpec(
+    name="mandate_legacy_counts",
+    skipped=None,
+    statements=(
+        _counted(
+            "INSERT INTO audit.events (event_type, actor_kind, mandate_id, source, summary, "
+            "idempotency_key, detail) "
+            "SELECT 'mandate.legacy_counts', 'system', m.id, 'system', "
+            "'Legacy Attio deal counts', 'backfill:legacy_counts:' || m.id, "
+            "jsonb_build_object('legacy_counts', jsonb_build_object('nda_count', d.nda_count, "
+            "'universe_size', d.universe_size, 'shortlist_size', d.shortlist_size, "
+            "'tier1_contacted', d.tier1_contacted, 'responses', d.responses, "
+            "'counterparty_interested', d.counterparty_interested, 'time_in_stage', "
+            "d.time_in_stage::text, 'deal_type', d.deal_type, 'source_mandate_entry_id', "
+            f"d.source_mandate_entry_id)) {_DEAL_MANDATE}"
+            "ON CONFLICT (idempotency_key) DO NOTHING"
+        ),
+    ),
+)
+
+# Attio titles to card statuses; the deal memo and universe flags only say done or not.
+_MATERIAL_ROWS = (
+    "SELECT m.id AS mandate_id, k.kind, k.status FROM public.deals d "
+    "JOIN core.mandates m ON m.attio_record_id = d.attio_id CROSS JOIN LATERAL (VALUES "
+    "('teaser', CASE d.teaser_status WHEN 'Not Started' THEN 'not_started' "
+    "WHEN 'In Draft' THEN 'drafted' WHEN 'Advisor Review' THEN 'drafted' "
+    "WHEN 'Approved' THEN 'approved' WHEN 'Distributed' THEN 'approved' END), "
+    "('client_nda', CASE d.nda_status WHEN 'Not Started' THEN 'not_started' "
+    "WHEN 'Circulated' THEN 'sent' WHEN 'Partially Signed' THEN 'sent' "
+    "WHEN 'Fully Signed' THEN 'signed' END), "
+    "('data_room', CASE WHEN d.data_room_substatus IS NOT NULL THEN 'live' END), "
+    "('cim', CASE d.cim_ready WHEN true THEN 'approved' WHEN false THEN 'not_started' END), "
+    "('deal_memo', CASE d.deal_memo_ready WHEN true THEN 'approved' "
+    "WHEN false THEN 'not_started' END), "
+    "('buyer_universe', CASE WHEN d.universe_constructed THEN 'approved' END)"
+    ") AS k(kind, status) WHERE k.status IS NOT NULL"
+)
+
+MATERIALS = CopySpec(
+    name="mandate_materials",
+    skipped=(
+        "SELECT d.attio_id, 'unmapped_title:' || x.field || ':' || x.title FROM public.deals d "
+        "CROSS JOIN LATERAL (VALUES ('teaser_status', d.teaser_status), "
+        "('nda_status', d.nda_status)) AS x(field, title) WHERE x.title IS NOT NULL "
+        "AND x.title NOT IN ('Not Started', 'In Draft', 'Advisor Review', 'Approved', "
+        "'Distributed', 'Circulated', 'Partially Signed', 'Fully Signed')"
+    ),
+    statements=(
+        _counted(
+            "INSERT INTO docs.materials (mandate_id, kind_code, status, status_changed_at) "
+            f"SELECT mandate_id, kind, status, now() FROM ({_MATERIAL_ROWS}) r "
+            "ON CONFLICT (mandate_id, kind_code) DO NOTHING"
+        ),
+    ),
+)
+
+# An advisor title is a first name; it matches the workspace member with that first name.
+_FIRST_NAME_MATCHES = (
+    "(SELECT count(*) FROM core.users u WHERE lower(split_part(u.full_name, ' ', 1)) = "
+    "lower(a.title))"
+)
+# Only a first name that names exactly one user joins the team; two users would both join.
+_ADVISORS = (
+    "SELECT m.id AS mandate_id, u.id AS user_id, u.full_name FROM public.deals d "
+    "JOIN core.mandates m ON m.attio_record_id = d.attio_id "
+    "CROSS JOIN LATERAL unnest(d.assigned_advisor) AS a(title) "
+    "JOIN core.users u ON lower(split_part(u.full_name, ' ', 1)) = lower(a.title) "
+    f"WHERE {_FIRST_NAME_MATCHES} = 1"
+)
+
+MANDATE_TEAM = CopySpec(
+    name="mandate_team",
+    skipped=(
+        "SELECT d.attio_id, CASE WHEN "
+        f"{_FIRST_NAME_MATCHES} = 0 THEN 'advisor_unresolved:' || a.title "
+        "ELSE 'advisor_ambiguous:' || a.title END FROM public.deals d "
+        "CROSS JOIN LATERAL unnest(d.assigned_advisor) AS a(title) "
+        f"WHERE {_FIRST_NAME_MATCHES} <> 1"
+    ),
+    statements=(
+        _counted(
+            "INSERT INTO audit.events (event_type, actor_kind, mandate_id, source, summary, "
+            "idempotency_key) "
+            "SELECT DISTINCT 'mandate.team_set', 'system', mandate_id, 'system', "
+            "'Mandate team from Attio assigned advisors', "
+            f"'backfill:mandate_team:' || mandate_id FROM ({_ADVISORS}) t "
+            "ON CONFLICT (idempotency_key) DO NOTHING"
+        ),
+        _counted(
+            "INSERT INTO core.mandate_team (mandate_id, user_id, team_role) "
+            f"SELECT DISTINCT mandate_id, user_id, 'advisor' FROM ({_ADVISORS}) t "
+            "ON CONFLICT DO NOTHING"
+        ),
+        # The team table has no capture trigger, so its change is recorded on the mandate.
+        _counted(
+            "INSERT INTO audit.record_changes (event_id, table_name, record_id, field_code, "
+            "new_value) "
+            "SELECT e.id, 'core.mandates', t.mandate_id, 'team', "
+            "string_agg(DISTINCT t.full_name, ', ' ORDER BY t.full_name) "
+            f"FROM ({_ADVISORS}) t JOIN audit.events e "
+            "ON e.idempotency_key = 'backfill:mandate_team:' || t.mandate_id "
+            "GROUP BY e.id, t.mandate_id "
+            "ON CONFLICT (event_id, table_name, record_id, field_code) DO NOTHING"
+        ),
+    ),
+)
+
+_RETAINER = (
+    "CASE WHEN d.retainer_amount IS NOT NULL AND COALESCE(d.retainer_amount ->> 'currency', "
+    "'USD') = 'USD' THEN (d.retainer_amount ->> 'amount')::numeric END"
+)
+
+# Attio fees are percents (3, 5), but one deal holds 0.03: a value under 1 is a fraction.
+_FEE_PCT = "CASE WHEN d.fee > 0 AND d.fee < 1 THEN d.fee * 100 ELSE d.fee END"
+
+ENGAGEMENT_TERMS = CopySpec(
+    name="engagement_terms",
+    skipped=(
+        "SELECT d.attio_id, CASE WHEN d.fee > 100 OR d.fee < 0 THEN 'invalid_value:fee' "
+        "ELSE 'inferred_value:agreement_type=structured' END "
+        f"{_DEAL_MANDATE}WHERE (d.fee IS NOT NULL OR d.retainer_amount IS NOT NULL) "
+        "AND (d.fee > 100 OR d.fee < 0 OR m.side = 'sell') "
+        "UNION ALL SELECT d.attio_id, 'invalid_value:retainer_currency' FROM public.deals d "
+        "WHERE d.retainer_amount IS NOT NULL "
+        "AND COALESCE(d.retainer_amount ->> 'currency', 'USD') <> 'USD' "
+        "UNION ALL SELECT d.attio_id, 'inferred_value:fee_from_fraction=' || d.fee "
+        "FROM public.deals d WHERE d.fee > 0 AND d.fee < 1"
+    ),
+    statements=(
+        _counted(
+            "INSERT INTO docs.engagement_terms (mandate_id, agreement_type, fee_pct, "
+            "retainer_usd) "
+            "SELECT m.id, CASE m.side WHEN 'buy' THEN 'buy_side' ELSE 'structured' END, "
+            f"{_FEE_PCT}, {_RETAINER} {_DEAL_MANDATE}"
+            "WHERE (d.fee IS NOT NULL OR d.retainer_amount IS NOT NULL) "
+            "AND (d.fee IS NULL OR d.fee BETWEEN 0 AND 100) "
+            "ON CONFLICT (mandate_id) DO NOTHING"
+        ),
+    ),
+)
+
+_SHORTLIST_AT = (
+    "(SELECT (i ->> 'active_from')::timestamptz FROM jsonb_array_elements("
+    "CASE WHEN jsonb_typeof(d.raw_attio -> 'values' -> 'shortlist_approved') = 'array' "
+    "THEN d.raw_attio -> 'values' -> 'shortlist_approved' ELSE '[]'::jsonb END) i "
+    "WHERE i ->> 'value' = 'true' AND i ->> 'active_until' IS NULL LIMIT 1)"
+)
+_SHORTLIST_KEY = "backfill:shortlist_approved_at"
+
+SHORTLIST_APPROVED_AT = CopySpec(
+    name="mandate_shortlist_approved_at",
+    skipped=None,
+    statements=(
+        _counted(
+            "INSERT INTO audit.events (event_type, actor_kind, source, summary, "
+            "idempotency_key) VALUES ('mandate.shortlist_backfilled', 'system', 'system', "
+            f"'Shortlist approval times from Attio', '{_SHORTLIST_KEY}') "
+            "ON CONFLICT (idempotency_key) DO NOTHING"
+        ),
+        # The capture trigger refuses an UPDATE unless the transaction names its event.
+        "SELECT 0 FROM (SELECT set_config('wusool.event_id', (SELECT id::text FROM "
+        f"audit.events WHERE idempotency_key = '{_SHORTLIST_KEY}'), true)) s",
+        "WITH upd AS (UPDATE core.mandates m SET shortlist_approved_at = x.at FROM ("
+        f"SELECT d.attio_id, {_SHORTLIST_AT} AS at FROM public.deals d "
+        "WHERE d.shortlist_approved) x WHERE m.attio_record_id = x.attio_id "
+        "AND x.at IS NOT NULL AND m.shortlist_approved_at IS DISTINCT FROM x.at "
+        "RETURNING 1) SELECT count(*) FROM upd",
+    ),
+)
+
+_ENRICHMENT = (
+    "jsonb_build_object('past_employers', p.past_employers, 'education', p.education, "
+    "'enrichment', p.enrichment)"
+)
+_HAS_ENRICHMENT = (
+    "(p.past_employers <> '[]'::jsonb OR p.education <> '[]'::jsonb OR p.enrichment <> '{}'::jsonb)"
+)
+
+PERSON_ENRICHMENT = CopySpec(
+    name="person_enrichment",
+    skipped=None,
+    statements=(
+        _counted(
+            "INSERT INTO audit.raw_inputs (source, external_id, content_type, body, sha256) "
+            "SELECT 'backfill', 'enrichment:' || p.attio_id, 'application/json', "
+            f"convert_to({_ENRICHMENT}::text, 'UTF8'), "
+            f"encode(sha256(convert_to({_ENRICHMENT}::text, 'UTF8')), 'hex') "
+            f"FROM public.person p WHERE {_HAS_ENRICHMENT} "
+            "ON CONFLICT (source, external_id) DO NOTHING"
+        ),
+        _counted(
+            "INSERT INTO audit.events (event_type, actor_kind, person_id, source, summary, "
+            "idempotency_key, raw_input_id) "
+            "SELECT 'person.enriched', 'system', c.id, 'system', "
+            "'Legacy enrichment: past employers, education and enrichment', "
+            "'backfill:enrichment:' || p.attio_id, r.id FROM public.person p "
+            "JOIN core.people c ON c.attio_record_id = p.attio_id "
+            "JOIN audit.raw_inputs r ON r.source = 'backfill' "
+            "AND r.external_id = 'enrichment:' || p.attio_id "
+            f"WHERE {_HAS_ENRICHMENT} ON CONFLICT (idempotency_key) DO NOTHING"
+        ),
+    ),
+)
+
+USER_ACCESS = CopySpec(
+    name="user_access",
+    skipped=None,
+    statements=(
+        _counted(
+            "INSERT INTO audit.events (event_type, actor_kind, source, summary, "
+            "idempotency_key, detail) "
+            "SELECT 'user.legacy_access', 'system', 'system', "
+            "'Attio access level for ' || u.name, 'backfill:user_access:' || u.attio_id, "
+            "jsonb_build_object('legacy_access', jsonb_build_object("
+            "'attio_workspace_member_id', u.attio_id, 'core_user_id', c.id, "
+            "'access', u.access)) FROM public.users u "
+            "LEFT JOIN core.users c ON c.attio_workspace_member_id = u.attio_id "
+            "ON CONFLICT (idempotency_key) DO NOTHING"
+        ),
+    ),
+)
+
+
+def _item_text(column: str) -> str:
+    """A summary item is a plain string, or an object carrying its text."""
+    return (
+        f"CASE jsonb_typeof({column}) WHEN 'string' THEN {column} #>> '{{}}' "
+        f"ELSE {column} ->> 'text' END"
+    )
+
+
+def _array(expression: str) -> str:
+    return f"CASE WHEN jsonb_typeof({expression}) = 'array' THEN {expression} ELSE '[]'::jsonb END"
+
+
+_SUMMARY_ITEMS = (
+    "SELECT m.id AS pm, 'note' AS kind, n.v ->> 'topic' AS topic, "
+    f"{_item_text('pt.v')} AS body, n.ord * 1000 + pt.ord AS ord FROM public.meetings m "
+    f"CROSS JOIN LATERAL jsonb_array_elements({_array("m.summary_json -> 'notes'")}) "
+    "WITH ORDINALITY n(v, ord) "
+    f"CROSS JOIN LATERAL jsonb_array_elements({_array("n.v -> 'points'")}) "
+    "WITH ORDINALITY pt(v, ord) "
+    f"UNION ALL SELECT m.id, k.kind, NULL, {_item_text('e.v')}, e.ord FROM public.meetings m "
+    "CROSS JOIN (VALUES ('decisions', 'decision'), ('action_items', 'action_item'), "
+    "('claims_to_verify', 'claim_to_verify'), ('risks', 'risk'), ('keywords', 'keyword')) "
+    "AS k(field, kind) "
+    f"CROSS JOIN LATERAL jsonb_array_elements({_array('m.summary_json -> k.field')}) "
+    "WITH ORDINALITY e(v, ord)"
+)
+
+# Summary items are not written: util.require_citation() refuses every row at commit (it reads
+# NEW.status, a blurb column), and legacy items carry no transcript citations. The full
+# summary_json stays in each meeting's backfill raw input; each meeting with items is listed.
+MEETING_SUMMARIES = CopySpec(
+    name="meeting_summaries",
+    skipped=(
+        "SELECT i.pm::text, 'deferred:summary_items_need_citation=' || count(*) "
+        f"FROM ({_SUMMARY_ITEMS}) i WHERE i.body IS NOT NULL AND i.body <> '' GROUP BY i.pm"
+    ),
+    statements=(
+        "WITH upd AS (UPDATE comms.meetings cm SET deal_momentum = pm.summary_json ->> "
+        "'deal_momentum' FROM public.meetings pm WHERE cm.install_id = "
+        "COALESCE(pm.install_id, 'legacy') AND cm.local_recording_id = "
+        "COALESCE(pm.local_recording_id, pm.id::text) AND cm.deal_momentum IS NULL "
+        "AND COALESCE(pm.summary_json ->> 'deal_momentum', '') <> '' RETURNING 1) "
+        "SELECT count(*) FROM upd",
+    ),
+)
+
+# Email and calendar: one delegated Google connection per mailbox, as #568's ensure_delegated
+# writes it; a user's existing live row is reused, never duplicated (Sinan and Abhay, 5 Dec).
+_MAILBOXES = (
+    "(SELECT DISTINCT lower(x.mailbox) AS mailbox FROM (SELECT mailbox FROM public.interactions "
+    "UNION SELECT mailbox FROM public.mailbox_sync_cursors) x)"
+)
+_CONNECTION = (
+    "(SELECT c.id FROM comms.user_connections c JOIN core.users u ON u.id = c.user_id "
+    "WHERE lower(u.email) = lower({0}) AND c.connector_code = 'google' "
+    "AND c.revoked_at IS NULL AND lower({0}) = ANY (:mailboxes) LIMIT 1)"
+)
+_FROM_EMAIL = (
+    "(SELECT p.email FROM public.interaction_participants p WHERE p.interaction_id = i.id "
+    "AND p.role = 'from' ORDER BY p.email LIMIT 1)"
+)
+
+EMAIL_CALENDAR = CopySpec(
+    name="email_calendar",
+    skipped=(
+        "SELECT m.mailbox, CASE WHEN NOT (m.mailbox = ANY (:mailboxes)) "
+        "THEN 'mailbox_not_delegated:' || m.mailbox ELSE 'user_missing:' || m.mailbox END "
+        f"FROM {_MAILBOXES} m WHERE NOT (m.mailbox = ANY (:mailboxes)) OR NOT EXISTS "
+        "(SELECT 1 FROM core.users u WHERE lower(u.email) = m.mailbox)"
+    ),
+    statements=(
+        _counted(
+            "INSERT INTO comms.user_connections (user_id, connector_code, account_label, "
+            "secret_arn, scopes, status, connected_at) "
+            "SELECT u.id, 'google', m.mailbox, 'delegated', '', 'connected', now() "
+            f"FROM {_MAILBOXES} m JOIN core.users u ON lower(u.email) = m.mailbox "
+            "WHERE m.mailbox = ANY (:mailboxes) AND NOT EXISTS (SELECT 1 FROM "
+            "comms.user_connections c WHERE c.user_id = u.id AND c.connector_code = 'google' "
+            "AND c.revoked_at IS NULL) ON CONFLICT DO NOTHING"
+        ),
+        _counted(
+            "INSERT INTO comms.email_threads (connection_id, gmail_thread_id, subject) "
+            "SELECT DISTINCT ON (conn, thread) conn, thread, subject FROM (SELECT "
+            f"{_CONNECTION.format('i.mailbox')} AS conn, COALESCE(i.thread_id, i.source_id) "
+            "AS thread, i.subject, i.occurred_at FROM public.interactions i "
+            "WHERE i.channel = 'email') s WHERE conn IS NOT NULL "
+            "ORDER BY conn, thread, occurred_at ON CONFLICT DO NOTHING"
+        ),
+        _counted(
+            "INSERT INTO comms.email_messages (thread_id, gmail_message_id, direction, sent_at, "
+            "from_email) "
+            "SELECT t.id, i.source_id, COALESCE(i.direction, CASE WHEN lower("
+            f"{_FROM_EMAIL}) = lower(i.mailbox) THEN 'outbound' ELSE 'inbound' END), "
+            f"i.occurred_at, COALESCE({_FROM_EMAIL}, i.mailbox) FROM public.interactions i "
+            "JOIN comms.email_threads t ON t.connection_id = "
+            f"{_CONNECTION.format('i.mailbox')} "
+            "AND t.gmail_thread_id = COALESCE(i.thread_id, i.source_id) "
+            "WHERE i.channel = 'email' ON CONFLICT DO NOTHING"
+        ),
+        _counted(
+            "INSERT INTO comms.email_participants (message_id, email, role, display_name, "
+            "person_id, organization_id) "
+            "SELECT msg.id, p.email, p.role, p.display_name, "
+            f"{_PERSON.format('p.person_attio_id')}, {_ORG.format('p.organization_attio_id')} "
+            "FROM public.interaction_participants p "
+            "JOIN public.interactions i ON i.id = p.interaction_id AND i.channel = 'email' "
+            "JOIN comms.email_threads t ON t.connection_id = "
+            f"{_CONNECTION.format('i.mailbox')} "
+            "AND t.gmail_thread_id = COALESCE(i.thread_id, i.source_id) "
+            "JOIN comms.email_messages msg ON msg.thread_id = t.id "
+            "AND msg.gmail_message_id = i.source_id "
+            "WHERE p.role IN ('from', 'to', 'cc') ON CONFLICT DO NOTHING"
+        ),
+        _counted(
+            "INSERT INTO comms.calendar_events (connection_id, google_event_id, starts_at, "
+            "ends_at, title, is_cancelled) "
+            f"SELECT {_CONNECTION.format('i.mailbox')}, i.source_id, i.occurred_at, "
+            "i.occurred_at, i.subject, i.cancelled FROM public.interactions i "
+            f"WHERE i.channel = 'meeting' AND {_CONNECTION.format('i.mailbox')} IS NOT NULL "
+            "ON CONFLICT DO NOTHING"
+        ),
+        _counted(
+            "INSERT INTO comms.calendar_attendees (event_id, email, person_id, display_name, "
+            "is_organizer) "
+            "SELECT DISTINCT ON (e.id, lower(p.email)) e.id, p.email, "
+            f"{_PERSON.format('p.person_attio_id')}, p.display_name, p.role = 'from' "
+            "FROM public.interaction_participants p "
+            "JOIN public.interactions i ON i.id = p.interaction_id AND i.channel = 'meeting' "
+            "JOIN comms.calendar_events e ON e.connection_id = "
+            f"{_CONNECTION.format('i.mailbox')} AND e.google_event_id = i.source_id "
+            "ORDER BY e.id, lower(p.email), p.role = 'from' DESC ON CONFLICT DO NOTHING"
+        ),
+        _counted(
+            "INSERT INTO comms.sync_cursors (connection_id, stream, cursor, backfill_page_token, "
+            "backfill_completed_at, last_synced_at) "
+            f"SELECT {_CONNECTION.format('s.mailbox')}, s.source, s.cursor, "
+            "s.backfill_page_token, s.backfill_completed_at, s.last_synced_at "
+            f"FROM public.mailbox_sync_cursors s WHERE {_CONNECTION.format('s.mailbox')} "
+            "IS NOT NULL ON CONFLICT DO NOTHING"
+        ),
+    ),
+)
+
+# Empty on prod when counted (Sinan, 5 Dec): any row found now is reported, never skipped.
+EMPTY_TABLES = CopySpec(
+    name="empty_tables_check",
+    skipped=(
+        "SELECT t.name, 'unexpected_rows:' || t.n FROM (VALUES "
+        "('documents', (SELECT count(*) FROM public.documents)), "
+        "('seller_financials', (SELECT count(*) FROM public.seller_financials)), "
+        "('scorecards', (SELECT count(*) FROM public.scorecards)), "
+        "('investor_lender_roles', (SELECT count(*) FROM public.investor_lender_roles))"
+        ") AS t(name, n) WHERE t.n > 0"
+    ),
+    statements=(),
+)
+
 # Dependency order: meetings before signals, tool runs and scans before signals.
 COPIES: tuple[CopySpec, ...] = (
     TOOL_RUNS,
@@ -463,4 +861,14 @@ COPIES: tuple[CopySpec, ...] = (
     ATTIO_RAW_EVENTS,
     ACTIVITIES,
     DEAL_STAGE_EVENTS,
+    LEGACY_COUNTS,
+    MATERIALS,
+    MANDATE_TEAM,
+    ENGAGEMENT_TERMS,
+    SHORTLIST_APPROVED_AT,
+    PERSON_ENRICHMENT,
+    USER_ACCESS,
+    MEETING_SUMMARIES,
+    EMAIL_CALENDAR,
+    EMPTY_TABLES,
 )

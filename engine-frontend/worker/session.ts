@@ -4,6 +4,8 @@
 export const SESSION_COOKIE = "engine_session";
 // Sent back to the Toolkit with the session: the sign-in flow keeps its state in this one.
 export const SIGN_IN_COOKIE = "engine_signin";
+// Same for connecting a person's Gmail and Calendar from Settings.
+export const CONNECT_COOKIE = "engine_connect";
 
 const encoder = new TextEncoder();
 

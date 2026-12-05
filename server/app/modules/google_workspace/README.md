@@ -1,7 +1,9 @@
 # google_workspace
 
-Read access to Gmail and Google Calendar through one service account with
-domain-wide delegation. It gives consumers delegated tokens, typed Gmail and
+Read access to Gmail and Google Calendar, through one service account with
+domain-wide delegation or through a person's own refresh token
+(`UserTokenSource`, with `FallbackTokenSource` to keep delegation for mailboxes
+that have not connected). It gives consumers tokens, typed Gmail and
 Calendar clients, and the plain data those return. `interactions` is the first
 consumer; Scribe's calendar logic is the next. It is its own module so a second
 consumer never has to reach into the first one's code.

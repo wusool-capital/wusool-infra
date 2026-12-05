@@ -37,10 +37,22 @@ class GoogleSignInError(Exception):
     """Google refused the sign-in, or the token is not one we admit."""
 
 
+@dataclass(frozen=True)
+class GoogleGrant:
+    """A person's consent to read their mail and calendar, with the long-lived token."""
+
+    email: str
+    refresh_token: str
+    scopes: frozenset[str]
+
+
 class _TokenReply(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     id_token: str
+    refresh_token: str | None = None
+    # Space-separated; the person can untick scopes on Google's consent screen.
+    scope: str = ""
 
 
 class _IdClaims(BaseModel):
@@ -80,7 +92,26 @@ def _key_client() -> jwt.PyJWKClient:
     return jwt.PyJWKClient(_CERTS_URL, cache_keys=True)
 
 
-async def _exchange_code(code: str, redirect_uri: str) -> str:
+def google_connect_url(
+    *, state: str, nonce: str, redirect_uri: str, scopes: tuple[str, ...]
+) -> str:
+    settings = get_google_sign_in_settings()
+    params = {
+        "response_type": "code",
+        "scope": " ".join(("openid", "email", *scopes)),
+        "client_id": settings.google_oauth_client_id or "",
+        "redirect_uri": redirect_uri,
+        "state": state,
+        "nonce": nonce,
+        "hd": settings.google_hosted_domain,
+        # Google returns a refresh token only on a first grant, unless consent is asked again.
+        "access_type": "offline",
+        "prompt": "consent",
+    }
+    return f"{_AUTHORIZE_URL}?{urlencode(params)}"
+
+
+async def _exchange_code(code: str, redirect_uri: str) -> _TokenReply:
     settings = get_google_sign_in_settings()
     secret = settings.google_oauth_client_secret
     form = {
@@ -94,7 +125,7 @@ async def _exchange_code(code: str, redirect_uri: str) -> str:
         async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS) as client:
             response = await client.post(_TOKEN_URL, data=form)
         response.raise_for_status()
-        return _TokenReply.model_validate_json(response.content).id_token
+        return _TokenReply.model_validate_json(response.content)
     except (httpx.HTTPError, ValidationError) as exc:
         raise GoogleSignInError("the code could not be exchanged") from exc
 
@@ -127,6 +158,18 @@ def _verify(id_token: str, nonce: str) -> GoogleIdentity:
 
 
 async def google_identity_from_code(code: str, *, redirect_uri: str, nonce: str) -> GoogleIdentity:
-    id_token = await _exchange_code(code, redirect_uri)
+    reply = await _exchange_code(code, redirect_uri)
     # PyJWKClient fetches keys with blocking I/O.
-    return await asyncio.to_thread(_verify, id_token, nonce)
+    return await asyncio.to_thread(_verify, reply.id_token, nonce)
+
+
+async def google_grant_from_code(code: str, *, redirect_uri: str, nonce: str) -> GoogleGrant:
+    reply = await _exchange_code(code, redirect_uri)
+    if not reply.refresh_token:
+        raise GoogleSignInError("Google sent no refresh token")
+    identity = await asyncio.to_thread(_verify, reply.id_token, nonce)
+    return GoogleGrant(
+        email=identity.email,
+        refresh_token=reply.refresh_token,
+        scopes=frozenset(reply.scope.split()),
+    )

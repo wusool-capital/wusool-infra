@@ -639,7 +639,7 @@
     {
       "from": "toolkit",
       "to": "google",
-      "label": "mail + calendar metadata (delegated, read-only)",
+      "label": "metadata (delegated or own grant, read-only)",
       "variant": "dashed",
       "fromSide": "top",
       "toSide": "bottom",

@@ -67,8 +67,8 @@ def _id_token(private_key: rsa.RSAPrivateKey, **overrides: object) -> str:
 
 
 async def _sign_in(monkeypatch: pytest.MonkeyPatch, token: str) -> google_identity.GoogleIdentity:
-    async def exchange(_code: str, _redirect_uri: str) -> str:
-        return token
+    async def exchange(_code: str, _redirect_uri: str) -> google_identity._TokenReply:
+        return google_identity._TokenReply(id_token=token)
 
     monkeypatch.setattr(google_identity, "_exchange_code", exchange)
     return await google_identity_from_code("code", redirect_uri=_REDIRECT, nonce=_NONCE)
@@ -134,3 +134,44 @@ def test_sign_in_is_configured_only_with_a_client_id_and_secret(
     monkeypatch.setattr(google_identity, "get_google_sign_in_settings", lambda: unset)
 
     assert not google_sign_in_configured()
+
+
+async def test_a_grant_carries_the_refresh_token_and_granted_scopes(
+    monkeypatch: pytest.MonkeyPatch, private_key: rsa.RSAPrivateKey
+) -> None:
+    async def exchange(_code: str, _redirect_uri: str) -> google_identity._TokenReply:
+        return google_identity._TokenReply(
+            id_token=_id_token(private_key), refresh_token="r1", scope="openid email gmail"
+        )
+
+    monkeypatch.setattr(google_identity, "_exchange_code", exchange)
+
+    grant = await google_identity.google_grant_from_code(
+        "code", redirect_uri=_REDIRECT, nonce=_NONCE
+    )
+
+    assert (grant.refresh_token, grant.scopes) == ("r1", frozenset({"openid", "email", "gmail"}))
+
+
+async def test_a_grant_without_a_refresh_token_is_refused(
+    monkeypatch: pytest.MonkeyPatch, private_key: rsa.RSAPrivateKey
+) -> None:
+    async def exchange(_code: str, _redirect_uri: str) -> google_identity._TokenReply:
+        return google_identity._TokenReply(id_token=_id_token(private_key))
+
+    monkeypatch.setattr(google_identity, "_exchange_code", exchange)
+
+    with pytest.raises(google_identity.GoogleSignInError):
+        await google_identity.google_grant_from_code("code", redirect_uri=_REDIRECT, nonce=_NONCE)
+
+
+def test_the_connect_url_asks_for_offline_access_and_fresh_consent() -> None:
+    url = urlsplit(
+        google_identity.google_connect_url(
+            state="s", nonce="n", redirect_uri=_REDIRECT, scopes=("gmail", "calendar")
+        )
+    )
+    query = {key: values[0] for key, values in parse_qs(url.query).items()}
+
+    assert (query["access_type"], query["prompt"]) == ("offline", "consent")
+    assert query["scope"] == "openid email gmail calendar"

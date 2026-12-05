@@ -147,6 +147,28 @@ resource "aws_iam_role_policy" "secrets_manager" {
   })
 }
 
+# Each person's Gmail and Calendar refresh token is its own secret under this prefix.
+resource "aws_iam_role_policy" "google_tokens" {
+  count = var.google_tokens_enabled ? 1 : 0
+
+  name = "${var.project}-${var.environment}-toolkit-google-tokens"
+  role = aws_iam_role.wusool_toolkit.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Action = [
+        "secretsmanager:CreateSecret",
+        "secretsmanager:PutSecretValue",
+        "secretsmanager:GetSecretValue",
+        "secretsmanager:DeleteSecret"
+      ]
+      Resource = "arn:aws:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:/${var.project}/${var.environment}/google-tokens/*"
+    }]
+  })
+}
+
 # GetAuthorizationToken is account-level (no resource scoping possible in IAM);
 # the pull actions are scoped to just this environment's own ECR repo, not
 # every repo in the account.

@@ -44,6 +44,7 @@
 * [Interactions engine](technical-documentation/interactions.md)
   * [Creating contacts from email](technical-documentation/interactions-contact-creation.md)
   * [Deal rollup](technical-documentation/interactions-deal-rollup.md)
+  * [Connected mailboxes](technical-documentation/interactions-connected-mailboxes.md)
 * [Wusool Engine frontend](technical-documentation/engine-frontend.md)
   * [Wusool Engine API](technical-documentation/engine-api.md)
 * [Wusool website architecture](technical-documentation/website-architecture.md)

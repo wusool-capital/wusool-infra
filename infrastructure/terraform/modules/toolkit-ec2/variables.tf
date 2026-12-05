@@ -100,6 +100,12 @@ variable "secrets_manager_secret_arns" {
   default     = []
 }
 
+variable "google_tokens_enabled" {
+  description = "Let the instance role keep people's Google refresh tokens under /<project>/<environment>/google-tokens/. Turn on with GOOGLE_CONNECT_ENABLED."
+  type        = bool
+  default     = false
+}
+
 variable "alarm_topic_arn" {
   description = "SNS topic ARN receiving EC2 alarms; empty disables alarm actions."
   type        = string
