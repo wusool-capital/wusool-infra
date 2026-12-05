@@ -27,7 +27,8 @@
       "workers_dev": false,
       "preview_urls": false,
       "routes": [{ "pattern": "engine.wusoolcapital.com", "custom_domain": true }],
-      "vars": { "TOOLKIT_ORIGIN": "https://toolkit-3-69-122-231.sslip.io" }
+      // Set SESSION_SECRET on this Worker first (wrangler secret put --env production), or every visitor gets a 503.
+      "vars": { "TOOLKIT_ORIGIN": "https://toolkit-3-69-122-231.sslip.io", "GOOGLE_SIGN_IN": "true" }
     }
   }
 }
