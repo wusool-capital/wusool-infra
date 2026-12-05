@@ -4,8 +4,8 @@
 
 The Engine's `core` schema is filled beside the existing public tables. With the
 dual write on, each write that changes a public row also writes its `core` row,
-in the same database transaction. The public write still commits if the core row
-cannot be written. That row is skipped and counted instead.
+in the same database transaction. If the core row cannot be written, it is
+skipped and counted, and the public write still commits.
 
 Attio stays the CRM of record. The Toolkit's matching, lists and lead tools still
 read the public tables. A few buyer and seller fields come from `core` (see below).
@@ -13,8 +13,7 @@ read the public tables. A few buyer and seller fields come from `core` (see belo
 ## Turning it on
 
 The dual write is off by default. Set `CRM_CORE_DUAL_WRITE` to `true` for the
-Toolkit and restart it. Turning it off stops new core writes. Rows already
-written stay in `core`.
+Toolkit and restart it. Turning it off stops new core writes.
 
 The nightly report's failure threshold is `CORE_GAP_THRESHOLD`, which defaults
 to `0`.
@@ -25,20 +24,20 @@ to `0`.
 | --- | --- |
 | Attio webhook: organizations, people, deals, notes, buyer and seller roles | Organizations, people, mandates, notes, buyer and seller roles, and their interaction stats |
 | Nightly resync | The same records in batches, plus workspace members as users |
-| Deal approval in matching | A mandate, through the Attio webhook that follows it |
+| Deal approval in matching | A counterparty: the seller, on the buyer's mandate (via the webhook) |
 | Website lead tools | Name-only organization and person rows, so their links resolve |
 | WusoolScribe meetings and notes | Meetings (only with a desktop install ID), and notes |
 
-Interaction rows are not mirrored, but their rollups are. Changes from the Engine,
-Slack, MCP and the interactions engine reach `core` through the Attio webhook.
-Those writes go to Attio first.
+Interaction rows are not mirrored, but their rollups are. A deal naming both a buyer and a
+seller is a matching pairing, never a mandate. Engine, Slack, MCP and interactions engine
+changes reach `core` through the Attio webhook, after Attio.
 
 ## Skipped rows
 
 A row is skipped, not failed, when the core schema cannot hold it yet:
 
 - `ref_missing:<table>`: a reference table, such as a deal stage, is not seeded.
-- `parent_missing:<parent>`: the row's organization or person is not in `core` yet.
+- `parent_missing:<parent>`: the row's parent, such as a seller role, is not in `core` yet.
 - `owner_missing`: a deal has no owner, so its mandate cannot be written.
 - `ref_missing:attio_option_map`: an Attio option title has no reference code yet. Only that
   link is skipped, and its row is still written.
@@ -46,8 +45,7 @@ A row is skipped, not failed, when the core schema cannot hold it yet:
 - `database_error`: any other refusal, such as a missing grant.
 
 The nightly resync logs a tally of each entity's written, unchanged and skipped
-rows, with the skip reason. The public write is never rolled back for a skip:
-each core call runs in its own savepoint.
+rows, with the skip reason. Each core call runs in its own savepoint.
 
 The app role `wusool_app` deletes only where a migration grants it, and CI checks
 each table the app deletes from.

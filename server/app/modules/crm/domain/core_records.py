@@ -22,6 +22,7 @@ class MirrorEntity(StrEnum):
     BUYER_ROLE = "buyer_role"
     SELLER_ROLE = "seller_role"
     MANDATE = "mandate"
+    COUNTERPARTY = "counterparty"
     NOTE = "note"
     MEETING = "meeting"
 
@@ -353,6 +354,46 @@ class CoreMandate:
     expected_close_on: date | None = None
     legacy_attio_id: str | None = None
     interaction_stats: CoreMandateStats | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class CorePairDeal:
+    """A Deal_V2 record naming both a buyer and a seller: one matching-engine pairing.
+
+    `/find-match` finds sellers for a buyer, so the pairing is a target seller: a
+    counterparty on the buyer's buy-side mandate, never a mandate of its own.
+    """
+
+    attio_record_id: str
+    buyer_attio_id: str
+    seller_attio_id: str
+    stage_title: str | None = None
+    status_title: str | None = None
+    owner_attio_id: str | None = None
+    creator_attio_id: str | None = None
+
+
+# A pairing's deal stage, as a mandate stage code, read as how far the target has got.
+_COUNTERPARTY_STATUS_BY_STAGE = {
+    "lead": "not_contacted",
+    "qualified": "not_contacted",
+    "general_supply": "not_contacted",
+    "engaged": "contacted",
+    "mandate_signed": "initial_conversations",
+    "preparation": "initial_conversations",
+    "outreach": "initial_conversations",
+    "non_binding_offers": "loi",
+    "due_diligence": "due_diligence",
+    "closing": "bidding_offer",
+    "closed": "closed",
+}
+
+
+def counterparty_status(stage_code: str, status_code: str) -> str:
+    """Passed or Lost ends the pairing; otherwise the stage says how far it got."""
+    if status_code in ("passed", "lost"):
+        return "passed"
+    return _COUNTERPARTY_STATUS_BY_STAGE.get(stage_code, "not_contacted")
 
 
 @dataclass(frozen=True, kw_only=True)

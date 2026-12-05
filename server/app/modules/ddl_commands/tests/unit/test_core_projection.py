@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import cast
 
 from app.modules.attio.domain.records import AttioRecord, AttioValueEntry
-from app.modules.crm import CoreInteractionStats, CoreMandate, CoreMandateStats
+from app.modules.crm import CoreInteractionStats, CoreMandate, CoreMandateStats, CorePairDeal
 from app.modules.ddl_commands.persistence.attio_sync_types import (
     BuyerRoleParams,
     OrganizationParams,
@@ -135,15 +135,30 @@ def test_project_person_keeps_valid_emails_only() -> None:
 
 
 def test_project_mandate_treats_a_seller_as_the_client_when_present() -> None:
-    record = project_mandate(_deal_params(seller_id="org-seller", buyer_id="org-buyer"))
+    record = project_mandate(_deal_params(seller_id="org-seller", buyer_id=None))
 
+    assert isinstance(record, CoreMandate)
     assert record.side == "sell"
     assert record.client_attio_id == "org-seller"
+
+
+def test_a_deal_naming_both_parties_is_a_pairing_not_a_mandate() -> None:
+    # `/find-match` approval creates these: a target seller for the buyer.
+    record = project_mandate(_deal_params(seller_id="org-seller", buyer_id="org-buyer"))
+
+    assert record == CorePairDeal(
+        attio_record_id="deal-1",
+        buyer_attio_id="org-buyer",
+        seller_attio_id="org-seller",
+        stage_title="Stage",
+        owner_attio_id="member-1",
+    )
 
 
 def test_project_mandate_falls_back_to_the_buyer_side() -> None:
     record = project_mandate(_deal_params(seller_id=None, buyer_id="person-1"))
 
+    assert isinstance(record, CoreMandate)
     assert record.side == "buy"
     assert record.client_attio_id == "person-1"
 
