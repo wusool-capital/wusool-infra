@@ -349,6 +349,13 @@ seller roles, mandates, notes.
 - Every skipped row is logged (`core backfill unplaced {...}`) with a proposed action, and
   `--out <dir>` also writes `summary.json` and `unplaced.csv`.
 
+After the CRM areas, `scripts/core_backfill_copies.py` copies every other public table as
+plain SQL, re-keyed to core: runs, matching, discovery, enrichment, meetings and summaries,
+activities, stage history, Attio guards and raw events. It also writes the mandate details
+(team, terms, material cards, legacy counts) and person enrichment. The `search_lists` area
+fetches the nursery and pharmatech lists read-only from Attio into the prospect list tables.
+Tables that were empty on prod are checked, and any row found is reported.
+
 Recovery is fix-forward: correct the script and rerun. Run it only from the deployed
 toolkit image, never from a laptop.
 

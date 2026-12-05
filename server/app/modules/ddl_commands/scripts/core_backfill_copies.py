@@ -702,6 +702,20 @@ MEETING_SUMMARIES = CopySpec(
     ),
 )
 
+# Empty on prod when counted (Sinan, 5 Dec): any row found now is reported, never skipped.
+EMPTY_TABLES = CopySpec(
+    name="empty_tables_check",
+    skipped=(
+        "SELECT t.name, 'unexpected_rows:' || t.n FROM (VALUES "
+        "('documents', (SELECT count(*) FROM public.documents)), "
+        "('seller_financials', (SELECT count(*) FROM public.seller_financials)), "
+        "('scorecards', (SELECT count(*) FROM public.scorecards)), "
+        "('investor_lender_roles', (SELECT count(*) FROM public.investor_lender_roles))"
+        ") AS t(name, n) WHERE t.n > 0"
+    ),
+    statements=(),
+)
+
 # Dependency order: meetings before signals, tool runs and scans before signals.
 COPIES: tuple[CopySpec, ...] = (
     TOOL_RUNS,
@@ -728,4 +742,5 @@ COPIES: tuple[CopySpec, ...] = (
     PERSON_ENRICHMENT,
     USER_ACCESS,
     MEETING_SUMMARIES,
+    EMPTY_TABLES,
 )
