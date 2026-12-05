@@ -143,7 +143,7 @@ async def _run_areas(
     return result
 
 
-_ALL_BUT_NOTES = tuple(a for a in backfill.ALL_AREAS if a != "notes")
+_ALL_BUT_NOTES = tuple(a for a in backfill.ALL_AREAS if a not in ("notes", "search_lists"))
 
 
 async def _seed_copies(session: AsyncSession, org_attio_id: str) -> dict[str, str]:
@@ -423,3 +423,111 @@ async def test_mandate_details_enrichment_and_summaries_copy_once(
         rerun = await _run_areas(session, "write", str(uuid.uuid4()), _PR2_AREAS)
         inserted = {k: v for k, v in rerun.counts.items() if k.endswith(":inserted") and v}
         assert inserted == {}
+
+
+class _ListAttio:
+    """Serves the two search lists: Nursery with two entries, PharmaTech empty."""
+
+    def __init__(self, placed_org: str, roleless_org: str) -> None:
+        self._entries = [
+            {
+                "id": {"entry_id": f"entry-{placed_org}"},
+                "parent_record_id": {"record_id": placed_org},
+                "entry_values": {
+                    "outdoor_area": [_item(option={"title": "Yes"})],
+                    "multiple_branches": [_item(option={"title": "Unverified"})],
+                    "branch_count": [_item(value=3)],
+                    "evidence": [_item(value="site visit")],
+                },
+            },
+            {
+                "id": {"entry_id": f"entry-{roleless_org}"},
+                "parent_record_id": {"record_id": roleless_org},
+                "entry_values": {},
+            },
+        ]
+
+    async def get(self, path: str) -> dict[str, Any]:
+        slug = path.split("/")[2]
+        if path.endswith("/attributes"):
+            return {
+                "data": [
+                    {"api_slug": "outdoor_area", "title": "Outdoor Area", "type": "select"},
+                    {
+                        "api_slug": "multiple_branches",
+                        "title": "Multiple Branches",
+                        "type": "select",
+                    },
+                    {"api_slug": "subsector", "title": "Subsector", "type": "select"},
+                    {"api_slug": "branch_count", "title": "Branch Count", "type": "number"},
+                ]
+            }
+        return {"data": {"id": {"list_id": f"list-{slug}-{id(self)}"}}}
+
+    async def post(self, path: str, json_body: dict[str, Any]) -> dict[str, Any]:
+        if "nursery_search" in path and json_body["offset"] == 0:
+            return {"data": self._entries}
+        return {"data": []}
+
+
+async def test_search_lists_become_prospect_lists_with_answers(
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    async with db_sessionmaker() as session:
+        placed, roleless = f"org-{uuid.uuid4()}", f"org-{uuid.uuid4()}"
+        org_id = (
+            await session.execute(
+                text(
+                    "INSERT INTO core.organizations (attio_record_id, name) VALUES (:o, 'Nursery') "
+                    "RETURNING id"
+                ),
+                {"o": placed},
+            )
+        ).scalar_one()
+        await session.execute(
+            text("INSERT INTO core.seller_roles (organization_id) VALUES (:o)"), {"o": org_id}
+        )
+        await session.execute(
+            text("INSERT INTO core.organizations (attio_record_id, name) VALUES (:o, 'No role')"),
+            {"o": roleless},
+        )
+        await session.commit()
+        client = _ListAttio(placed, roleless)
+
+        async def run() -> backfill.RunResult:
+            result = backfill.RunResult(run_id=str(uuid.uuid4()), mode="write")
+            await backfill.run_backfill(
+                session,
+                {},
+                selected=("search_lists",),
+                mode="write",
+                run_id=result.run_id,
+                result=result,
+                client=client,  # type: ignore[arg-type]
+            )
+            return result
+
+        first = await run()
+        assert [(u.reason) for u in first.unplaced] == ["role_missing:list_entry"]
+        answers = (
+            await session.execute(
+                text(
+                    "SELECT string_agg(a.criterion_code || '=' || a.answer, ',' "
+                    "ORDER BY a.criterion_code) FROM core.prospect_list_answers a "
+                    "JOIN core.prospect_list_entries e ON e.id = a.entry_id "
+                    "WHERE e.attio_entry_id = :e AND e.branch_count = 3"
+                ),
+                {"e": f"entry-{placed}"},
+            )
+        ).scalar_one()
+        assert answers == "multiple_branches=unverified,outdoor_area=yes"
+        criteria = await _count(
+            session,
+            "SELECT count(*) FROM core.prospect_list_criteria c JOIN core.prospect_lists l "
+            "ON l.id = c.list_id WHERE l.name = 'Nursery Search'",
+        )
+        assert criteria == 2
+
+        before = await _count(session, "SELECT count(*) FROM audit.events")
+        await run()
+        assert await _count(session, "SELECT count(*) FROM audit.events") == before
