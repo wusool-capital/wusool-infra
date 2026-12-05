@@ -50,7 +50,7 @@ from app.modules.crm import (
 )
 from app.modules.ddl_commands.config import get_settings
 from app.modules.ddl_commands.persistence import attio_sync as upsert
-from app.modules.ddl_commands.persistence.attio_sync_types import SellerRoleParams
+from app.modules.ddl_commands.persistence.attio_sync_types import NoteParams, SellerRoleParams
 from app.modules.ddl_commands.persistence.core_projection import (
     project_buyer_role,
     project_mandate,
@@ -347,10 +347,22 @@ async def _write_mandate(mirror: CoreMirrorPort, row: SourceRow) -> MirrorOutcom
     return await write_core(mirror, project_mandate(upsert._deal_params(row.raw)))
 
 
+def _note_params(row: SourceRow) -> tuple[NoteParams, list[str]]:
+    """A note's params; without note_created_at, Attio's own record creation time stands in."""
+    params = upsert._note_params(row.raw)
+    if params["created_at"] is not None:
+        return params, []
+    created = cast(dict[str, str], row.raw).get("created_at")
+    if not created:
+        return params, []
+    noted_at = datetime.fromisoformat(created.replace("Z", "+00:00"))
+    return {**params, "created_at": noted_at}, ["inferred_value:noted_at=record_created_at"]
+
+
 async def _write_note(mirror: CoreMirrorPort, row: SourceRow) -> MirrorOutcome:
     if row.note is not None:
         return await write_core(mirror, row.note)
-    return await write_core(mirror, project_note(upsert._note_params(row.raw)))
+    return await write_core(mirror, project_note(_note_params(row)[0]))
 
 
 async def _remove_note(mirror: CoreMirrorPort, key: str) -> MirrorOutcome:
@@ -406,6 +418,22 @@ async def _remove_mandate(mirror: CoreMirrorPort, key: str) -> MirrorOutcome:
 
 def _freshness(table: str, key: str) -> str:
     return f"SELECT attio_synced_at FROM core.{table} WHERE {key} = :key"  # noqa: S608
+
+
+# Whether a row's core twin is already removed; a pairing deal lives in core.counterparties.
+_ALREADY_REMOVED = {
+    "organizations": "SELECT removed_at IS NOT NULL FROM core.organizations "
+    "WHERE attio_record_id = :key",
+    "people": "SELECT removed_at IS NOT NULL FROM core.people WHERE attio_record_id = :key",
+    "buyer_roles": "SELECT removed_at IS NOT NULL FROM core.buyer_roles "
+    "WHERE attio_entry_id = :key",
+    "seller_roles": "SELECT removed_at IS NOT NULL FROM core.seller_roles "
+    "WHERE attio_entry_id = :key",
+    "mandates": "SELECT bool_and(removed) FROM (SELECT removed_at IS NOT NULL AS removed "
+    "FROM core.mandates WHERE attio_record_id = :key UNION ALL SELECT removed_at IS NOT NULL "
+    "FROM core.counterparties WHERE attio_pair_deal_record_id = :key) r",
+    "notes": "SELECT removed_at IS NOT NULL FROM core.notes WHERE attio_record_id = :key",
+}
 
 
 # -- notes come from Attio: public.notes keeps no payload for legacy_note_id --
@@ -552,6 +580,17 @@ async def _move_row(
         # The role still moves; only the out-of-range fields are left empty and listed.
         for reason in _seller_params(row)[1]:
             _unplace(result, spec.name, row.key, reason)
+    if spec.name == "notes" and row.note is None:
+        for reason in _note_params(row)[1]:
+            _unplace(result, spec.name, row.key, reason)
+    if row.removed and spec.name in _ALREADY_REMOVED:
+        already = (
+            await session.execute(text(_ALREADY_REMOVED[spec.name]), {"key": row.key})
+        ).scalar_one_or_none()
+        if already:
+            # Upsert-then-remove would clear and reset removed_at: two events on every rerun.
+            result.counts[f"{spec.name}:already_removed"] += 1
+            return
     if spec.freshness_sql is not None:
         synced = (
             await session.execute(text(spec.freshness_sql), {"key": row.key})

@@ -325,10 +325,15 @@ _MEETING_EXTRAS = (
 )
 
 # Scribe never fixed the recorder's format, so it may be an email, Slack id or Attio member.
+# Prod holds full names ("Jules Chasles") or a first name; a first name must name one user.
 _RECORDER = (
     "(SELECT u.id FROM core.users u WHERE u.email = m.created_by_ref "
     "OR u.slack_user_id = m.created_by_ref "
-    "OR u.attio_workspace_member_id = m.created_by_ref LIMIT 1)"
+    "OR u.attio_workspace_member_id = m.created_by_ref "
+    "OR lower(u.full_name) = lower(m.created_by_ref) "
+    "OR (lower(split_part(u.full_name, ' ', 1)) = lower(m.created_by_ref) "
+    "AND (SELECT count(*) FROM core.users v WHERE lower(split_part(v.full_name, ' ', 1)) "
+    "= lower(m.created_by_ref)) = 1) LIMIT 1)"
 )
 
 MEETINGS = CopySpec(
@@ -738,10 +743,20 @@ _MAILBOXES = (
     "(SELECT DISTINCT lower(x.mailbox) AS mailbox FROM (SELECT mailbox FROM public.interactions "
     "UNION SELECT mailbox FROM public.mailbox_sync_cursors) x)"
 )
+# The mailbox's user: the same address, else the one user with the same name before the @
+# (prod users are @dopaminecap.com, the mailboxes @wusoolcapital.com).
+_MAILBOX_USER = (
+    "(SELECT u.id FROM core.users u WHERE lower(u.email) = lower({0}) "
+    "OR (lower(split_part(u.email, '@', 1)) = lower(split_part({0}, '@', 1)) "
+    "AND (SELECT count(*) FROM core.users v WHERE lower(split_part(v.email, '@', 1)) "
+    "= lower(split_part({0}, '@', 1))) = 1) "
+    "ORDER BY lower(u.email) = lower({0}) DESC LIMIT 1)"
+)
 _CONNECTION = (
-    "(SELECT c.id FROM comms.user_connections c JOIN core.users u ON u.id = c.user_id "
-    "WHERE lower(u.email) = lower({0}) AND c.connector_code = 'google' "
-    "AND c.revoked_at IS NULL AND lower({0}) = ANY (:mailboxes) LIMIT 1)"
+    "(SELECT c.id FROM comms.user_connections c WHERE c.user_id = "
+    + _MAILBOX_USER
+    + " AND c.connector_code = 'google' AND c.revoked_at IS NULL "
+    "AND lower({0}) = ANY (:mailboxes) LIMIT 1)"
 )
 _FROM_EMAIL = (
     "(SELECT p.email FROM public.interaction_participants p WHERE p.interaction_id = i.id "
@@ -753,15 +768,18 @@ EMAIL_CALENDAR = CopySpec(
     skipped=(
         "SELECT m.mailbox, CASE WHEN NOT (m.mailbox = ANY (:mailboxes)) "
         "THEN 'mailbox_not_delegated:' || m.mailbox ELSE 'user_missing:' || m.mailbox END "
-        f"FROM {_MAILBOXES} m WHERE NOT (m.mailbox = ANY (:mailboxes)) OR NOT EXISTS "
-        "(SELECT 1 FROM core.users u WHERE lower(u.email) = m.mailbox)"
+        f"FROM {_MAILBOXES} m WHERE NOT (m.mailbox = ANY (:mailboxes)) "
+        f"OR {_MAILBOX_USER.format('m.mailbox')} IS NULL "
+        "UNION ALL SELECT m.mailbox, 'inferred_value:mailbox_user=' || u.email "
+        f"FROM {_MAILBOXES} m JOIN core.users u ON u.id = {_MAILBOX_USER.format('m.mailbox')} "
+        "WHERE lower(u.email) <> m.mailbox"
     ),
     statements=(
         _counted(
             "INSERT INTO comms.user_connections (user_id, connector_code, account_label, "
             "secret_arn, scopes, status, connected_at) "
             "SELECT u.id, 'google', m.mailbox, 'delegated', '', 'connected', now() "
-            f"FROM {_MAILBOXES} m JOIN core.users u ON lower(u.email) = m.mailbox "
+            f"FROM {_MAILBOXES} m JOIN core.users u ON u.id = {_MAILBOX_USER.format('m.mailbox')} "
             "WHERE m.mailbox = ANY (:mailboxes) AND NOT EXISTS (SELECT 1 FROM "
             "comms.user_connections c WHERE c.user_id = u.id AND c.connector_code = 'google' "
             "AND c.revoked_at IS NULL) ON CONFLICT DO NOTHING"
