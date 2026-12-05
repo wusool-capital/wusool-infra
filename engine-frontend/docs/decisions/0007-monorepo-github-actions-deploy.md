@@ -1,6 +1,6 @@
 # 0007: Deploy from the monorepo with GitHub Actions
 
-Date: 15 Nov 2026 · Status: accepted · Supersedes: 0006
+Date: 15 Nov 2026 · Status: accepted · Supersedes: 0006 · Access parts superseded by 0010
 
 ## Context
 The Engine moved into the `engine/` folder of the wusool-infra monorepo. The first deployment (Workers Builds from the old repo, Worker `wusool-engine`) belongs to the advisors' team and is left untouched. Its Access policy covered only the workers.dev address, so Worker preview URLs served the app without a login.

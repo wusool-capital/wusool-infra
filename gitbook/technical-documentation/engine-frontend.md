@@ -17,27 +17,23 @@ production Toolkit, so its edits change the real CRM.
    `engine-frontend/build/client`, and the Worker serves them: `wusool-engine-dev` for dev and
    `wusool-engine-prod` for the live Engine. A path that is not a file returns `index.html`,
    so reloads work.
-2. Sign in with Google is the target gate. When the Worker's `GOOGLE_SIGN_IN` variable is
-   `true`, a visitor without a valid `engine_session` cookie gets the sign-in page at
-   `/sign-in` and no app file. Its "Sign in with Google" button opens the Toolkit's Google
-   login and keeps the page they asked for in `next`. The Worker serves this page; only its
-   own files in `public/sign-in/` are public (decision 0010). The Worker checks the cookie with its `SESSION_SECRET`, which must
+2. Sign in with Google is the only gate, on engine-dev and the live Engine. A visitor
+   without a valid `engine_session` cookie gets the sign-in page at `/sign-in` and no app
+   file. Its "Sign in with Google" button opens the Toolkit's Google login and keeps the
+   page they asked for in `next`. The Worker serves this page; only its own files in
+   `public/sign-in/` are public (decision 0010). The Worker checks the cookie with its `SESSION_SECRET`, which must
    equal the Toolkit's `ENGINE_SESSION_SECRET`. It answers 503 if the secret is missing.
-   engine-dev uses Google sign-in alone: its Access app is removed.
    The Sign out button beside the person's name calls `POST /api/v1/auth/logout`, which clears
-   the cookie, then opens the sign-in page with "You are signed out.". Where Access is still the gate, it opens
-   Access's logout page instead.
-3. The live Engine still uses Cloudflare Access until its Google sign-in is on. A visitor enters an
-   `@wusoolcapital.com` or `@dopaminecap.com` address, Access emails a one-time
-   code, and the sign-in lasts 24 hours. Other addresses get no code. The Toolkit
-   then needs the same address on an active Attio member.
+   the cookie, then opens the sign-in page with "You are signed out.".
+3. The Toolkit then needs the same address on an active Attio member. Cloudflare Access
+   no longer sits in front of either hostname.
 4. A small Worker script serves the app and forwards `/api/v1/*` to the Toolkit
    from the server side. The browser only talks to the Engine hostname, so there
    is no CORS and no cross-site cookie. The Worker's `TOOLKIT_ORIGIN` variable
    in `wrangler.jsonc` names the Toolkit.
 5. The custom hostname is the only public address. The `workers.dev` address
    and Worker preview URLs are switched off in `engine-frontend/wrangler.jsonc`,
-   because Access does not cover them.
+   because the sign-in only covers the custom hostname.
 
 ## The Engine pages
 
@@ -57,8 +53,8 @@ The API behind these pages, including sign-in and the error codes, is in
   from Any to $1B+. The URL keeps the range in millions of dollars, such as `checkSize=0.2-5`.
 * Counts, filter options and the team list come with the first page of a list.
   "Show more" pages carry rows only.
-* On the live Engine, a removed person can keep an Access session for up to 24 hours. On engine-dev,
-  a suspended person is locked out on the next request.
+* A suspended person is locked out on the next request, because the Toolkit checks their
+  user row every time.
 
 ## How it deploys
 
@@ -66,9 +62,8 @@ The API behind these pages, including sign-in and the error codes, is in
   Toolkit's Engine modules run `Engine quality (required)`. It runs typecheck, a
   check that the generated API client matches the Toolkit's OpenAPI spec, and build.
 * **Merging to `dev`** runs `deploy-engine.yml` with `VITE_DATA=live`: checks,
-  build, `wrangler deploy`, then a gate check. The hostname must redirect to a
-  sign-in, Access or Google. `/api/v1/me` must answer with an Access redirect or a 401.
-  The run fails if either is open.
+  build, `wrangler deploy`, then a gate check. The hostname must redirect to the Google
+  login, and `/api/v1/me` must answer 401. The run fails if either is open.
   Local work and tests use `VITE_DATA=demo`, the default.
 * **Merging to `prod`** runs the same workflow for the live Engine, with
   `wrangler deploy --env production`, the `engine-prod` GitHub environment and the
@@ -77,18 +72,12 @@ The API behind these pages, including sign-in and the error codes, is in
   through a GitHub OIDC role. The role only trusts `deploy-engine.yml` on `dev`
   with the `engine-dev` environment, or on `prod` with `engine-prod`. GitHub holds
   no Cloudflare secret.
-* Each deploy job stays off until its repository variable is `true`:
-  `ENGINE_ACCESS_APPLIED` for dev and `ENGINE_PROD_ACCESS_APPLIED` for the live Engine.
 
-## Access stack
+## Deploy role stack
 
-The `engine-frontend` OpenTofu stack owns both Access applications, the one
-policy they share, and the deploy role. It is applied by hand, with a Cloudflare
-API token that can edit Access applications and policies, before the first
-deploy of each environment. See
+The `engine-frontend` OpenTofu stack owns the deploy role and the secret that holds the
+Cloudflare deploy token. It is applied by hand. See
 [Deployment and rollback](../operations-and-handover/deployment-and-rollback.md).
-
-Each Access app can be switched off with `dev_access_enabled` or `prod_access_enabled`. Dev is off.
 
 ## Limits
 

@@ -6,25 +6,18 @@ The pages themselves are in [Wusool Engine frontend](engine-frontend.md).
 
 ## Sign-in and routes
 
-* A person who signed in with Google carries the `engine_session` cookie instead.
+* A person signs in with Google and carries the `engine_session` cookie.
   `GET /api/v1/auth/google/login` sends them to Google, and
   `/api/v1/auth/google/callback` checks the ID token (Workspace domain, verified email),
-  then sets the signed cookie. The session wins over the Access token. Both need
-  `ENGINE_SESSION_SECRET` and `GOOGLE_OAUTH_CLIENT_ID` on the Toolkit, and the secret
-  and client secret live in Secrets Manager.
-* Access adds a signed token, `Cf-Access-Jwt-Assertion`, to every request it
-  admits. The Toolkit checks the token's signature, audience and expiry against
-  the Access team's public keys. It never trusts the email header alone, so
-  calling the Toolkit directly gets a 401.
-* The email, from either sign-in, must match an active row in `users`. The row is
+  then sets the signed cookie. It needs `ENGINE_SESSION_SECRET` and `GOOGLE_OAUTH_CLIENT_ID`
+  on the Toolkit. The secret and the client secret live in Secrets Manager. A request with
+  no valid cookie gets a 401, and the Toolkit ignores any Cloudflare Access header.
+* The email in the session must match an active row in `users`. The row is
   checked on every request, so a suspended person is locked out at once. The same
   name at `@wusoolcapital.com` and `@dopaminecap.com` is one person (`ENGINE_EMAIL_DOMAINS`). An unknown email gets a
   403. There are no roles yet, so every active team member can use the Engine. A
   permission a route needs is logged when missing, but not yet refused.
-* The Toolkit needs two settings in its Secrets Manager secret:
-  `CF_ACCESS_TEAM_DOMAIN` (for example `wusoolcapital.cloudflareaccess.com`) and
-  `CF_ACCESS_ENGINE_AUD` (the `access_aud` output of the `engine-frontend`
-  stack). Until both are set, `/api/v1` answers 503.
+* Until `ENGINE_SESSION_SECRET` is set, `/api/v1` answers 503.
 * `crm` serves `/api/v1/buyer-roles`, `/api/v1/seller-roles`, and the organization and
   person look-ups at `/api/v1/organizations` and `/api/v1/people`. Adding a buyer or
   seller uses the same Attio-first write as Slack's `/add-buyer` and `/add-seller`.
@@ -71,7 +64,7 @@ The pages themselves are in [Wusool Engine frontend](engine-frontend.md).
   with the `ETag` from `GET`, like an edit. Full name and time zone cannot be cleared.
   WhatsApp must be an international number, and time zone an IANA name, such as
   `Asia/Dubai`.
-* `POST /api/v1/auth/logout` returns the Access sign-out path to open. For a Google
-  session it clears the cookie and returns `/signed-out?reason=signed_out`. A refused
-  sign-in lands on `/signed-out?reason=…`, the Worker's sign-in page with the reason shown.
-  A visitor with no session is sent to `/sign-in?next=…` first.
+* `POST /api/v1/auth/logout` clears the session cookie and returns
+  `/signed-out?reason=signed_out`. A refused sign-in lands on `/signed-out?reason=…`, the
+  Worker's sign-in page with the reason shown. A visitor with no session is sent to
+  `/sign-in?next=…` first.

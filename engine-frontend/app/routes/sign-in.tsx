@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
 
-// Demo copy of the Worker's sign-in page (worker/sign-in-page.ts): with Google sign-in on, the Worker serves that one instead.
+// Local-dev copy of the Worker's sign-in page (worker/sign-in-page.ts); deployed, the Worker serves that one.
 export const handle = { bare: true, phone: true };
 
 export function links() {

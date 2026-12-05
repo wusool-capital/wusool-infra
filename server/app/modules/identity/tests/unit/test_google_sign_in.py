@@ -52,7 +52,6 @@ def parts(monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, _Users]:
     )
     monkeypatch.setattr(session, "get_google_sign_in_settings", lambda: settings)
     monkeypatch.setattr(google_identity, "get_google_sign_in_settings", lambda: settings)
-    monkeypatch.setattr(dependencies, "access_configured", lambda: False)
     return TestClient(app, base_url="http://engine.test", follow_redirects=False), reader
 
 

@@ -10,15 +10,7 @@ from uuid import UUID, uuid4
 from fastapi import Cookie, Depends, Header, params
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.modules.auth import (
-    SESSION_COOKIE,
-    AccessKeysUnavailableError,
-    AccessSignInError,
-    access_configured,
-    read_session,
-    session_configured,
-    verify_access_jwt,
-)
+from app.modules.auth import SESSION_COOKIE, read_session, session_configured
 from app.modules.events import (
     EventDetail,
     EventInput,
@@ -48,42 +40,19 @@ logger = logging.getLogger(__name__)
 Service = Annotated[IdentityService, Depends(identity_service)]
 
 
-async def _signed_in_email(session_cookie: str | None, access_token: str | None) -> str:
-    # The Google session wins; the Access token stays valid while both sign-ins run.
-    if session_cookie:
-        email = read_session(session_cookie)
-        if email:
-            return email
-    if not access_token or not access_configured():
-        raise problem(401, "unauthenticated", "Sign in required", "Sign in to continue.")
-    try:
-        return (await verify_access_jwt(access_token)).email
-    except AccessKeysUnavailableError as exc:
-        raise problem(
-            503,
-            "access_keys_unavailable",
-            "Unavailable",
-            "Sign-in checks are unavailable. Try again.",
-        ) from exc
-    except AccessSignInError as exc:
-        raise problem(
-            401, "invalid_token", "Sign in required", "The sign-in token is not valid."
-        ) from exc
-
-
 async def require_user(
     service: Service,
-    # Added by Cloudflare Access, never by the Engine's own code, so it stays out of the spec.
-    cf_access_jwt_assertion: Annotated[str | None, Header(include_in_schema=False)] = None,
     engine_session: Annotated[
         str | None, Cookie(alias=SESSION_COOKIE, include_in_schema=False)
     ] = None,
 ) -> SignedInUser:
-    if not (access_configured() or session_configured()):
+    if not session_configured():
         raise problem(
             503, "api_disabled", "Unavailable", "The Engine API is not configured on this server."
         )
-    email = await _signed_in_email(engine_session, cf_access_jwt_assertion)
+    email = read_session(engine_session) if engine_session else None
+    if not email:
+        raise problem(401, "unauthenticated", "Sign in required", "Sign in to continue.")
     # Checked on every request, so a suspended person is locked out at once.
     user = await service.sign_in(email)
     if user is None:

@@ -24,7 +24,8 @@ for current production evidence and open handover items.
 
 ### Changed
 
-- engine-dev no longer uses Cloudflare Access. Its Access app is removed, and Sign in with Google is the only gate there (AZM-187). The live Engine still uses Access.
+- Cloudflare Access is gone from the Engine. Sign in with Google is the only gate on engine-dev and the live Engine (AZM-187). The Toolkit ignores the Access header and the Worker always checks the session cookie. The Terraform Access resources and the deploy-switch repository variables are removed.
+- engine-dev no longer uses Cloudflare Access. Its Access app is removed, and Sign in with Google is the only gate there (AZM-187). The live Engine followed once its Access app was removed.
 - A deal whose Attio stage is a status (On Hold, Passed, Lost or Failed) now reaches `core`. It takes the status that title names and keeps its last real stage from the stage history, or Lead when it has none. The dual write skipped these deals before.
 
 ### Fixed
