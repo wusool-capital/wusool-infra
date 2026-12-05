@@ -7,6 +7,8 @@ import { getBuyersUniverse as fetchBuyers } from "../gen/clients/getBuyersUniver
 import { getSellerRole as fetchSeller } from "../gen/clients/getSellerRole";
 import { getCurrentUser as fetchMe } from "../gen/clients/getCurrentUser";
 import { logOut as postLogOut } from "../gen/clients/logOut";
+import { disconnectGoogle as deleteGoogle } from "../gen/clients/disconnectGoogle";
+import { getGoogleConnection as fetchGoogle } from "../gen/clients/getGoogleConnection";
 import { getSellersUniverse as fetchSellers } from "../gen/clients/getSellersUniverse";
 import { updateBuyer as patchBuyer } from "../gen/clients/updateBuyer";
 import { addSeller as postSeller } from "../gen/clients/addSeller";
@@ -17,7 +19,8 @@ import type { PersonView } from "../gen/types/PersonView";
 import type { SellerRoleView } from "../gen/types/SellerRoleView";
 import type { SellersUniverseView } from "../gen/types/SellersUniverseView";
 import type { TeamMemberView } from "../gen/types/TeamMemberView";
-import type { BuyerPatch, BuyerRole, BuyersUniverseData, Detail, NewSellerInput, Person, SellerPatch, SellerRole, SellersUniverseData, User, UserId } from "../demo/types";
+import type { ConnectionStatusKey } from "../gen/types/ConnectionStatus";
+import type { BuyerPatch, BuyerRole, Connection, ConnectionStatus, BuyersUniverseData, Detail, NewSellerInput, Person, SellerPatch, SellerRole, SellersUniverseData, User, UserId } from "../demo/types";
 
 // The version each row had when it was shown, so a save is refused if someone else changed it since.
 const etags = new Map<string, string>();
@@ -160,3 +163,28 @@ export async function logOut(): Promise<string> {
   const { logoutUrl } = await postLogOut().unwrap();
   return logoutUrl;
 }
+
+export const GOOGLE_ID = "google";
+/** A full-page visit, not a fetch: it ends at Google's consent screen and comes back to /profile. */
+export const GOOGLE_START_URL = "/api/v1/connections/google/start";
+
+const GOOGLE_STATUS: Record<ConnectionStatusKey, ConnectionStatus> = { connected: "Connected", needs_attention: "Needs attention", revoked: "Not connected" };
+
+/** One row for Gmail and Calendar together, since a person grants both at once. Null until the Toolkit has connecting switched on. */
+export async function getGoogleConnection(): Promise<Connection | null> {
+  const view = await fetchGoogle().unwrap();
+  if (!view.enabled) return null;
+  return {
+    id: GOOGLE_ID,
+    name: "Google: Gmail and Calendar",
+    purpose: "Reads your mail and meetings (not drafts or contents) to show who knows whom",
+    account: view.email ?? "",
+    status: view.status ? GOOGLE_STATUS[view.status] : "Not connected",
+    issue: view.issue ?? undefined,
+  };
+}
+
+export async function disconnectGoogle(): Promise<void> {
+  await deleteGoogle().unwrap();
+}
+
