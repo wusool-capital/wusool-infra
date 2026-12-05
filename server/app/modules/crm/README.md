@@ -121,6 +121,10 @@ in the caller's transaction, after the public write:
 - A deal whose stage title is a status (On Hold, Passed, Lost, Failed) takes that status and
   keeps its last real stage: its current core stage, else the latest in `deal_stage_events`,
   else `lead`.
+- A deal naming both a buyer and a seller is a `/find-match` pairing (`CorePairDeal`), never a
+  mandate. `upsert_pair_deal` writes the seller as a counterparty on the buyer's buy-side
+  mandate, keyed by `attio_pair_deal_record_id`, and keeps `counterparty_status_history` in
+  step. The stage maps to a status (`counterparty_status`); Passed or Lost is `passed`.
 - A mandate's owner is its Deal Owner, or else the workspace member who created the deal
   in Attio (`CoreMandate.creator_attio_id`), decided on 4 Dec. With neither, it is skipped
   as `owner_missing`.

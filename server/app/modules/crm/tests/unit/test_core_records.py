@@ -1,7 +1,9 @@
 """The mirror's tally: outcomes per entity, and skips per reason."""
 
+import pytest
+
 from app.modules.crm import MirrorEntity, MirrorOutcome, MirrorTally, SkipCode, SkipReason
-from app.modules.crm.domain.core_records import parent_missing, ref_missing
+from app.modules.crm.domain.core_records import counterparty_status, parent_missing, ref_missing
 
 
 def test_skip_reason_renders_code_and_detail() -> None:
@@ -52,3 +54,22 @@ def test_tally_lines_are_sorted_and_carry_reason_text() -> None:
     assert lines[0].reason == "ref_missing:mandate_stages"
     assert lines[1].reason is None
     assert lines[0].count == 1
+
+
+@pytest.mark.parametrize(
+    ("stage", "status", "expected"),
+    [
+        ("qualified", "active", "not_contacted"),
+        ("engaged", "on_hold", "contacted"),
+        ("outreach", "active", "initial_conversations"),
+        ("non_binding_offers", "active", "loi"),
+        ("closing", "active", "bidding_offer"),
+        ("closed", "active", "closed"),
+        ("due_diligence", "passed", "passed"),
+        ("lead", "lost", "passed"),
+    ],
+)
+def test_a_pairing_stage_maps_to_how_far_the_target_got(
+    stage: str, status: str, expected: str
+) -> None:
+    assert counterparty_status(stage, status) == expected

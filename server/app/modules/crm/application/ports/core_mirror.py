@@ -14,6 +14,7 @@ from app.modules.crm.domain.core_records import (
     CoreMeeting,
     CoreNote,
     CoreOrganization,
+    CorePairDeal,
     CorePerson,
     CoreSellerRole,
     CoreUser,
@@ -56,7 +57,13 @@ class CoreMirrorPort(Protocol):
 
     async def upsert_mandate(self, mandate: CoreMandate) -> MirrorOutcome: ...
 
-    async def remove_mandate(self, attio_record_id: str) -> MirrorOutcome: ...
+    async def remove_mandate(self, attio_record_id: str) -> MirrorOutcome:
+        """Also removes the counterparty, if the deal is a buyer–seller pairing."""
+        ...
+
+    async def upsert_pair_deal(self, pair: CorePairDeal) -> MirrorOutcome:
+        """The pairing as a counterparty on the buyer's mandate; retires its old mandate row."""
+        ...
 
     async def upsert_note(self, note: CoreNote) -> MirrorOutcome: ...
 

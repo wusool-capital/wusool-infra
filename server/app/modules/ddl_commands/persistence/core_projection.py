@@ -32,6 +32,7 @@ from app.modules.crm import (
     CoreMirrorPort,
     CoreNote,
     CoreOrganization,
+    CorePairDeal,
     CorePerson,
     CoreSellerRole,
     CoreUser,
@@ -332,8 +333,19 @@ def deal_creator(record: AttioRecord) -> str | None:
     return created[0].get("referenced_actor_id")
 
 
-def project_mandate(params: DealParams) -> CoreMandate:
-    """A deal's client is its seller when it has one, otherwise its buyer."""
+def project_mandate(params: DealParams) -> CoreMandate | CorePairDeal:
+    """A deal's client is its seller when it has one, otherwise its buyer. A deal naming
+    both is a `/find-match` pairing, which core keeps as a counterparty."""
+    if params["seller_id"] is not None and params["buyer_id"] is not None:
+        return CorePairDeal(
+            attio_record_id=params["attio_id"],
+            buyer_attio_id=params["buyer_id"],
+            seller_attio_id=params["seller_id"],
+            stage_title=params["stage"],
+            status_title=params["deal_status"],
+            owner_attio_id=params["owner_attio_id"],
+            creator_attio_id=deal_creator(params["raw_attio"]),
+        )
     if params["seller_id"] is not None:
         side, client = "sell", params["seller_id"]
     elif params["buyer_id"] is not None:
@@ -384,6 +396,7 @@ type CoreRecord = (
     | CoreBuyerRole
     | CoreSellerRole
     | CoreMandate
+    | CorePairDeal
     | CoreNote
 )
 
@@ -402,6 +415,8 @@ async def write_core(mirror: CoreMirrorPort, record: CoreRecord) -> MirrorOutcom
         return await mirror.upsert_seller_role(record)
     if isinstance(record, CoreMandate):
         return await mirror.upsert_mandate(record)
+    if isinstance(record, CorePairDeal):
+        return await mirror.upsert_pair_deal(record)
     return await mirror.upsert_note(record)
 
 
