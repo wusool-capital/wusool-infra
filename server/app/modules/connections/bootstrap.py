@@ -2,6 +2,9 @@
 
 from functools import lru_cache
 
+import httpx
+
+from app.modules.auth import get_google_sign_in_settings
 from app.modules.connections.application.mailboxes import ConnectedMailboxes
 from app.modules.connections.application.service import ConnectionService
 from app.modules.connections.config import get_settings
@@ -9,7 +12,7 @@ from app.modules.connections.persistence.connection_store import PostgresConnect
 from app.modules.connections.persistence.database import get_sessionmaker
 from app.modules.connections.providers.google_oauth import GoogleOAuth
 from app.modules.connections.providers.secrets_vault import SecretsManagerVault
-from app.modules.google_workspace import CALENDAR_READONLY, GMAIL_READONLY
+from app.modules.google_workspace import CALENDAR_READONLY, GMAIL_READONLY, UserTokenSource
 
 
 def connect_enabled() -> bool:
@@ -38,3 +41,16 @@ def connection_service() -> ConnectionService:
 @lru_cache
 def connected_mailboxes() -> ConnectedMailboxes:
     return ConnectedMailboxes(PostgresConnectionStore(get_sessionmaker()), _vault())
+
+
+def user_token_source(http: httpx.AsyncClient) -> UserTokenSource | None:
+    """Access tokens from people's own grants, or None when the OAuth client isn't configured."""
+    google = get_google_sign_in_settings()
+    if not google.google_oauth_client_id or google.google_oauth_client_secret is None:
+        return None
+    return UserTokenSource(
+        google.google_oauth_client_id,
+        google.google_oauth_client_secret.get_secret_value(),
+        connected_mailboxes(),
+        http,
+    )

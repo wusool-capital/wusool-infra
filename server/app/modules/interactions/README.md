@@ -157,6 +157,15 @@ Once a day, after a pass, it purges interactions older than
 
 Turn it on in **one** environment only. It reads three real mailboxes.
 
+## Connected mailboxes
+
+With `GOOGLE_CONNECT_ENABLED` on, each pass also reads the mailbox of anyone who connected
+Gmail and Calendar in the Engine (`connections` module). Their first pass runs the usual
+12-month backfill; nothing extra is scheduled. Listed mailboxes use the person's own grant
+first and fall back to delegation. Connected-only mailboxes use their own grant alone, and a
+revoked grant marks the connection as needing attention. If the connections table can't be
+read, the listed mailboxes still sync. Strength and calibration count connected people as read.
+
 ## How a pass works
 
 For each mailbox, Gmail and Calendar are synced separately. Each source keeps
