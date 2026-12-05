@@ -18,6 +18,10 @@ Two tables, current values only (`app/models/benchmark_data.py`):
 - **`benchmark_rules`**: revenue bands (`kind = 'band'`) and metric weights
   (`kind = 'metric'`). Each kind fills its own columns; a CHECK enforces it.
 
+Their new home is `market.benchmark_peer_cuts` and `market.benchmark_rules` (engine 0024),
+which hold a copy of every row with the same id. This module still reads and writes the
+public tables until its cutover, so edits made before then must be copied again.
+
 Both have a uuid `id`, `created_at`/`created_by` and `updated_at`/`updated_by`.
 `updated_by` is the editor's Slack user id (`seed` for the loaded dataset), which is
 unique and can later be matched to a user. `updated_by_name` is the name they had

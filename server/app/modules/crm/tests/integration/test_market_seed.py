@@ -80,3 +80,15 @@ async def test_the_attio_sectors_keep_their_codes(db_session: AsyncSession) -> N
         text("SELECT code FROM ref.sectors WHERE label = 'Asset Management'")
     )
     assert code.scalar_one() == "asset_management"
+
+
+@pytest.mark.parametrize("table", ["benchmark_peer_cuts", "benchmark_rules"])
+async def test_the_benchmark_data_is_copied_whole(db_session: AsyncSession, table: str) -> None:
+    # Engine 0024: every public row moves, keeping its id and its editor's Slack id.
+    missing = await db_session.execute(
+        text(
+            f"SELECT count(*) FROM public.{table} p LEFT JOIN market.{table} m "  # noqa: S608
+            "ON m.id = p.id AND m.updated_by_slack_id = p.updated_by WHERE m.id IS NULL"
+        )
+    )
+    assert missing.scalar_one() == 0
