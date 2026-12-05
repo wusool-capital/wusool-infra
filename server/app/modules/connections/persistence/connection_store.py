@@ -40,7 +40,7 @@ class PostgresConnectionStore:
     def __init__(self, sessionmaker: async_sessionmaker[AsyncSession]) -> None:
         self._sessionmaker = sessionmaker
 
-    async def _one(self, sql: str, **params: object) -> Connection | None:
+    async def _one(self, sql: str, **params: UUID | str) -> Connection | None:
         async with self._sessionmaker() as session:
             row = (await session.execute(text(sql), params)).mappings().first()
         return _Row.model_validate(dict(row)).to_domain() if row else None

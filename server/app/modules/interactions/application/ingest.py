@@ -154,7 +154,8 @@ class IngestService:
             # The static list must keep syncing when the connections table is unreachable.
             logger.exception("interactions_connected_mailboxes_failed")
             return self._config.mailboxes
-        return (*self._config.mailboxes, *(m for m in extra if m not in self._config.mailboxes))
+        known = {m.lower() for m in self._config.mailboxes}
+        return (*self._config.mailboxes, *(m for m in extra if m.lower() not in known))
 
     async def purge_expired(self) -> int:
         cutoff = months_before(self._clock(), self._config.retention_months)
