@@ -4,9 +4,10 @@ Reads only. Nothing here writes to Attio.
 """
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 from app.modules.google_workspace import (
     CalendarEvent,
@@ -14,8 +15,10 @@ from app.modules.google_workspace import (
     CursorExpired,
     MailMessage,
     MailSourcePort,
+    NotConnected,
 )
 from app.modules.interactions.application.mapping import email_to_item, event_to_item
+from app.modules.interactions.application.ports.comms_links import CommsLinksPort
 from app.modules.interactions.application.ports.interaction_store import (
     AddressLink,
     InteractionStorePort,
@@ -30,6 +33,9 @@ from app.modules.interactions.domain.linking import Ambiguity, resolve_link, sha
 from app.modules.interactions.domain.windows import months_before
 
 logger = logging.getLogger(__name__)
+
+# Addresses of people who connected their own account, read on top of the static list.
+ConnectedMailboxes = Callable[[], Awaitable[tuple[str, ...]]]
 
 # Used only when Google issues no sync token: re-read this much recent calendar each pass.
 _RECENT_CALENDAR_WINDOW = timedelta(days=7)
@@ -67,7 +73,11 @@ class IngestService:
         config: IngestConfig,
         clock: Callable[[], datetime] = _utc_now,
         reviews: ReviewStorePort | None = None,
+        connected: ConnectedMailboxes | None = None,
+        comms: CommsLinksPort | None = None,
     ) -> None:
+        self._comms = comms
+        self._connected = connected
         self._reviews = reviews
         self._store = store
         self._directory = directory
@@ -79,13 +89,17 @@ class IngestService:
     async def run_pass(self) -> PassReport:
         written = 0
         failures: list[str] = []
-        for mailbox in self._config.mailboxes:
+        await self._ensure_comms()
+        for mailbox in await self._mailboxes():
             for source, sync in (
                 (Source.GMAIL, self._sync_gmail),
                 (Source.CALENDAR, self._sync_calendar),
             ):
                 try:
                     written += await sync(mailbox)
+                except NotConnected:
+                    # Disconnected: paused, not failed. The saved position fills the gap later.
+                    logger.info("interactions_mailbox_paused mailbox=%s source=%s", mailbox, source)
                 except Exception:
                     # One failing mailbox must not stop the others; the next pass retries it.
                     logger.exception(
@@ -109,6 +123,39 @@ class IngestService:
             len(report.failures),
         )
         return report
+
+    async def _ensure_comms(self) -> None:
+        if self._comms is None:
+            return
+        try:
+            skipped = await self._comms.ensure(self._config.mailboxes)
+        except Exception:
+            # Filing under comms is optional; mail must keep flowing into the old tables.
+            logger.exception("interactions_comms_ensure_failed")
+            return
+        if skipped:
+            logger.warning("interactions_comms_no_user mailboxes=%s", ",".join(skipped))
+
+    async def _connection_id(self, mailbox: str) -> UUID | None:
+        if self._comms is None:
+            return None
+        try:
+            return await self._comms.connection_id(mailbox)
+        except Exception:
+            logger.exception("interactions_comms_lookup_failed mailbox=%s", mailbox)
+            return None
+
+    async def _mailboxes(self) -> tuple[str, ...]:
+        if self._connected is None:
+            return self._config.mailboxes
+        try:
+            extra = await self._connected()
+        except Exception:
+            # The static list must keep syncing when the connections table is unreachable.
+            logger.exception("interactions_connected_mailboxes_failed")
+            return self._config.mailboxes
+        known = {m.lower() for m in self._config.mailboxes}
+        return (*self._config.mailboxes, *(m for m in extra if m.lower() not in known))
 
     async def purge_expired(self) -> int:
         cutoff = months_before(self._clock(), self._config.retention_months)
@@ -298,7 +345,9 @@ class IngestService:
 
     async def _start(self, mailbox: str, source: Source, cursor: str | None) -> SyncCursor:
         first = SyncCursor(mailbox, source, cursor, None, None, None)
-        await self._store.save_page(PageBatch(mailbox, source, (), (), first))
+        await self._store.save_page(
+            PageBatch(mailbox, source, (), (), first, await self._connection_id(mailbox))
+        )
         saved = await self._store.read_cursor(mailbox, source)
         if saved is None:
             raise RuntimeError(f"sync cursor for {mailbox} {source} was not saved")
@@ -312,7 +361,10 @@ class IngestService:
         cancelled: tuple[str, ...],
         cursor: SyncCursor | None,
     ) -> int:
-        return await self._store.save_page(PageBatch(mailbox, source, items, cancelled, cursor))
+        batch = PageBatch(
+            mailbox, source, items, cancelled, cursor, await self._connection_id(mailbox)
+        )
+        return await self._store.save_page(batch)
 
     async def _link_participants(self) -> tuple[int, int, int]:
         addresses = await self._store.unlinked_addresses(self._config.internal_domains)

@@ -32,6 +32,9 @@ logger = logging.getLogger(__name__)
 # Maps a team address to its Attio workspace member id.
 MemberIds = Callable[[], Awaitable[Mapping[str, str]]]
 
+# Folded addresses read right now; replaces the config list when people connect accounts.
+ReadMailboxes = Callable[[], Awaitable[frozenset[str]]]
+
 _SCORE_PLACES = 4
 # A score decays a little every round, so only a move of 1% (at least 0.05) is worth a write.
 _MIN_MOVE = Decimal("0.05")
@@ -77,7 +80,9 @@ class AttioWriteService:
         config: AttioWriteConfig,
         clock: Callable[[], datetime],
         deals: DealPartiesPort | None = None,
+        read_mailboxes: ReadMailboxes | None = None,
     ) -> None:
+        self._read_mailboxes = read_mailboxes
         self._deals = deals
         self._reader = reader
         self._sent = sent
@@ -89,7 +94,8 @@ class AttioWriteService:
 
     async def run_round(self) -> WriteReport:
         members = await self._member_ids()
-        read_ids = frozenset(members[m] for m in self._config.read_mailboxes if m in members)
+        read = await self._read_mailboxes() if self._read_mailboxes else self._config.read_mailboxes
+        read_ids = frozenset(members[m] for m in read if m in members)
         report = WriteReport(dry_run=self._config.dry_run)
         touched: dict[AttioObject, Mapping[str, tuple[Touch, ...]]] = {}
         for obj, touches_of in (

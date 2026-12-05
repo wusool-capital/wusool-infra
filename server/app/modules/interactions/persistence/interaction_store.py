@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models import Interaction, InteractionParticipant, MailboxSyncCursor
+from app.modules.crm import core_dual_write_enabled
 from app.modules.interactions.application.ports.interaction_store import (
     AddressLink,
     NewInteraction,
@@ -18,6 +19,7 @@ from app.modules.interactions.application.ports.interaction_store import (
     SyncCursor,
 )
 from app.modules.interactions.domain.model import Channel
+from app.modules.interactions.persistence.comms_mirror import mirror_page
 
 _UNIQUE_SOURCE = "uq_interactions_mailbox_source"
 
@@ -59,6 +61,8 @@ class SqlAlchemyInteractionStore:
                 )
             if batch.cursor is not None:
                 await self._write_cursor(session, batch.cursor)
+            if batch.connection_id is not None and core_dual_write_enabled():
+                await mirror_page(session, batch, batch.connection_id)
         return written
 
     async def unlinked_addresses(self, internal_domains: tuple[str, ...]) -> tuple[str, ...]:

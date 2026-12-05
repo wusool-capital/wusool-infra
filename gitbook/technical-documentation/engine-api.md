@@ -18,6 +18,11 @@ The pages themselves are in [Wusool Engine frontend](engine-frontend.md).
   403. There are no roles yet, so every active team member can use the Engine. A
   permission a route needs is logged when missing, but not yet refused.
 * Until `ENGINE_SESSION_SECRET` is set, `/api/v1` answers 503.
+* `connections` serves `/api/v1/connections/google`. `GET` shows whether the signed-in person
+  connected Gmail and Calendar, and `DELETE` disconnects and revokes the grant. The hidden
+  `/google/start` and `/google/callback` routes run Google's consent screen and return to
+  `/profile?google=<result>`. They answer 503 `connect_disabled` until `GOOGLE_CONNECT_ENABLED`
+  is on. The callback refuses a different Google account and a grant missing either scope.
 * `crm` serves `/api/v1/buyer-roles`, `/api/v1/seller-roles`, and the organization and
   person look-ups at `/api/v1/organizations` and `/api/v1/people`. Adding a buyer or
   seller uses the same Attio-first write as Slack's `/add-buyer` and `/add-seller`.

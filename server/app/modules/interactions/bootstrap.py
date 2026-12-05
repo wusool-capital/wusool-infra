@@ -7,21 +7,32 @@ the instance that is meant to read the mailboxes turns it on.
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
+from uuid import UUID
 
 import httpx
 from pydantic import ValidationError
 
 from app.modules.attio import attio_is_test, get_attio_client, list_workspace_members
+from app.modules.connections import (
+    connect_enabled,
+    connected_mailboxes,
+    delegated_connections,
+    user_token_source,
+)
+from app.modules.crm import core_dual_write_enabled
 from app.modules.google_workspace import (
     CALENDAR_READONLY,
     GMAIL_READONLY,
     CalendarClient,
     DelegatedTokenSource,
+    FallbackTokenSource,
     GmailClient,
+    ServiceAccountKey,
+    TokenSource,
 )
 from app.modules.google_workspace import get_settings as get_google_settings
 from app.modules.interactions.application.attio_seed import AttioSeedService, SeedReport
@@ -59,6 +70,7 @@ from app.modules.interactions.providers.attio_creator import AttioRecordCreator
 from app.modules.interactions.providers.attio_seed_source import AttioSeedSource
 from app.modules.interactions.providers.attio_writer import AttioRecordWriter
 from app.modules.interactions.providers.slack_digest import SlackDigestPoster
+from app.modules.interactions.providers.token_routing import RoutedTokenSource
 from app.modules.notifications import SlackWebClientNotifier, get_slack_client
 
 logger = logging.getLogger(__name__)
@@ -225,20 +237,43 @@ async def run_interactions_forever() -> None:
         logger.exception("interactions_stopped: could not start or keep running")
 
 
+def _token_source(
+    listed: Sequence[str], delegated: TokenSource | None, own: TokenSource | None
+) -> TokenSource | None:
+    """Listed mailboxes try their own grant, then delegation if still on; others only theirs."""
+    if own is None:
+        return delegated
+    if delegated is None:
+        return RoutedTokenSource(listed, own, own)
+    return RoutedTokenSource(listed, FallbackTokenSource(own, delegated), own)
+
+
+class _CommsLinks:
+    """Adapts the connections module to the ingest service's `CommsLinksPort`."""
+
+    async def ensure(self, mailboxes: Sequence[str]) -> tuple[str, ...]:
+        return await delegated_connections().ensure(mailboxes)
+
+    async def connection_id(self, mailbox: str) -> UUID | None:
+        return await connected_mailboxes().connection_id(mailbox)
+
+
 async def _start() -> None:
     settings = get_settings()
     if not settings.interactions_enabled:
         logger.info("interactions_disabled: set INTERACTIONS_ENABLED=true to start the loop")
         return
-    try:
-        key = get_google_settings().service_account_key()
-    except ValidationError:
-        # The message is deliberately generic: the error text must never carry key material.
-        logger.error("interactions_not_started: GOOGLE_SERVICE_ACCOUNT_JSON is not valid")
-        return
-    if key is None:
-        logger.error("interactions_not_started: GOOGLE_SERVICE_ACCOUNT_JSON is not set")
-        return
+    key: ServiceAccountKey | None = None
+    if settings.interactions_use_delegation:
+        try:
+            key = get_google_settings().service_account_key()
+        except ValidationError:
+            # The message is deliberately generic: the error text must never carry key material.
+            logger.error("interactions_not_started: GOOGLE_SERVICE_ACCOUNT_JSON is not valid")
+            return
+        if key is None:
+            logger.error("interactions_not_started: GOOGLE_SERVICE_ACCOUNT_JSON is not set")
+            return
 
     sessionmaker = get_sessionmaker()
     engine = get_engine()
@@ -250,12 +285,24 @@ async def _start() -> None:
         next_window_days=settings.interactions_next_window_days,
     )
     async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT_S) as http:
-        try:
-            tokens = DelegatedTokenSource(key, http, (GMAIL_READONLY, CALENDAR_READONLY))
-        except ValueError:
-            # Generic on purpose, like the check above: never echo anything from the key.
-            logger.error("interactions_not_started: the service-account private key can't be read")
+        delegated: DelegatedTokenSource | None = None
+        if key is not None:
+            try:
+                delegated = DelegatedTokenSource(key, http, (GMAIL_READONLY, CALENDAR_READONLY))
+            except ValueError:
+                # Generic on purpose, like the check above: never echo anything from the key.
+                logger.error(
+                    "interactions_not_started: the service-account private key can't be read"
+                )
+                return
+        own = user_token_source(http) if connect_enabled() else None
+        tokens = _token_source(settings.mailboxes, delegated, own)
+        if tokens is None:
+            logger.error("interactions_not_started: delegation is off and connecting is not set up")
             return
+        connected: Callable[[], Awaitable[tuple[str, ...]]] | None = (
+            connected_mailboxes().mailboxes if own is not None else None
+        )
         service = IngestService(
             SqlAlchemyInteractionStore(sessionmaker),
             SqlAlchemyRecordDirectory(sessionmaker),
@@ -263,6 +310,8 @@ async def _start() -> None:
             CalendarClient(http, tokens),
             config,
             reviews=SqlAlchemyReviewStore(sessionmaker),
+            connected=connected,
+            comms=_CommsLinks() if core_dual_write_enabled() else None,
         )
         async with _attio_write_runner() as attio_write, _auto_create_runner() as auto_create:
             await run_loop(
@@ -318,6 +367,7 @@ async def _attio_write_runner() -> AsyncIterator[WriteRunner | None]:
                 ),
                 _utc_now,
                 SqlAlchemyDealParties(sessionmaker),
+                read_mailboxes=lambda: _read_mailbox_set(internal),
             )
             logger.info(
                 "interactions_attio_write_enabled mode=%s deal_rollup=%s",
@@ -385,13 +435,25 @@ async def _auto_create_runner() -> AsyncIterator[AutoCreateRunner | None]:
         yield service
 
 
+async def _read_mailbox_set(internal: tuple[str, ...]) -> frozenset[str]:
+    """Folded addresses read now: the static list plus anyone who connected their account."""
+    mailboxes = get_settings().mailboxes
+    if connect_enabled():
+        try:
+            mailboxes = (*mailboxes, *await connected_mailboxes().mailboxes())
+        except Exception:
+            # Strength for the static mailboxes must still be written without the table.
+            logger.exception("interactions_connected_mailboxes_failed")
+    return frozenset(team_member_of(m, internal) for m in mailboxes)
+
+
 async def run_strength_calibration() -> CalibrationReport:
     """One read-only comparison of our labels with Attio's. Writes nothing anywhere."""
     settings = get_settings()
     sessionmaker = get_sessionmaker()
     internal = settings.internal_domains
     config = CalibrationConfig(
-        read_mailboxes=frozenset(team_member_of(m, internal) for m in settings.mailboxes),
+        read_mailboxes=await _read_mailbox_set(internal),
         internal_domains=internal,
         rules=settings.scoring_rules(),
     )

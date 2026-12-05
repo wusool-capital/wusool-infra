@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from typing import Protocol
+from uuid import UUID
 
 from app.modules.interactions.domain.model import Channel, Direction, Role
 
@@ -64,6 +65,8 @@ class PageBatch:
     cancelled_source_ids: tuple[str, ...]
     # None leaves the saved cursor as it is.
     cursor: SyncCursor | None
+    # The `comms` connection to file the page under too; None writes the old tables only.
+    connection_id: UUID | None = None
 
 
 @dataclass(frozen=True)

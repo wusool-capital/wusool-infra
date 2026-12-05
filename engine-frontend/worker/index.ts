@@ -2,7 +2,7 @@
 
 // Visitors without a valid session cookie get the sign-in page and nothing else.
 
-import { SESSION_COOKIE, SIGN_IN_COOKIE, cookieValue, hasSession } from "./session.ts";
+import { CONNECT_COOKIE, SESSION_COOKIE, SIGN_IN_COOKIE, cookieValue, hasSession } from "./session.ts";
 import { SIGNED_OUT_PATH, SIGNED_OUT_REASONS, SIGN_IN_FILES, SIGN_IN_PATH, safeNext, signInPage } from "./sign-in-page.ts";
 
 type Env = {
@@ -15,7 +15,7 @@ type Env = {
 
 const API_PREFIX = "/api/v1/";
 const LOGIN_PATH = "/api/v1/auth/google/login";
-const FORWARDED_COOKIES = [SESSION_COOKIE, SIGN_IN_COOKIE];
+const FORWARDED_COOKIES = [SESSION_COOKIE, SIGN_IN_COOKIE, CONNECT_COOKIE];
 
 function forwardedCookies(request: Request): string | null {
   const header = request.headers.get("cookie");
