@@ -19,6 +19,23 @@ const API_PREFIX = "/api/v1/";
 const LOGIN_PATH = "/api/v1/auth/google/login";
 const FORWARDED_COOKIES = [SESSION_COOKIE, SIGN_IN_COOKIE];
 
+// Fixed text per reason, so nothing from the URL is ever echoed into the page.
+const SIGNED_OUT_REASONS: Record<string, string> = {
+  signed_out: "You are signed out.",
+  unknown_user: "This email is not a Wusool team member. Ask an admin to add it in Attio.",
+  denied: "Google sign-in was cancelled.",
+  expired: "The sign-in took too long. Try again.",
+  failed: "Google could not confirm this account. Use your Wusool Google account.",
+};
+
+function signedOutPage(reason: string): Response {
+  const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wusool Engine</title>
+<body style="font:14px Inter,system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;color:#000523">
+<main style="max-width:360px;padding:24px"><h1 style="font-size:22px;margin:0 0 12px">Wusool Engine</h1>
+<p>${SIGNED_OUT_REASONS[reason]}</p><p><a href="/" style="color:#000523">Sign in again</a></p></main></body>`;
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+}
+
 function forwardedCookies(request: Request): string | null {
   const header = request.headers.get("cookie");
   const kept = FORWARDED_COOKIES.flatMap((name) => {
@@ -41,6 +58,11 @@ export default {
       else proxied.headers.set("cookie", cookies);
       // The sign-in answers with redirects and cookies for the browser, so the Worker must not follow them.
       return fetch(proxied, { redirect: "manual" });
+    }
+    // Open on purpose: a refused person has no session, and the app files are behind it.
+    const reason = url.searchParams.get("reason") ?? "";
+    if (env.GOOGLE_SIGN_IN === "true" && url.pathname === "/signed-out" && reason in SIGNED_OUT_REASONS) {
+      return signedOutPage(reason);
     }
     // Without the secret every cookie looks invalid and sign-in would loop forever.
     if (env.GOOGLE_SIGN_IN === "true" && !env.SESSION_SECRET) {

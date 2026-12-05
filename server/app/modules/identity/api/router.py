@@ -13,6 +13,7 @@ from app.modules.identity.api.dependencies import (
     require,
 )
 from app.modules.identity.api.schemas import LogoutView, MeView, ProfilePatch
+from app.modules.identity.api.sign_in import SIGNED_OUT
 from app.modules.identity.api.sign_in import router as sign_in_router
 from app.modules.identity.domain.permissions import Permission
 from app.modules.identity.domain.profile import Access, CoreProfile
@@ -114,4 +115,4 @@ async def log_out(
         return LogoutView(logout_url=LOGOUT_PATH)
     # A Google session has no Access logout page to visit; the cookie is the sign-in.
     response.delete_cookie(SESSION_COOKIE, path="/")
-    return LogoutView(logout_url="/")
+    return LogoutView(logout_url=f"{SIGNED_OUT}?reason=signed_out")
