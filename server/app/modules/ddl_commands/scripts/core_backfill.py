@@ -50,7 +50,7 @@ from app.modules.crm import (
 )
 from app.modules.ddl_commands.config import get_settings
 from app.modules.ddl_commands.persistence import attio_sync as upsert
-from app.modules.ddl_commands.persistence.attio_sync_types import SellerRoleParams
+from app.modules.ddl_commands.persistence.attio_sync_types import NoteParams, SellerRoleParams
 from app.modules.ddl_commands.persistence.core_projection import (
     project_buyer_role,
     project_mandate,
@@ -347,10 +347,22 @@ async def _write_mandate(mirror: CoreMirrorPort, row: SourceRow) -> MirrorOutcom
     return await write_core(mirror, project_mandate(upsert._deal_params(row.raw)))
 
 
+def _note_params(row: SourceRow) -> tuple[NoteParams, list[str]]:
+    """A note's params; without note_created_at, Attio's own record creation time stands in."""
+    params = upsert._note_params(row.raw)
+    if params["created_at"] is not None:
+        return params, []
+    created = cast(dict[str, str], row.raw).get("created_at")
+    if not created:
+        return params, []
+    noted_at = datetime.fromisoformat(created.replace("Z", "+00:00"))
+    return {**params, "created_at": noted_at}, ["inferred_value:noted_at=record_created_at"]
+
+
 async def _write_note(mirror: CoreMirrorPort, row: SourceRow) -> MirrorOutcome:
     if row.note is not None:
         return await write_core(mirror, row.note)
-    return await write_core(mirror, project_note(upsert._note_params(row.raw)))
+    return await write_core(mirror, project_note(_note_params(row)[0]))
 
 
 async def _remove_note(mirror: CoreMirrorPort, key: str) -> MirrorOutcome:
@@ -551,6 +563,9 @@ async def _move_row(
     if spec.name == "seller_roles":
         # The role still moves; only the out-of-range fields are left empty and listed.
         for reason in _seller_params(row)[1]:
+            _unplace(result, spec.name, row.key, reason)
+    if spec.name == "notes" and row.note is None:
+        for reason in _note_params(row)[1]:
             _unplace(result, spec.name, row.key, reason)
     if spec.freshness_sql is not None:
         synced = (
