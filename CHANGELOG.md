@@ -12,6 +12,7 @@ for current production evidence and open handover items.
 
 ### Added
 
+- The market tables hold the valuation tool's data (engine 0023, AZM-179). That is 983 comparable deals, 126 VC rounds, 268 listed comps and 123 valuation rules. Each row is verified and cited to its place in the file. The file's 225 sectors join the reference sectors. The tool still reads its file until the cutover.
 - Every remaining public column now has a home in `core` (engine 0022). The interactions engine writes its connection strength score to the core interaction stats too. A buyer role's deals introduced and converted reach `core.buyer_roles`. The raw-input log takes a `backfill` source for the AZM-184 backfill.
 - The audit log names who made an edit in Attio. A workspace member's change is recorded as that person; API-token and system changes still show as Attio. Email and domain changes are recorded on their person or organization, and `core.users` keeps field history (engine 0021).
 - Two material cards for mandates, Deal memo and Buyer universe, so the backfill can carry Attio's deal memo and buyer universe flags (engine 0020).
