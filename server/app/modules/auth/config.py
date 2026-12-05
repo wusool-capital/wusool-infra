@@ -48,18 +48,3 @@ class GoogleSignInSettings(SecretsManagerSettings):
 @lru_cache
 def get_google_sign_in_settings() -> GoogleSignInSettings:
     return GoogleSignInSettings()
-
-
-class AccessSettings(SecretsManagerSettings):
-    """Cloudflare Access in front of the Engine. Unset leaves the Engine API off."""
-
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
-
-    # Bare host, e.g. `wusoolcapital.cloudflareaccess.com`.
-    cf_access_team_domain: str | None = None
-    cf_access_engine_aud: str | None = None
-
-
-@lru_cache
-def get_access_settings() -> AccessSettings:
-    return AccessSettings()

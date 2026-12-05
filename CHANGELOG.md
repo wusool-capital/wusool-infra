@@ -14,6 +14,7 @@ for current production evidence and open handover items.
 
 - The AZM-184 backfill script copies the public Attio mirror into core: users, organizations, people, buyer and seller roles, mandates and notes. It reuses the dual-write mirror, so it writes the same rows as the webhook. Report mode rolls everything back and lists every row that would not fit. Write mode is rerun-safe, stops on a database error and never overwrites newer webhook data.
 
+- The Engine has a sign-in page at `/sign-in`. A navy panel shows a dotted globe with deal arcs leaving Dubai. The "Sign in with Google" button returns people to the page they asked for. A refused sign-in or a sign-out shows the same page with its reason. While the app loads after sign-in, the grey page shows the animated navy Wusool Capital logo in place of the plain "Loading…" text.
 - Every old table now has its home in the new schemas (engine 0025). These are the kept tables (tool runs, command runs, matching, discovery, enrichment and feedback), re-keyed to core. They also include the late tables from the go-live plan: Attio sent values, auto-create keys, interaction review items and Scribe's user notes. They start empty: the AZM-184 backfill copies the rows.
 - The GCC SME Benchmark's peer cuts and rules have their new home, `market.benchmark_peer_cuts` and `market.benchmark_rules` (engine 0024). Every row is copied with its id and its editor's Slack id. The benchmark tools still use the public tables until their cutover.
 - The market tables hold the valuation tool's data (engine 0023, AZM-179). That is 983 comparable deals, 126 VC rounds, 268 listed comps and 123 valuation rules. Each row is verified and cited to its place in the file. The file's 225 sectors join the reference sectors. The tool still reads its file until the cutover.
@@ -25,11 +26,15 @@ for current production evidence and open handover items.
 
 ### Changed
 
-- engine-dev no longer uses Cloudflare Access. Its Access app is removed, and Sign in with Google is the only gate there (AZM-187). The live Engine still uses Access.
+- The Engine's Firm nav link Reports is now Studio, and it opens the production Sanity Studio (`wusool-capital.sanity.studio`) in a new tab. Before, it opened Sanity's project list.
+- Cloudflare Access is gone from the Engine. Sign in with Google is the only gate on engine-dev and the live Engine (AZM-187). The Toolkit ignores the Access header and the Worker always checks the session cookie. The Terraform Access resources and the deploy-switch repository variables are removed.
+- engine-dev no longer uses Cloudflare Access. Its Access app is removed, and Sign in with Google is the only gate there (AZM-187). The live Engine followed once its Access app was removed.
 - A deal whose Attio stage is a status (On Hold, Passed, Lost or Failed) now reaches `core`. It takes the status that title names and keeps its last real stage from the stage history, or Lead when it has none. The dual write skipped these deals before.
 
 ### Fixed
 
+- The Engine profile page's Log out now ends the session. Before, it only opened the signed-out page, so the person stayed signed in.
+- Sign-in can no longer send someone to another site through a crafted return address. A tab or newline in it (`/%09/evil.com`) passed the check, and browsers drop those characters, so the address became `//evil.com`. The Toolkit and the Engine's Worker now refuse such addresses and open Home instead.
 - Every material card now has its statuses in the reference data. Without them no card could be saved, not even as Not started. Agreements move from drafted to sent and signed, documents from drafted to approved, and the data room goes live.
 - Sign in with Google for the Engine (AZM-187), next to Cloudflare Access. The Toolkit verifies the Google ID token (Workspace domain, verified email), sets a signed `engine_session` cookie, and checks the person on every request. Off until `GOOGLE_OAUTH_CLIENT_ID` and `ENGINE_SESSION_SECRET` are set.
 - The Worker can keep signed-out visitors off the app files (`GOOGLE_SIGN_IN=true` plus the `SESSION_SECRET` Worker secret). The `engine-frontend` stack has `dev_access_enabled` and `prod_access_enabled` flags to remove each Access app at cutover.

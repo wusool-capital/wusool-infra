@@ -52,7 +52,6 @@ def parts(monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, _Users]:
     )
     monkeypatch.setattr(session, "get_google_sign_in_settings", lambda: settings)
     monkeypatch.setattr(google_identity, "get_google_sign_in_settings", lambda: settings)
-    monkeypatch.setattr(dependencies, "access_configured", lambda: False)
     return TestClient(app, base_url="http://engine.test", follow_redirects=False), reader
 
 
@@ -213,8 +212,17 @@ def test_logout_clears_the_session(parts, monkeypatch: pytest.MonkeyPatch) -> No
     assert client.get("/api/v1/me").status_code == 401
 
 
-@pytest.mark.parametrize("target", ["/\evil.example.com", "/api"])
-def test_backslash_and_bare_api_return_paths_are_refused(
+@pytest.mark.parametrize(
+    "target",
+    [
+        "/\evil.example.com",
+        "/api",
+        "/\t/evil.example.com",
+        "/\n/evil.example.com",
+        "/\x7f/evil.example.com",
+    ],
+)
+def test_backslash_control_and_bare_api_return_paths_are_refused(
     parts, monkeypatch: pytest.MonkeyPatch, target: str
 ) -> None:
     client, _ = parts

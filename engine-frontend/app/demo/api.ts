@@ -95,9 +95,9 @@ export async function getCurrentUser() {
   return structuredClone(db.users.find((user) => user.id === CURRENT_USER_ID)!);
 }
 
-// Demo data has no session to end, so the browser just goes back to the start.
+// Demo data has no session to end, so the browser just shows the sign-in page.
 export async function logOut(): Promise<string> {
-  return "/";
+  return "/signed-out";
 }
 
 export async function getHome(userId: UserId): Promise<HomeData> {

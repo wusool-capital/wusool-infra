@@ -99,10 +99,8 @@ Escalate any plan that proposes replacing RDS, changing state, or deleting resou
 
 `account`, `peering`, `scribe-updates`, `skills-feed`, `assets`, and
 `engine-frontend` span environments, so no deploy applies them. An operator plans and applies them from their stack
-folders after review. Apply `engine-frontend` before the first engine deploy,
-then set the repository variable `ENGINE_ACCESS_APPLIED` to `true`. Apply
-`assets` again after changing a bulk-upload field, so its templates match. The live
-Engine has its own variable, `ENGINE_PROD_ACCESS_APPLIED`.
+folders after review. Apply `engine-frontend` before the first engine deploy.
+Apply `assets` again after changing a bulk-upload field, so its templates match.
 
 ## Release the Engine
 
