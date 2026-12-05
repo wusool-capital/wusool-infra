@@ -24,8 +24,8 @@ export type NavGroup = { label: string; items: NavItem[] };
 
 export const GITBOOK_URL = "https://wusool-capital.gitbook.io/docs/vttVgqrltuEtLAJkX7dL";
 // Reports are written and published in Sanity, which already runs the website (decided 9 Nov 2026).
-// Placeholder until the direct Studio address is known: the manage page lists the projects.
-export const SANITY_STUDIO_URL = "https://www.sanity.io/manage";
+// The production Studio; wusoolcapital.com/studio redirects to the same address.
+export const SANITY_STUDIO_URL = "https://wusool-capital.sanity.studio/";
 
 export const navGroups: NavGroup[] = [
   {
@@ -51,7 +51,7 @@ export const navGroups: NavGroup[] = [
       { label: "Scorecards", icon: Target, path: "/scorecards", title: "Scorecards", summary: "Weekly scorecards with history and averages. Add people and companies met." },
       { label: "Referral partners", icon: Handshake, path: "/partners", title: "Referral partners", summary: "Partners, terms and referral links, and the leads each partner referred." },
       { label: "Engine optimization", icon: Gauge, path: "/optimization", title: "Engine optimization", summary: "Bottlenecks, drop-offs, and which outreach works and which does not." },
-      { label: "Reports", icon: Newspaper, path: SANITY_STUDIO_URL, title: "Reports", summary: "Insights and reports, written and published in Sanity.", external: true },
+      { label: "Studio", icon: Newspaper, path: SANITY_STUDIO_URL, title: "Studio", summary: "Sanity Studio, where insights and reports are written and published.", external: true },
     ],
   },
   {
