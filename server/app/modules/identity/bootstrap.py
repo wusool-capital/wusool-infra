@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.modules.identity.application.ports.idempotency import IdempotencyPort
 from app.modules.identity.application.ports.profiles import ProfileWriterPort
 from app.modules.identity.application.service import IdentityService
+from app.modules.identity.config import get_settings
 from app.modules.identity.persistence.database import get_sessionmaker
 from app.modules.identity.persistence.idempotency_repository import (
     PostgresIdempotencyRepository,
@@ -28,7 +29,8 @@ def identity_sessionmaker() -> async_sessionmaker[AsyncSession]:
 def identity_service() -> IdentityService:
     sessionmaker = get_sessionmaker()
     return IdentityService(
-        PostgresUsersRepository(sessionmaker), PostgresProfilesReader(sessionmaker)
+        PostgresUsersRepository(sessionmaker, get_settings().email_domains),
+        PostgresProfilesReader(sessionmaker),
     )
 
 

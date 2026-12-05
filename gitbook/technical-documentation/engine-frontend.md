@@ -17,15 +17,19 @@ production Toolkit, so its edits change the real CRM.
    `engine-frontend/build/client`, and the Worker serves them: `wusool-engine-dev` for dev and
    `wusool-engine-prod` for the live Engine. A path that is not a file returns `index.html`,
    so reloads work.
-2. Cloudflare Access sits in front of the hostname. A visitor enters an
+2. Sign in with Google is the target gate. When the Worker's `GOOGLE_SIGN_IN` variable is
+   `true`, a visitor without a valid `engine_session` cookie goes to the Toolkit's Google login
+   before any file is served. The Worker checks the cookie with its `SESSION_SECRET`, which must
+   equal the Toolkit's `ENGINE_SESSION_SECRET`. It answers 503 if the secret is missing.
+3. Until that flag is on, Cloudflare Access is the gate. A visitor enters an
    `@wusoolcapital.com` or `@dopaminecap.com` address, Access emails a one-time
    code, and the sign-in lasts 24 hours. Other addresses get no code. The Toolkit
    then needs the same address on an active Attio member.
-3. A small Worker script serves the app and forwards `/api/v1/*` to the Toolkit
+4. A small Worker script serves the app and forwards `/api/v1/*` to the Toolkit
    from the server side. The browser only talks to the Engine hostname, so there
    is no CORS and no cross-site cookie. The Worker's `TOOLKIT_ORIGIN` variable
    in `wrangler.jsonc` names the Toolkit.
-4. The custom hostname is the only public address. The `workers.dev` address
+5. The custom hostname is the only public address. The `workers.dev` address
    and Worker preview URLs are switched off in `engine-frontend/wrangler.jsonc`,
    because Access does not cover them.
 
