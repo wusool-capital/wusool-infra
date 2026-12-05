@@ -805,3 +805,27 @@ async def test_an_ambiguous_advisor_and_a_non_usd_retainer_are_listed(
             d=keys["deal"],
         )
         assert team == 0
+
+
+async def test_a_fractional_fee_becomes_a_percent_and_is_listed(
+    db_sessionmaker: async_sessionmaker[AsyncSession],
+) -> None:
+    async with db_sessionmaker() as session:
+        keys = await _seed_mandate_details(session)
+        await session.execute(
+            text("UPDATE deals SET fee = 0.03 WHERE attio_id = :d"), {"d": keys["deal"]}
+        )
+        await session.commit()
+        result = await _run_areas(session, "write", str(uuid.uuid4()), ("engagement_terms",))
+        assert (keys["deal"], "inferred_value:fee_from_fraction=0.03") in {
+            (u.key, u.reason) for u in result.unplaced
+        }
+        assert (
+            await _count(
+                session,
+                "SELECT count(*) FROM docs.engagement_terms t JOIN core.mandates m "
+                "ON m.id = t.mandate_id WHERE m.attio_record_id = :d AND t.fee_pct = 3",
+                d=keys["deal"],
+            )
+            == 1
+        )

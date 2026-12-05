@@ -575,6 +575,9 @@ _RETAINER = (
     "'USD') = 'USD' THEN (d.retainer_amount ->> 'amount')::numeric END"
 )
 
+# Attio fees are percents (3, 5), but one deal holds 0.03: a value under 1 is a fraction.
+_FEE_PCT = "CASE WHEN d.fee > 0 AND d.fee < 1 THEN d.fee * 100 ELSE d.fee END"
+
 ENGAGEMENT_TERMS = CopySpec(
     name="engagement_terms",
     skipped=(
@@ -584,14 +587,16 @@ ENGAGEMENT_TERMS = CopySpec(
         "AND (d.fee > 100 OR d.fee < 0 OR m.side = 'sell') "
         "UNION ALL SELECT d.attio_id, 'invalid_value:retainer_currency' FROM public.deals d "
         "WHERE d.retainer_amount IS NOT NULL "
-        "AND COALESCE(d.retainer_amount ->> 'currency', 'USD') <> 'USD'"
+        "AND COALESCE(d.retainer_amount ->> 'currency', 'USD') <> 'USD' "
+        "UNION ALL SELECT d.attio_id, 'inferred_value:fee_from_fraction=' || d.fee "
+        "FROM public.deals d WHERE d.fee > 0 AND d.fee < 1"
     ),
     statements=(
         _counted(
             "INSERT INTO docs.engagement_terms (mandate_id, agreement_type, fee_pct, "
             "retainer_usd) "
             "SELECT m.id, CASE m.side WHEN 'buy' THEN 'buy_side' ELSE 'structured' END, "
-            f"d.fee, {_RETAINER} {_DEAL_MANDATE}"
+            f"{_FEE_PCT}, {_RETAINER} {_DEAL_MANDATE}"
             "WHERE (d.fee IS NOT NULL OR d.retainer_amount IS NOT NULL) "
             "AND (d.fee IS NULL OR d.fee BETWEEN 0 AND 100) "
             "ON CONFLICT (mandate_id) DO NOTHING"
