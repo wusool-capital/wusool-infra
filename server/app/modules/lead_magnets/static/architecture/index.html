@@ -5265,7 +5265,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </g>
         <g data-graph-role="automatic-crossover" style="--step:2">
           <path data-graph-role="automatic-crossover-underlay" d="M 480 112 L 612 112 Q 620 112 620 120 L 620 220" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="engine" data-edge-to="toolkit" data-edge-label="Access-token proxy" data-edge-key="2" data-composition-points="480,112;620,112;620,220" data-composition-crossover="halo" d="M 480 112 L 612 112 Q 620 112 620 120 L 620 220" class="a-emphasis" data-animate="edge" style="--step:2" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+          <path data-edge-from="engine" data-edge-to="toolkit" data-edge-label="Session-cookie proxy" data-edge-key="2" data-composition-points="480,112;620,112;620,220" data-composition-crossover="halo" d="M 480 112 L 612 112 Q 620 112 620 120 L 620 220" class="a-emphasis" data-animate="edge" style="--step:2" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:3">
           <path data-graph-role="automatic-crossover-underlay" d="M 260 78 L 276 78 Q 284 78 284 86 L 284 188 Q 284 196 292 196 L 612 196 Q 620 196 620 204 L 620 220" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
@@ -5369,8 +5369,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <text data-detail="context" x="150" y="192" class="t-muted" font-size="9" text-anchor="middle">find-match at /app</text>
         </g>
 
-        <g id="node-engine" data-node-id="engine" data-node-label="Advisors (Engine)" tabindex="0" role="button" aria-label="Focus Advisors (Engine), Cloudflare Worker + Access, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="Cloudflare Worker + Access" data-node-context="Architecture component">
-          <title>Advisors (Engine) · Cloudflare Worker + Access · Architecture component</title>
+        <g id="node-engine" data-node-id="engine" data-node-label="Advisors (Engine)" tabindex="0" role="button" aria-label="Focus Advisors (Engine), Cloudflare Worker + Google sign-in, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="Cloudflare Worker + Google sign-in" data-node-context="Architecture component">
+          <title>Advisors (Engine) · Cloudflare Worker + Google sign-in · Architecture component</title>
           <rect x="300" y="84" width="180" height="56" rx="8" class="c-mask"/>
           <rect x="300" y="84" width="180" height="56" rx="8" class="c-external" data-animate="node" style="--step:2" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(306 90) scale(0.6875)">
@@ -5378,7 +5378,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>
           <text data-node-label="" data-detail-anchor="" x="390" y="110" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Advisors (Engine)</text>
-        <text data-detail="context" x="390" y="126" class="t-muted" font-size="9" text-anchor="middle">Cloudflare Worker + Access</text>
+        <text data-detail="context" x="390" y="126" class="t-muted" font-size="8.4" text-anchor="middle">Cloudflare Worker + Google sign-in</text>
         </g>
 
         <g id="node-claude" data-node-id="claude" data-node-label="Claude (Wusool MCP)" tabindex="0" role="button" aria-label="Focus Claude (Wusool MCP), find · add · edit · bulk import · benchmark data, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="find · add · edit · bulk import · benchmark data" data-node-context="Architecture component">
@@ -5578,9 +5578,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <rect x="339.4" y="152" width="101.2" height="14" rx="3" class="c-mask"/>
           <text x="390" y="162" class="t-edge-emphasis" font-size="8" text-anchor="middle">HTTPS /app + /api/*</text>
         </g>
-        <g data-detail="context" data-edge-from="engine" data-edge-to="toolkit" data-edge-label="Access-token proxy" data-edge-key="2">
-          <rect x="499.8" y="90" width="96.39999999999999" height="14" rx="3" class="c-mask"/>
-          <text x="548" y="100" class="t-edge-emphasis" font-size="8" text-anchor="middle">Access-token proxy</text>
+        <g data-detail="context" data-edge-from="engine" data-edge-to="toolkit" data-edge-label="Session-cookie proxy" data-edge-key="2">
+          <rect x="495" y="90" width="106" height="14" rx="3" class="c-mask"/>
+          <text x="548" y="100" class="t-edge-emphasis" font-size="8" text-anchor="middle">Session-cookie proxy</text>
         </g>
         <g data-detail="context" data-edge-from="claude" data-edge-to="toolkit" data-edge-label="HTTPS /mcp (OAuth, Slack sign-in)" data-edge-key="3">
           <rect x="305.8" y="52" width="168.4" height="14" rx="3" class="c-mask"/>
@@ -5855,7 +5855,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3>One Toolkit process</h3>
         </div>
         <ul>
-          <li>Serves Slack, the web find-match app, the Engine&#39;s Buyers and Sellers pages (behind Cloudflare Access), the Claude MCP connector, Scribe, the lead tools, and Attio and Sanity webhooks</li>
+          <li>Serves Slack, the web find-match app, the Engine&#39;s Buyers and Sellers pages (behind Google sign-in), the Claude MCP connector, Scribe, the lead tools, and Attio and Sanity webhooks</li>
           <li>Renders and gates reports, prints each report PDF once at publish</li>
           <li>Reads Jules&#39;s and Ramzy&#39;s Gmail and Calendar metadata into PostgreSQL and writes last interaction and connection strength to Attio and creates new contacts from email and rolls interactions up to Deals (the interactions loop, on in production only)</li>
         </ul>
@@ -5869,6 +5869,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <ul>
           <li>Attio is the CRM of record and is written first</li>
           <li>PostgreSQL mirrors it via webhook and nightly resync</li>
+          <li>With the dual write on, each Attio change also fills the core schema in the same transaction, and every write is logged as an audit event; a nightly gap report checks core against the public tables</li>
           <li>Interaction metadata (headers and subjects, never bodies) is kept 12 months; the engine writes the computed fields to Attio first, then records them in PostgreSQL</li>
           <li>The benchmark peer dataset lives only in PostgreSQL; advisors edit it from Claude and the public benchmark scores against it</li>
         </ul>
