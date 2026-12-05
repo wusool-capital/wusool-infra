@@ -21,10 +21,11 @@ production Toolkit, so its edits change the real CRM.
    `true`, a visitor without a valid `engine_session` cookie goes to the Toolkit's Google login
    before any file is served. The Worker checks the cookie with its `SESSION_SECRET`, which must
    equal the Toolkit's `ENGINE_SESSION_SECRET`. It answers 503 if the secret is missing.
+   engine-dev uses Google sign-in alone: its Access app is removed.
    The Sign out button beside the person's name calls `POST /api/v1/auth/logout`, which clears
    the cookie, then opens the signed-out page. Where Access is still the gate, it opens
    Access's logout page instead.
-3. Until that flag is on, Cloudflare Access is the gate. A visitor enters an
+3. The live Engine still uses Cloudflare Access until its Google sign-in is on. A visitor enters an
    `@wusoolcapital.com` or `@dopaminecap.com` address, Access emails a one-time
    code, and the sign-in lasts 24 hours. Other addresses get no code. The Toolkit
    then needs the same address on an active Attio member.
@@ -54,7 +55,8 @@ The API behind these pages, including sign-in and the error codes, is in
   from Any to $1B+. The URL keeps the range in millions of dollars, such as `checkSize=0.2-5`.
 * Counts, filter options and the team list come with the first page of a list.
   "Show more" pages carry rows only.
-* A removed person can keep an Access session for up to 24 hours.
+* On the live Engine, a removed person can keep an Access session for up to 24 hours. On engine-dev,
+  a suspended person is locked out on the next request.
 
 ## How it deploys
 
@@ -62,8 +64,9 @@ The API behind these pages, including sign-in and the error codes, is in
   Toolkit's Engine modules run `Engine quality (required)`. It runs typecheck, a
   check that the generated API client matches the Toolkit's OpenAPI spec, and build.
 * **Merging to `dev`** runs `deploy-engine.yml` with `VITE_DATA=live`: checks,
-  build, `wrangler deploy`, then a check that the hostname and `/api/v1/me`
-  both answer with an Access sign-in redirect. The run fails if either does not.
+  build, `wrangler deploy`, then a gate check. The hostname must redirect to a
+  sign-in, Access or Google. `/api/v1/me` must answer with an Access redirect or a 401.
+  The run fails if either is open.
   Local work and tests use `VITE_DATA=demo`, the default.
 * **Merging to `prod`** runs the same workflow for the live Engine, with
   `wrangler deploy --env production`, the `engine-prod` GitHub environment and the
@@ -82,6 +85,8 @@ policy they share, and the deploy role. It is applied by hand, with a Cloudflare
 API token that can edit Access applications and policies, before the first
 deploy of each environment. See
 [Deployment and rollback](../operations-and-handover/deployment-and-rollback.md).
+
+Each Access app can be switched off with `dev_access_enabled` or `prod_access_enabled`. Dev is off.
 
 ## Limits
 
