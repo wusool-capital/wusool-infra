@@ -1,0 +1,466 @@
+"""The backfill's plain table copies: public tables the dual write does not cover.
+
+Each copy is one `INSERT ... SELECT` that re-keys Attio ids to core uuids and Slack ids
+to `core.users` (keeping the Slack id), and keeps the public row's id or a fixed key, so
+a rerun inserts nothing. A `skipped` query lists every row the copy cannot place, with
+its reason, before the insert runs. None of these tables carries the audit trigger.
+"""
+
+from dataclasses import dataclass
+
+# Re-keying fragments: a public reference resolved to its core row, or NULL.
+_ORG = "(SELECT id FROM core.organizations WHERE attio_record_id = {0})"
+_PERSON = "(SELECT id FROM core.people WHERE attio_record_id = {0})"
+_MANDATE = "(SELECT id FROM core.mandates WHERE attio_record_id = {0})"
+_SLACK_USER = "(SELECT id FROM core.users WHERE slack_user_id = {0})"
+_SELLER = (
+    "(SELECT c.id FROM public.seller_roles p JOIN core.seller_roles c "
+    "ON c.attio_entry_id = p.legacy_entry_id WHERE p.id = {0})"
+)
+_BUYER = (
+    "(SELECT c.id FROM public.buyer_roles p JOIN core.buyer_roles c "
+    "ON c.attio_entry_id = p.legacy_entry_id WHERE p.id = {0})"
+)
+
+
+def _counted(insert: str) -> str:
+    """Wraps an INSERT so the copy reports how many rows it added."""
+    return f"WITH ins AS ({insert} RETURNING 1) SELECT count(*) FROM ins"
+
+
+@dataclass(frozen=True, kw_only=True)
+class CopySpec:
+    """One public table's copy: what it cannot place, then the statements that move it."""
+
+    name: str
+    skipped: str | None
+    statements: tuple[str, ...]
+
+
+TOOL_RUNS = CopySpec(
+    name="tool_runs",
+    skipped=None,
+    statements=(
+        _counted(
+            "INSERT INTO intake.tool_runs (id, tool, status, idempotency_key, started_at, "
+            "finished_at, attempt_count, error, payload, organization_id, person_id, "
+            "seller_role_id, buyer_role_id, buyer_role_ids, created_at) "
+            "SELECT t.id, t.tool, t.status, t.idempotency_key, t.started_at, t.finished_at, "
+            "t.attempt_count, t.error, t.payload, "
+            f"{_ORG.format('t.organization_attio_id')}, {_PERSON.format('t.person_attio_id')}, "
+            f"{_SELLER.format('t.seller_role_id')}, {_BUYER.format('t.buyer_role_id')}, "
+            "COALESCE((SELECT array_agg(c.id) FROM core.buyer_roles c "
+            "WHERE c.attio_entry_id = ANY (t.buyer_role_entry_ids)), '{}'), t.created_at "
+            "FROM public.tool_runs t ON CONFLICT (id) DO NOTHING"
+        ),
+    ),
+)
+
+COMMAND_RUNS = CopySpec(
+    name="command_runs",
+    skipped=None,
+    statements=(
+        _counted(
+            "INSERT INTO audit.command_runs (id, command, invoked_via, requested_by, "
+            "requested_by_slack_id, status, organization_id, seller_role_id, buyer_role_id, "
+            "landed, changed_fields, error, started_at, finished_at, created_at) "
+            "SELECT r.id, r.command, r.invoked_via, "
+            f"{_SLACK_USER.format('r.requested_by')}, r.requested_by, r.status, "
+            f"{_ORG.format('r.org_attio_id')}, {_SELLER.format('r.seller_role_id')}, "
+            f"{_BUYER.format('r.buyer_role_id')}, r.landed, r.changed_fields, r.error, "
+            "r.started_at, r.finished_at, r.created_at "
+            "FROM public.command_runs r ON CONFLICT (id) DO NOTHING"
+        ),
+    ),
+)
+
+MATCH_SCORES = CopySpec(
+    name="match_scores",
+    skipped=(
+        "SELECT s.id::text, 'parent_missing:organization' FROM public.match_scores s "
+        f"WHERE {_ORG.format('s.buyer_attio_id')} IS NULL "
+        f"OR {_ORG.format('s.seller_attio_id')} IS NULL"
+    ),
+    statements=(
+        _counted(
+            "INSERT INTO intake.match_scores (id, buyer_organization_id, "
+            "seller_organization_id, score, dims, reasoning, citations, generated_at, "
+            "created_at) "
+            f"SELECT s.id, {_ORG.format('s.buyer_attio_id')}, "
+            f"{_ORG.format('s.seller_attio_id')}, s.score, s.dims, s.reasoning, s.citations, "
+            "s.generated_at, s.created_at FROM public.match_scores s "
+            f"WHERE {_ORG.format('s.buyer_attio_id')} IS NOT NULL "
+            f"AND {_ORG.format('s.seller_attio_id')} IS NOT NULL "
+            "ON CONFLICT (id) DO NOTHING"
+        ),
+    ),
+)
+
+MATCH_RESULTS = CopySpec(
+    name="match_results",
+    skipped=(
+        "SELECT r.id::text, CASE WHEN "
+        f"{_ORG.format('r.buyer_attio_id')} IS NULL THEN 'parent_missing:organization' "
+        "ELSE 'parent_missing:buyer_role' END FROM public.match_results r "
+        f"WHERE {_ORG.format('r.buyer_attio_id')} IS NULL "
+        f"OR {_BUYER.format('r.buyer_role_id')} IS NULL"
+    ),
+    statements=(
+        _counted(
+            "INSERT INTO intake.match_results (id, run_id, buyer_organization_id, "
+            "buyer_role_id, rank, seller_organization_id, seller_role_id, mandate_id, "
+            "match_score_id, match_score, data_confidence, why_chosen_over_alternatives, "
+            "recommended_pitch, risks_and_gaps, status, approved_by, approved_by_slack_id, "
+            "decision, decided_at, decision_notes, requested_by, requested_by_slack_id, "
+            "model_version, requirement_profile_version, requirement_profile, "
+            "candidates_considered, candidates_filtered, filters_skipped, vector_queries, "
+            "final_candidate_ids, execution_duration_ms, errors, started_at, completed_at, "
+            "metadata, created_at) "
+            f"SELECT r.id, r.run_id, {_ORG.format('r.buyer_attio_id')}, "
+            f"{_BUYER.format('r.buyer_role_id')}, r.rank, {_ORG.format('r.seller_attio_id')}, "
+            f"{_SELLER.format('r.seller_role_id')}, {_MANDATE.format('r.deal_attio_id')}, "
+            "(SELECT s.id FROM intake.match_scores s WHERE s.id = r.match_score_id), "
+            "r.match_score, r.data_confidence, r.why_chosen_over_alternatives, "
+            "r.recommended_pitch, r.risks_and_gaps, r.status, "
+            f"{_SLACK_USER.format('r.approved_by')}, r.approved_by, r.decision, r.decided_at, "
+            f"r.decision_notes, {_SLACK_USER.format('r.requested_by')}, r.requested_by, "
+            "r.model_version, r.requirement_profile_version, r.requirement_profile, "
+            "r.candidates_considered, r.candidates_filtered, r.filters_skipped, "
+            "r.vector_queries, r.final_candidate_ids, r.execution_duration_ms, r.errors, "
+            "r.started_at, r.completed_at, r.metadata, r.created_at "
+            "FROM public.match_results r "
+            f"WHERE {_ORG.format('r.buyer_attio_id')} IS NOT NULL "
+            f"AND {_BUYER.format('r.buyer_role_id')} IS NOT NULL "
+            "ON CONFLICT (id) DO NOTHING"
+        ),
+    ),
+)
+
+DISCOVERY_REVIEWS = CopySpec(
+    name="discovery_reviews",
+    skipped=None,
+    statements=(
+        _counted(
+            "INSERT INTO intake.discovery_reviews (place_id, organization_id, org_name, draft, "
+            "flagged_at, posted_at) "
+            "SELECT d.place_id, (SELECT id FROM core.organizations "
+            "WHERE source_place_id = d.place_id), d.org_name, d.draft, d.flagged_at, "
+            "d.posted_at FROM public.discovery_reviews d ON CONFLICT (place_id) DO NOTHING"
+        ),
+    ),
+)
+
+
+def _evidence_statements(table: str, prefix: str) -> tuple[str, str]:
+    """The raw input and whole-row evidence each kept enrichment row must cite."""
+    body = "convert_to(row_to_json(t)::text, 'UTF8')"
+    raw = _counted(
+        "INSERT INTO audit.raw_inputs (source, external_id, received_at, content_type, body, "
+        "sha256) "
+        f"SELECT 'backfill', '{prefix}:' || t.id, t.created_at, 'application/json', {body}, "
+        f"encode(sha256({body}), 'hex') FROM public.{table} t "
+        "ON CONFLICT (source, external_id) DO NOTHING"
+    )
+    evidence = _counted(
+        "INSERT INTO audit.evidence (raw_input_id, locator_kind, captured_at, cited_by) "
+        "SELECT r.id, 'whole', r.received_at, 'system' FROM audit.raw_inputs r "
+        f"WHERE r.source = 'backfill' AND r.external_id LIKE '{prefix}:%' "
+        "AND NOT EXISTS (SELECT 1 FROM audit.evidence e WHERE e.raw_input_id = r.id)"
+    )
+    return raw, evidence
+
+
+def _evidence_for(prefix: str, row_id: str) -> str:
+    return (
+        "(SELECT e.id FROM audit.raw_inputs r JOIN audit.evidence e ON e.raw_input_id = r.id "
+        f"WHERE r.source = 'backfill' AND r.external_id = '{prefix}:' || {row_id} LIMIT 1)"
+    )
+
+
+LINKEDIN_SCANS = CopySpec(
+    name="linkedin_scans",
+    skipped=(
+        "SELECT s.id::text, 'parent_missing:organization' FROM public.linkedin_scans s "
+        f"WHERE {_ORG.format('s.org_attio_id')} IS NULL"
+    ),
+    statements=(
+        *_evidence_statements("linkedin_scans", "linkedin_scan"),
+        _counted(
+            "INSERT INTO intake.linkedin_scans (id, organization_id, seller_role_id, "
+            "buyer_role_id, requested_by, requested_by_slack_id, status, error, posts_found, "
+            "job_changes_found, contacts_scanned, contacts_without_linkedin, started_at, "
+            "finished_at, evidence_id, created_at) "
+            f"SELECT s.id, {_ORG.format('s.org_attio_id')}, {_SELLER.format('s.seller_role_id')}, "
+            f"{_BUYER.format('s.buyer_role_id')}, {_SLACK_USER.format('s.requested_by')}, "
+            "s.requested_by, s.status, s.error, s.posts_found, s.job_changes_found, "
+            "s.contacts_scanned, s.contacts_without_linkedin, s.started_at, s.finished_at, "
+            f"{_evidence_for('linkedin_scan', 's.id')}, s.created_at "
+            f"FROM public.linkedin_scans s WHERE {_ORG.format('s.org_attio_id')} IS NOT NULL "
+            "ON CONFLICT (id) DO NOTHING"
+        ),
+    ),
+)
+
+_SIGNAL_SOURCES = "('transcript', 'news', 'linkedin', 'jobs')"
+_MEETING_FOR = (
+    "(SELECT cm.id FROM public.meetings pm JOIN comms.meetings cm "
+    "ON cm.install_id = COALESCE(pm.install_id, 'legacy') "
+    "AND cm.local_recording_id = COALESCE(pm.local_recording_id, pm.id::text) "
+    "WHERE pm.id = {0})"
+)
+
+SIGNALS = CopySpec(
+    name="signals",
+    skipped=(
+        "SELECT s.id::text, CASE WHEN "
+        f"{_ORG.format('s.org_attio_id')} IS NULL THEN 'parent_missing:organization' "
+        "ELSE 'invalid_value:source' END FROM public.signals s "
+        f"WHERE {_ORG.format('s.org_attio_id')} IS NULL "
+        f"OR s.source NOT IN {_SIGNAL_SOURCES}"
+    ),
+    statements=(
+        *_evidence_statements("signals", "signal"),
+        _counted(
+            "INSERT INTO intake.signals (id, organization_id, source, payload, ts, rank, "
+            "source_cite, external_id, tool_run_id, meeting_id, linkedin_scan_id, "
+            "evidence_id, created_at) "
+            f"SELECT s.id, {_ORG.format('s.org_attio_id')}, s.source, s.payload, s.ts, s.rank, "
+            "s.source_cite, s.external_id, "
+            "(SELECT t.id FROM intake.tool_runs t WHERE t.id = s.tool_run_id), "
+            f"{_MEETING_FOR.format('s.meeting_id')}, "
+            "(SELECT l.id FROM intake.linkedin_scans l WHERE l.id = s.linkedin_scan_id), "
+            f"{_evidence_for('signal', 's.id')}, s.created_at FROM public.signals s "
+            f"WHERE {_ORG.format('s.org_attio_id')} IS NOT NULL "
+            f"AND s.source IN {_SIGNAL_SOURCES} ON CONFLICT (id) DO NOTHING"
+        ),
+    ),
+)
+
+FEEDBACK_SUBMISSIONS = CopySpec(
+    name="feedback_submissions",
+    skipped=None,
+    statements=(
+        _counted(
+            "INSERT INTO comms.feedback_submissions (id, category, message, contact, "
+            "install_id, app_version, platform, email_sent, email_sent_at, created_at) "
+            "SELECT id, category, message, contact, install_id, app_version, platform, "
+            "email_sent, email_sent_at, created_at FROM public.feedback_submissions "
+            "ON CONFLICT (id) DO NOTHING"
+        ),
+    ),
+)
+
+ATTIO_SENT_VALUES = CopySpec(
+    name="attio_sent_values",
+    skipped=None,
+    statements=(
+        _counted(
+            "INSERT INTO audit.attio_sent_values (id, object, record_attio_id, field, value, "
+            "baseline, created_at, updated_at) "
+            "SELECT id, object, record_attio_id, field, value, baseline, created_at, "
+            "updated_at FROM public.attio_sent_values ON CONFLICT DO NOTHING"
+        ),
+    ),
+)
+
+AUTO_CREATE_KEYS = CopySpec(
+    name="auto_create_keys",
+    skipped=None,
+    statements=(
+        _counted(
+            "INSERT INTO audit.auto_create_keys (id, kind, key, record_attio_id, created_at) "
+            "SELECT id, kind, key, record_attio_id, created_at FROM public.auto_create_keys "
+            "ON CONFLICT DO NOTHING"
+        ),
+    ),
+)
+
+INTERACTION_REVIEW_ITEMS = CopySpec(
+    name="interaction_review_items",
+    skipped=None,
+    statements=(
+        _counted(
+            "INSERT INTO comms.interaction_review_items (id, kind, value, subject, "
+            "record_attio_ids, status, notified_at, created_at, updated_at) "
+            "SELECT id, kind, value, subject, record_attio_ids, status, notified_at, "
+            "created_at, updated_at FROM public.interaction_review_items "
+            "ON CONFLICT (id) DO NOTHING"
+        ),
+    ),
+)
+
+ATTIO_SYNC_STATE = CopySpec(
+    name="attio_sync_state",
+    skipped=None,
+    statements=(
+        _counted(
+            "INSERT INTO audit.attio_sync_state (stream, cursor, last_success_at) "
+            "SELECT sync_name, last_cursor, last_synced_at FROM public.attio_sync_state "
+            "ON CONFLICT (stream) DO NOTHING"
+        ),
+    ),
+)
+
+ATTIO_RAW_EVENTS = CopySpec(
+    name="attio_raw_events",
+    skipped=None,
+    statements=(
+        _counted(
+            "INSERT INTO audit.raw_inputs (source, external_id, received_at, content_type, "
+            "body, sha256) "
+            "SELECT 'backfill', 'attio_event:' || e.id, e.received_at, 'application/json', "
+            "convert_to(e.payload::text, 'UTF8'), "
+            "encode(sha256(convert_to(e.payload::text, 'UTF8')), 'hex') "
+            "FROM public.attio_raw_events e ON CONFLICT (source, external_id) DO NOTHING"
+        ),
+    ),
+)
+
+_MEETING_STATUS = "CASE m.status WHEN 'completed' THEN 'published' ELSE m.status END"
+_MEETING_EXTRAS = (
+    "jsonb_build_object('audio_ref', m.audio_ref, 'participants', m.participants, "
+    "'metadata', m.metadata, 'org_name_raw', m.org_name_raw, 'meeting_type', m.meeting_type, "
+    "'source', m.source, 'summary_json', m.summary_json, 'created_by_ref', m.created_by_ref, "
+    "'scribe_meeting_id', m.scribe_meeting_id, 'removed_at', m.removed_at)"
+)
+
+MEETINGS = CopySpec(
+    name="meetings",
+    skipped=None,
+    statements=(
+        _counted(
+            "INSERT INTO audit.raw_inputs (source, external_id, received_at, content_type, "
+            "body, sha256) "
+            f"SELECT 'backfill', 'scribe:' || m.id, m.created_at, 'application/json', "
+            f"convert_to({_MEETING_EXTRAS}::text, 'UTF8'), "
+            f"encode(sha256(convert_to({_MEETING_EXTRAS}::text, 'UTF8')), 'hex') "
+            "FROM public.meetings m ON CONFLICT (source, external_id) DO NOTHING"
+        ),
+        _counted(
+            "INSERT INTO comms.meetings (install_id, local_recording_id, title, occurred_at, "
+            "duration_seconds, counterparty_role, organization_id, status, "
+            "summary_started_at, gist, attio_note_record_id, raw_input_id, user_notes, "
+            "created_at) "
+            "SELECT COALESCE(m.install_id, 'legacy'), COALESCE(m.local_recording_id, m.id::text), "
+            "m.title, m.occurred_at, m.duration_s, "
+            "COALESCE(m.primary_role::text, m.counterparty_role::text), "
+            f"{_ORG.format('m.org_id')}, {_MEETING_STATUS}, m.summary_started_at, m.summary, "
+            "(SELECT n.attio_id FROM public.notes n WHERE n.id = m.note_id), "
+            "(SELECT r.id FROM audit.raw_inputs r WHERE r.source = 'backfill' "
+            "AND r.external_id = 'scribe:' || m.id), m.user_notes, m.created_at "
+            "FROM public.meetings m ON CONFLICT (install_id, local_recording_id) DO NOTHING"
+        ),
+        _counted(
+            "INSERT INTO comms.meeting_transcripts (meeting_id, transcript) "
+            f"SELECT {_MEETING_FOR.format('m.id')}, m.transcript FROM public.meetings m "
+            "WHERE m.transcript IS NOT NULL ON CONFLICT (meeting_id) DO NOTHING"
+        ),
+    ),
+)
+
+_EVENT_TYPE = (
+    "CASE WHEN a.event_type ~ '^[a-z_]+\\.[a-z_]+$' THEN a.event_type "
+    "ELSE 'legacy.' || regexp_replace(lower(a.event_type), '[^a-z_]', '_', 'g') END"
+)
+_ACTOR_USER = "(SELECT id FROM core.users WHERE attio_workspace_member_id = a.actor_attio_id)"
+_EVENT_SOURCES = (
+    "('engine', 'slack', 'mcp', 'attio', 'gmail', 'calendar', 'scribe', 'vantagekit', "
+    "'drive', 'system')"
+)
+_SUBJECT_ORG = (
+    f"COALESCE({_ORG.format('a.subject_attio_id')}, "
+    "(SELECT organization_id FROM core.buyer_roles WHERE attio_entry_id = a.subject_attio_id), "
+    "(SELECT organization_id FROM core.seller_roles WHERE attio_entry_id = a.subject_attio_id))"
+)
+
+ACTIVITIES = CopySpec(
+    name="activities",
+    skipped=None,
+    statements=(
+        _counted(
+            "INSERT INTO audit.events (occurred_at, event_type, actor_kind, actor_user_id, "
+            "mandate_id, organization_id, person_id, source, summary, idempotency_key, detail) "
+            f"SELECT a.ts, {_EVENT_TYPE}, "
+            f"CASE WHEN {_ACTOR_USER} IS NOT NULL THEN 'user' "
+            "WHEN a.actor_type LIKE 'attio%' THEN 'attio' "
+            f"ELSE 'system' END, {_ACTOR_USER}, {_MANDATE.format('a.subject_attio_id')}, "
+            f"{_SUBJECT_ORG}, {_PERSON.format('a.subject_attio_id')}, "
+            f"CASE WHEN a.source IN {_EVENT_SOURCES} THEN a.source ELSE 'system' END, "
+            "a.event_type || ' on ' || a.subject_type, 'backfill:activity:' || a.id, "
+            "jsonb_build_object('legacy_activity', jsonb_build_object('event_type', a.event_type, "
+            "'subject_type', a.subject_type, 'subject_attio_id', a.subject_attio_id, "
+            "'subject_uuid', a.subject_uuid, 'actor_type', a.actor_type, 'actor_ref', "
+            "a.actor_ref, 'actor_attio_id', a.actor_attio_id, 'source', a.source, 'channel', "
+            "a.channel, 'direction', a.direction, 'outcome', a.outcome, 'payload', a.payload, "
+            "'tool_run_id', a.tool_run_id, 'ledger_type', a.ledger_type, 'ledger_id', "
+            "a.ledger_id, 'idempotency_key', a.idempotency_key)) "
+            "FROM public.activities a ON CONFLICT (idempotency_key) DO NOTHING"
+        ),
+    ),
+)
+
+# Stage titles: a status-only title keeps the stage before it, else lead, as #543 does.
+_STAGE_ROWS = (
+    "WITH ev AS (SELECT e.id, e.ts, m.id AS mandate_id, map.stage_code, map.status_code "
+    "FROM public.deal_stage_events e "
+    "JOIN core.mandates m ON m.attio_record_id = e.deal_attio_id "
+    "LEFT JOIN ref.attio_stage_map map ON map.attio_stage_title = e.to_stage "
+    "WHERE NOT EXISTS (SELECT 1 FROM core.mandate_stage_history h "
+    "WHERE h.mandate_id = m.id)), "
+    "grp AS (SELECT ev.*, count(stage_code) OVER (PARTITION BY mandate_id ORDER BY ts, id) "
+    "AS g FROM ev), "
+    "filled AS (SELECT grp.*, first_value(stage_code) OVER (PARTITION BY mandate_id, g "
+    "ORDER BY ts, id) AS stage_filled FROM grp) "
+)
+
+DEAL_STAGE_EVENTS = CopySpec(
+    name="deal_stage_events",
+    skipped=(
+        "SELECT e.id::text, CASE WHEN m.id IS NULL THEN 'parent_missing:mandate' "
+        "ELSE 'history_exists' END FROM public.deal_stage_events e "
+        "LEFT JOIN core.mandates m ON m.attio_record_id = e.deal_attio_id "
+        "WHERE m.id IS NULL OR EXISTS (SELECT 1 FROM core.mandate_stage_history h "
+        "WHERE h.mandate_id = m.id AND h.source <> 'backfill')"
+    ),
+    statements=(
+        _counted(
+            "INSERT INTO audit.events (occurred_at, event_type, actor_kind, mandate_id, source, "
+            "summary, idempotency_key, detail) "
+            "SELECT e.ts, 'mandate.stage_changed', 'system', m.id, 'system', "
+            "'Stage ' || COALESCE(e.from_stage, '(none)') || ' to ' || e.to_stage, "
+            "'backfill:deal_stage_event:' || e.id, "
+            "jsonb_build_object('legacy_stage_event', jsonb_build_object('from_stage', "
+            "e.from_stage, 'to_stage', e.to_stage, 'source', e.source)) "
+            "FROM public.deal_stage_events e "
+            "JOIN core.mandates m ON m.attio_record_id = e.deal_attio_id "
+            "ON CONFLICT (idempotency_key) DO NOTHING"
+        ),
+        _counted(
+            "INSERT INTO core.mandate_stage_history (mandate_id, stage_code, status_code, "
+            "entered_at, left_at, source) "
+            f"{_STAGE_ROWS}"
+            "SELECT mandate_id, COALESCE(stage_filled, 'lead'), COALESCE(status_code, 'active'), "
+            "ts, lead(ts) OVER (PARTITION BY mandate_id ORDER BY ts, id), 'backfill' FROM filled"
+        ),
+    ),
+)
+
+# Dependency order: meetings before signals, tool runs and scans before signals.
+COPIES: tuple[CopySpec, ...] = (
+    TOOL_RUNS,
+    COMMAND_RUNS,
+    MATCH_SCORES,
+    MATCH_RESULTS,
+    DISCOVERY_REVIEWS,
+    MEETINGS,
+    LINKEDIN_SCANS,
+    SIGNALS,
+    FEEDBACK_SUBMISSIONS,
+    ATTIO_SENT_VALUES,
+    AUTO_CREATE_KEYS,
+    INTERACTION_REVIEW_ITEMS,
+    ATTIO_SYNC_STATE,
+    ATTIO_RAW_EVENTS,
+    ACTIVITIES,
+    DEAL_STAGE_EVENTS,
+)
