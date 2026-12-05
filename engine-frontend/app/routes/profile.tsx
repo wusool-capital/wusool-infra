@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Link } from "react-router";
 import { Drawer } from "../components/ui/drawer";
 import { EmptyState } from "../components/ui/empty-state";
 import { LabelItem as Item } from "../components/ui/record-parts";
-import { useRouteAction } from "../components/ui/toast";
+import { useNotice, useRouteAction } from "../components/ui/toast";
+import { logOut } from "../api";
 import { connect, disconnect, getProfile, updateProfile } from "../demo/api";
 import type { ConnectionStatus, Profile as ProfileFields, ProfileData } from "../demo/types";
 import { count, formatWhen } from "../lib/format";
@@ -35,6 +35,8 @@ export default function Profile({ loaderData: data }: Route.ComponentProps) {
   const act = useRouteAction("/profile");
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const setNotice = useNotice();
   const { profile, user } = data;
   const rows = [...data.connections].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
   const countOf = (status: ConnectionStatus) => data.connections.filter((row) => row.status === status).length;
@@ -57,9 +59,23 @@ export default function Profile({ loaderData: data }: Route.ComponentProps) {
               <button type="button" className="button button--small button--quiet" onClick={() => setEditing(true)}>
                 Edit
               </button>
-              <Link className="button button--small button--quiet" to="/signed-out">
+              {/* Ends the session first; a plain link to the signed-out page left the person signed in. */}
+              <button
+                type="button"
+                className="button button--small button--quiet"
+                disabled={signingOut}
+                onClick={async () => {
+                  setSigningOut(true);
+                  try {
+                    window.location.assign(await logOut());
+                  } catch {
+                    setSigningOut(false);
+                    setNotice("Could not sign out. Try again.");
+                  }
+                }}
+              >
                 Log out
-              </Link>
+              </button>
             </div>
           </div>
           {/* One row of labelled facts, read left to right, instead of details floating at the far edge. */}
