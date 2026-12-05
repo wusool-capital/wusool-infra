@@ -4,7 +4,6 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.modules.auth import AccessClaims
 from app.modules.crm import crm_service, install_problem_handlers
 from app.modules.crm.domain.roles import (
     BuyerFilterOptions,
@@ -24,7 +23,7 @@ from app.modules.identity.api import dependencies
 from app.modules.identity.domain.profile import Access
 
 _JULES = SignedInUser(id="u1", name="Jules", email="jules@wusoolcapital.com")
-_HEADERS = {"Cf-Access-Jwt-Assertion": "token"}
+_HEADERS = {"Cookie": "engine_session=token"}
 
 
 class _FakeService:
@@ -74,11 +73,10 @@ def client(monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, _FakeService]:
     app.dependency_overrides[crm_service] = lambda: service
     app.dependency_overrides[identity_service] = lambda: service
 
-    async def verify(_token: str) -> AccessClaims:
-        return AccessClaims(email=_JULES.email, sub="s")
-
-    monkeypatch.setattr(dependencies, "access_configured", lambda: True)
-    monkeypatch.setattr(dependencies, "verify_access_jwt", verify)
+    monkeypatch.setattr(dependencies, "session_configured", lambda: True)
+    monkeypatch.setattr(
+        dependencies, "read_session", lambda cookie: _JULES.email if cookie == "token" else None
+    )
     monkeypatch.setattr(
         dependencies, "get_settings", lambda: SimpleNamespace(enforce_permissions=False)
     )

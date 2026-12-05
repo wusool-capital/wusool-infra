@@ -1,6 +1,6 @@
 # 0009: The live Engine on its own hostname
 
-Date: 15 Nov 2026 · Status: accepted · Builds on: 0007, 0008
+Date: 15 Nov 2026 · Status: accepted · Builds on: 0007, 0008 · Access parts superseded by 0010
 
 ## Context
 engine-dev reads the dev Toolkit. Advisors need the Engine on the production Toolkit, where their Attio members and the real CRM are.
