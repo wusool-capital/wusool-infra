@@ -50,6 +50,7 @@ from app.modules.crm import (
 )
 from app.modules.ddl_commands.config import get_settings
 from app.modules.ddl_commands.persistence import attio_sync as upsert
+from app.modules.ddl_commands.persistence.attio_sync_types import SellerRoleParams
 from app.modules.ddl_commands.persistence.core_projection import (
     project_buyer_role,
     project_mandate,
@@ -295,8 +296,50 @@ async def _write_buyer_role(mirror: CoreMirrorPort, row: SourceRow) -> MirrorOut
     return await write_core(mirror, project_buyer_role(params))
 
 
-async def _write_seller_role(mirror: CoreMirrorPort, row: SourceRow) -> MirrorOutcome:
+# numeric(5,2) score and percent columns on core.seller_roles, with their allowed range.
+_SELLER_RANGES: dict[str, tuple[float, float]] = {
+    **{
+        name: (-999.99, 999.99)
+        for name in (
+            "readiness_score",
+            "lead_quality_score",
+            "benchmark_score",
+            "gross_margin_pct",
+            "pct_ebitda_margin",
+            "pct_revenue_growth",
+            "pct_revenue_per_employee",
+            "pct_concentration",
+            "pct_gross_margin",
+            "pct_premises_cost",
+            "pct_recurring_revenue",
+            "pct_capital_efficiency",
+            "pct_revenue_scale",
+        )
+    },
+    "largest_customer_revenue_pct": (0, 100),
+    "repeat_revenue_pct": (0, 100),
+}
+
+
+def _seller_params(row: SourceRow) -> tuple[SellerRoleParams, list[str]]:
+    """The role's params with out-of-range scores emptied, and one reason per emptied field.
+
+    One bad Attio value (a revenue typed into a percent) would otherwise refuse the whole role.
+    """
     params = upsert._seller_role_params(row.org_attio_id or "", row.raw, row.is_active)
+    values = cast(dict[str, float | None], params)
+    bad = [
+        name
+        for name, (low, high) in _SELLER_RANGES.items()
+        if isinstance(values.get(name), int | float)
+        and not low <= cast(float, values[name]) <= high
+    ]
+    reasons = [f"invalid_value:{name}={values[name]}" for name in bad]
+    return cast(SellerRoleParams, {**params, **dict.fromkeys(bad)}), reasons
+
+
+async def _write_seller_role(mirror: CoreMirrorPort, row: SourceRow) -> MirrorOutcome:
+    params, _reasons = _seller_params(row)
     return await write_core(mirror, project_seller_role(params))
 
 
@@ -505,6 +548,10 @@ async def _move_row(
     if spec.name in ("buyer_roles", "seller_roles") and not row.is_active:
         _unplace(result, spec.name, row.key, "inactive_duplicate_role")
         return
+    if spec.name == "seller_roles":
+        # The role still moves; only the out-of-range fields are left empty and listed.
+        for reason in _seller_params(row)[1]:
+            _unplace(result, spec.name, row.key, reason)
     if spec.freshness_sql is not None:
         synced = (
             await session.execute(text(spec.freshness_sql), {"key": row.key})
