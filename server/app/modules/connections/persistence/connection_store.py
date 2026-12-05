@@ -4,7 +4,7 @@ from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import text
+from sqlalchemy import RowMapping, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.modules.connections.domain.connection import DELEGATED_SECRET, Connection, ConnectionStatus
@@ -91,20 +91,31 @@ class PostgresConnectionStore:
                 .mappings()
                 .first()
             )
-            row = updated or (
-                (
-                    await session.execute(
-                        text(
-                            "INSERT INTO comms.user_connections (user_id, connector_code, "
-                            "account_label, secret_arn, scopes, status, connected_at) "
-                            "VALUES (:uid, 'google', :mailbox, :arn, :scopes, 'connected', now()) "
-                            f"RETURNING {_COLUMNS}"
-                        ),
-                        params,
+            # Connecting again after a disconnect brings the old row back, so rows filed under
+            # its id stay with the person.
+            revived = (
+                None
+                if updated
+                else await _revive_latest(session, core_user_id, mailbox, secret_arn, scopes)
+            )
+            row = (
+                updated
+                or revived
+                or (
+                    (
+                        await session.execute(
+                            text(
+                                "INSERT INTO comms.user_connections (user_id, connector_code, "
+                                "account_label, secret_arn, scopes, status, connected_at) "
+                                "VALUES (:uid, 'google', :mailbox, :arn, :scopes, "
+                                f"'connected', now()) RETURNING {_COLUMNS}"
+                            ),
+                            params,
+                        )
                     )
+                    .mappings()
+                    .one()
                 )
-                .mappings()
-                .one()
             )
         return _Row.model_validate(dict(row)).to_domain()
 
@@ -114,24 +125,7 @@ class PostgresConnectionStore:
         if live is not None:
             return live
         async with self._sessionmaker() as session, session.begin():
-            # Bring the latest revoked row back so the comms rows under its id stay reachable.
-            revived = (
-                (
-                    await session.execute(
-                        text(
-                            "UPDATE comms.user_connections SET account_label = :mailbox, "
-                            "secret_arn = :arn, scopes = '', status = 'connected', issue = NULL, "
-                            "revoked_at = NULL WHERE id = (SELECT id FROM comms.user_connections "
-                            "WHERE user_id = :uid AND connector_code = 'google' "
-                            "AND revoked_at IS NOT NULL ORDER BY connected_at DESC LIMIT 1) "
-                            f"RETURNING {_COLUMNS}"
-                        ),
-                        params,
-                    )
-                )
-                .mappings()
-                .first()
-            )
+            revived = await _revive_latest(session, core_user_id, mailbox, DELEGATED_SECRET, "")
             row = revived or (
                 (
                     await session.execute(
@@ -168,3 +162,26 @@ class PostgresConnectionStore:
                 ),
                 {"mailbox": mailbox, "issue": issue},
             )
+
+
+async def _revive_latest(
+    session: AsyncSession, core_user_id: UUID, mailbox: str, secret_arn: str, scopes: str
+) -> RowMapping | None:
+    """Makes the person's most recent revoked row live again with the given mailbox and token."""
+    return (
+        (
+            await session.execute(
+                text(
+                    "UPDATE comms.user_connections SET account_label = :mailbox, "
+                    "secret_arn = :arn, scopes = :scopes, status = 'connected', issue = NULL, "
+                    "connected_at = now(), revoked_at = NULL WHERE id = (SELECT id FROM "
+                    "comms.user_connections WHERE user_id = :uid AND connector_code = 'google' "
+                    "AND revoked_at IS NOT NULL ORDER BY connected_at DESC LIMIT 1) "
+                    f"RETURNING {_COLUMNS}"
+                ),
+                {"uid": core_user_id, "mailbox": mailbox, "arn": secret_arn, "scopes": scopes},
+            )
+        )
+        .mappings()
+        .first()
+    )

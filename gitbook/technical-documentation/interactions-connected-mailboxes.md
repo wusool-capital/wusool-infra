@@ -27,6 +27,11 @@ Every row hangs off a `comms.user_connections` row. A mailbox read by delegation
 | Listed in `INTERACTIONS_MAILBOXES` (Jules, Ramzy) | The person's own grant, then delegation if they have not connected |
 | Anyone else who connected | Their own grant only |
 
+## Disconnecting and connecting again
+
+- **Jules and Ramzy:** disconnecting revokes their own grant. Their row goes back to delegated, so reading never pauses.
+- **Anyone else:** disconnecting pauses their mailbox. Connecting again reuses the same connection row. The next pass resumes from the saved sync position, so mail and meetings from the gap are filled in. If Google no longer holds that position, the engine re-reads from the last sync.
+
 If Google rejects a grant, the connection shows as needing attention until the person connects again. If the connections table can't be read, the listed mailboxes still sync.
 
 ## Settings
