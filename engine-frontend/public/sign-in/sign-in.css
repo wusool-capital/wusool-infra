@@ -15,9 +15,12 @@
   --surface: #ffffff;
   --ink: #1a1a1a;
   --line: #e4e4e7;
+  --line-strong: #c9c9cf;
   --muted: #5e6670;
   --font: "Inter Variable", system-ui, sans-serif;
   --radius-pill: 999px;
+  --radius-card: 16px;
+  --shadow: 0 1px 2px rgb(0 5 35 / 0.04), 0 8px 24px rgb(0 5 35 / 0.04);
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -41,8 +44,12 @@
 .sign-in__headline { max-width: 440px; margin: 0 0 var(--space-2); color: var(--surface); font-size: 28px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; }
 .sign-in__tagline { margin: 0; color: var(--sky); font-size: 13px; }
 
-.sign-in__column { display: flex; align-items: center; justify-content: center; padding: var(--space-8); }
-.sign-in__body { width: 100%; max-width: 360px; }
+.sign-in__column { position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: var(--space-8); }
+/* Depth without new colours: a dot field that echoes the globe, fading out from a soft sky light behind the card. */
+.sign-in__column::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(circle, var(--line-strong) 1px, transparent 1.5px); background-size: 20px 20px; mask-image: radial-gradient(ellipse 70% 60% at 50% 50%, black 30%, transparent 80%); }
+.sign-in__column::after { content: ""; position: absolute; top: 50%; left: 50%; width: 560px; height: 560px; border-radius: 50%; background: radial-gradient(closest-side, var(--sky-soft), rgb(234 243 248 / 0)); transform: translate(-50%, -50%); }
+/* The soft card from DESIGN.md, raised a step further: it is the only surface on the page. */
+.sign-in__body { position: relative; z-index: 1; width: 100%; max-width: 424px; padding: var(--space-8); border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--shadow), 0 24px 48px rgb(0 5 35 / 0.06); }
 .sign-in__title { margin: 0 0 var(--space-2); color: var(--navy); font-size: 32px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.25; }
 .sign-in__lead { margin: 0 0 var(--space-8); color: var(--muted); }
 
@@ -54,13 +61,14 @@
 .sign-in__google:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
 /* Google's mark keeps its own colours on a white disc, as its brand rules ask. */
 .sign-in__g { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--surface); }
-.sign-in__foot { margin: var(--space-6) 0 0; color: var(--muted); font-size: 12px; text-align: center; }
+.sign-in__foot { margin: var(--space-6) 0 0; padding-top: var(--space-4); border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; text-align: center; }
 
 @media (max-width: 768px) {
   .sign-in { grid-template-columns: 1fr; grid-template-rows: 220px 1fr; }
   .sign-in__brand { top: var(--space-4); left: var(--space-4); }
   .sign-in__statement { display: none; }
-  .sign-in__column { align-items: flex-start; padding: var(--space-8) var(--space-4); }
+  .sign-in__column { align-items: flex-start; padding: var(--space-6) var(--space-4); }
+  .sign-in__body { padding: var(--space-6); }
 }
 
 @media (prefers-reduced-motion: reduce) {

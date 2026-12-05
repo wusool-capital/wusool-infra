@@ -52,10 +52,10 @@ export default function SignIn() {
 
   return (
     <div className="sign-in">
-      <aside className="sign-in__panel" aria-hidden="true">
-        <canvas className="sign-in__globe" ref={globe} />
+      <aside className="sign-in__panel">
+        <canvas className="sign-in__globe" ref={globe} aria-hidden="true" />
         <div className="sign-in__brand">
-          <img className="sign-in__logo" src="/sign-in/logo.png" alt="" />
+          <img className="sign-in__logo" src="/sign-in/logo.png" alt="Wusool Capital" />
           <span className="sign-in__divider" />
           <span className="sign-in__product">Engine</span>
         </div>

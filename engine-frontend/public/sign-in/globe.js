@@ -104,9 +104,9 @@
     function draw(seconds) {
       // A short band (phone) shows the globe rising like a horizon; the tall panel shows it whole.
       const horizon = height < 320;
-      const radius = horizon ? width * 0.46 : Math.min(width, height) * 0.38;
+      const radius = horizon ? width * 0.46 : Math.min(width, height) * 0.36;
       const cx = width / 2;
-      const cy = horizon ? height * 0.95 + radius * 0.35 : height * 0.46;
+      const cy = horizon ? height * 0.95 + radius * 0.35 : height * 0.47;
       const yaw = (VIEW_LON + (still ? 0 : SWAY_DEG * Math.sin((2 * Math.PI * seconds) / SWAY_SECONDS))) * DEG;
       const pitch = VIEW_LAT * DEG;
       const cosYaw = Math.cos(yaw), sinYaw = Math.sin(yaw), cosPitch = Math.cos(pitch), sinPitch = Math.sin(pitch);

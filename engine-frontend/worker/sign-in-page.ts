@@ -22,10 +22,12 @@ export const SIGNED_OUT_REASONS: Record<string, string> = {
 };
 
 // Same rule as the Toolkit's _safe_next, plus the sign-in pages themselves so a sign-in never lands back on one.
+// Control characters are refused too: browsers drop tabs and newlines, so "/\t/evil.com" would become "//evil.com".
 export function safeNext(path: string | null): string {
   if (
     path &&
     path.startsWith("/") &&
+    !/[\u0000-\u001f\u007f]/.test(path) &&
     !path.includes("\\") &&
     !path.startsWith("//") &&
     path !== "/api" &&
@@ -56,9 +58,9 @@ export function signInPage(signInHref: string, reason: string | null): Response 
 <link rel="stylesheet" href="/sign-in/sign-in.css">
 </head>
 <body class="sign-in">
-<aside class="sign-in__panel" aria-hidden="true">
-<canvas class="sign-in__globe" data-globe></canvas>
-<div class="sign-in__brand"><img class="sign-in__logo" src="/sign-in/logo.png" alt=""><span class="sign-in__divider"></span><span class="sign-in__product">Engine</span></div>
+<aside class="sign-in__panel">
+<canvas class="sign-in__globe" data-globe aria-hidden="true"></canvas>
+<div class="sign-in__brand"><img class="sign-in__logo" src="/sign-in/logo.png" alt="Wusool Capital"><span class="sign-in__divider"></span><span class="sign-in__product">Engine</span></div>
 <div class="sign-in__statement"><p class="sign-in__headline">Mandates, buyers and outreach in one place.</p><p class="sign-in__tagline">Wusool Capital's operating system for M&amp;A advisors.</p></div>
 </aside>
 <main class="sign-in__column">

@@ -56,7 +56,10 @@ export default {
       if (!env.SESSION_SECRET) return new Response("Sign-in is not configured", { status: 503 });
       const signedIn = await hasSession(request.headers.get("cookie"), env.SESSION_SECRET);
       if (url.pathname === SIGN_IN_PATH) {
-        return signedIn ? Response.redirect(new URL(next, url.origin).toString(), 302) : signInPage(signInHref, null);
+        // Resolved and checked again, so no spelling of next can leave this hostname.
+        const target = new URL(next, url.origin);
+        const destination = target.origin === url.origin ? target.toString() : url.origin;
+        return signedIn ? Response.redirect(destination, 302) : signInPage(signInHref, null);
       }
       if (!signedIn) {
         const signIn = new URL(SIGN_IN_PATH, url.origin);
