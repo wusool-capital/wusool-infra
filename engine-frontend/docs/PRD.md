@@ -288,7 +288,7 @@ Must-have inputs per deliverable card (Rosenbaum Exhibit 6.5, Marks ch. 7, 12 an
 
 - ST1. Skills: every skill used for contracts, proposals, NDAs, emails, invoices, teasers and CIMs, with version, last edit and where it is used. Editing needs admin rights. The Engine and Claude read the same files.
 - ST2. GitBook link, admins only.
-- ST4. Reports: insights and reports are written and published in Sanity, which already runs the website. The nav has a Reports link (under Firm) that opens Sanity in a new tab; there is no Reports page in the Engine. Revisit only if reports need Engine data, such as sending a report to a buyer list or tracking downloads per deal.
+- ST4. Reports: insights and reports are written and published in Sanity, which already runs the website. The nav has a Studio link (under Firm) that opens the production Sanity Studio (`wusool-capital.sanity.studio`) in a new tab; there is no Reports page in the Engine. Revisit only if reports need Engine data, such as sending a report to a buyer list or tracking downloads per deal.
 - ST3. Profile: full name, title, role, email and WhatsApp number; every connected account with its status (Connected, Needs attention with the reason, Not connected), last sync and one Connect, Reconnect or Disconnect button; "Add connector" at the top.
 
 **Everywhere**
