@@ -18,6 +18,7 @@ for current production evidence and open handover items.
 - Every remaining public column now has a home in `core` (engine 0022). The interactions engine writes its connection strength score to the core interaction stats too. A buyer role's deals introduced and converted reach `core.buyer_roles`. The raw-input log takes a `backfill` source for the AZM-184 backfill.
 - A refused Google sign-in, or a sign-out, now lands on `/signed-out?reason=…`, a plain page the Worker serves without a session. Before, the person looped back to Google. The deploy check now accepts either gate, Access or Google, and still fails on any open page.
 - The audit log names who made an edit in Attio. A workspace member's change is recorded as that person; API-token and system changes still show as Attio. Email and domain changes are recorded on their person or organization, and `core.users` keeps field history (engine 0021).
+- A Sign out button beside your name in the live Engine. It ends the Google session, or opens Access's logout page where Access is still the gate.
 - Two material cards for mandates, Deal memo and Buyer universe, so the backfill can carry Attio's deal memo and buyer universe flags (engine 0020).
 
 ### Changed

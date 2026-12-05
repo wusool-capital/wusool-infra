@@ -21,6 +21,9 @@ production Toolkit, so its edits change the real CRM.
    `true`, a visitor without a valid `engine_session` cookie goes to the Toolkit's Google login
    before any file is served. The Worker checks the cookie with its `SESSION_SECRET`, which must
    equal the Toolkit's `ENGINE_SESSION_SECRET`. It answers 503 if the secret is missing.
+   The Sign out button beside the person's name calls `POST /api/v1/auth/logout`, which clears
+   the cookie, then opens the signed-out page. Where Access is still the gate, it opens
+   Access's logout page instead.
 3. Until that flag is on, Cloudflare Access is the gate. A visitor enters an
    `@wusoolcapital.com` or `@dopaminecap.com` address, Access emails a one-time
    code, and the sign-in lasts 24 hours. Other addresses get no code. The Toolkit
