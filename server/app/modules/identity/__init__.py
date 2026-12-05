@@ -1,5 +1,5 @@
-"""Who is signed in to the Engine and what they may do: sign-in through Cloudflare
-Access, the profile routes (`/me`), permissions, and the shared write dependency.
+"""Who is signed in to the Engine and what they may do: sign-in through Google
+(session cookie), the profile routes (`/me`), permissions, and the shared write dependency.
 
 A peer module, not a full-access one: consumers import this root's `__all__`.
 It depends only on `auth`, `events` and `utilities`, so every API module can

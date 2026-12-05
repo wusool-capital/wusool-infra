@@ -88,6 +88,17 @@ these fields to Attio.
    ends at the next poll. To stop the loop as well, set `INTERACTIONS_ENABLED`
    to `false` and restart.
 
+## Connected users
+
+A person who connected on the Profile page is read with their own grant, not delegation.
+
+1. A person shows as needing attention when Google rejected their grant. They connect again on
+   the Profile page. No restart is needed.
+2. To stop reading one person: they disconnect on the Profile page, or you set their row in
+   `comms.user_connections` to revoked through a reviewed change.
+3. To stop all connected reading: set `GOOGLE_CONNECT_ENABLED` to `false` and restart. Listed
+   mailboxes keep working through delegation.
+
 ## Validation
 
 - The logs show `interactions_pass written=<n> ... failures=0`.
