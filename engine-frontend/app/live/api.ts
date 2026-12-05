@@ -66,7 +66,7 @@ export async function getSellersUniverse(params: URLSearchParams, cursor?: strin
   return { ...later, now: view.now, users: view.users.map(toUser), people: view.people.map(toPerson), sellers: view.sellers.map(toSeller), nextCodeName: "", matched: view.matched, total: view.total, nextCursor: view.nextCursor ?? null, options: view.options, unavailable: view.unavailable };
 }
 
-/** The Toolkit records the signed-in person from their Access token, so `userId` is not sent. */
+/** The Toolkit records the signed-in person from their session cookie, so `userId` is not sent. */
 export async function addBuyer(_userId: UserId, fields: Required<BuyerPatch> & Pick<BuyerRole, "name" | "hq" | "website">) {
   const [sector] = fields.sectors;
   const created = await postBuyer({
@@ -155,7 +155,7 @@ export async function getCurrentUser(): Promise<User> {
   return { id: me.id, name: me.name, role: "Advisor", title: "" };
 }
 
-/** Ends the session and returns where the browser goes next: the signed-out page, or Access's logout page. */
+/** Ends the session and returns where the browser goes next: the signed-out page. */
 export async function logOut(): Promise<string> {
   const { logoutUrl } = await postLogOut().unwrap();
   return logoutUrl;

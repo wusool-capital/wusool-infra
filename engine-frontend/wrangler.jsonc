@@ -1,16 +1,16 @@
 // Cloudflare Workers: static assets for the single-page app, plus a small Worker (worker/index.ts) that proxies /api/v1/* to the Toolkit.
-// Deployed by .github/workflows/deploy-engine.yml; Cloudflare Access (infrastructure/terraform/stacks/engine-frontend) gates the hostname.
+// Deployed by .github/workflows/deploy-engine.yml; Google sign-in gates the hostname in the Worker.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "wusool-engine-dev",
   "main": "worker/index.ts",
   "compatibility_date": "2026-10-28",
-  // Access only covers the custom hostname, so every other public address must stay off.
+  // Sign-in only covers the custom hostname, so every other public address must stay off.
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "engine-dev.wusoolcapital.com", "custom_domain": true }],
-  // Dev only for now: SESSION_SECRET must be set first (wrangler secret put), or the Worker answers 503.
-  "vars": { "TOOLKIT_ORIGIN": "https://63-184-6-136.sslip.io", "GOOGLE_SIGN_IN": "true" },
+  // SESSION_SECRET must be set (wrangler secret put), or the Worker answers 503.
+  "vars": { "TOOLKIT_ORIGIN": "https://63-184-6-136.sslip.io" },
   "assets": {
     "binding": "ASSETS",
     // The Worker sees every request, so it can keep signed-out visitors off the files when Google sign-in is on.
@@ -23,12 +23,12 @@
     // The live Engine: `wrangler deploy --env production`. Its own Worker name, because `wusool-engine` is the advisors' team's.
     "production": {
       "name": "wusool-engine-prod",
-      // Stated again so the production Worker can never be reached outside Access.
+      // Stated again so the production Worker can never be reached outside the sign-in.
       "workers_dev": false,
       "preview_urls": false,
       "routes": [{ "pattern": "engine.wusoolcapital.com", "custom_domain": true }],
-      // Set SESSION_SECRET on this Worker first (wrangler secret put --env production), or every visitor gets a 503.
-      "vars": { "TOOLKIT_ORIGIN": "https://toolkit-3-69-122-231.sslip.io", "GOOGLE_SIGN_IN": "true" }
+      // SESSION_SECRET must be set on this Worker (wrangler secret put --env production), or every visitor gets a 503.
+      "vars": { "TOOLKIT_ORIGIN": "https://toolkit-3-69-122-231.sslip.io" }
     }
   }
 }
