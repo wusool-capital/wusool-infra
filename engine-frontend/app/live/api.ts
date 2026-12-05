@@ -6,6 +6,7 @@ import { getBuyerRole as fetchBuyer } from "../gen/clients/getBuyerRole";
 import { getBuyersUniverse as fetchBuyers } from "../gen/clients/getBuyersUniverse";
 import { getSellerRole as fetchSeller } from "../gen/clients/getSellerRole";
 import { getCurrentUser as fetchMe } from "../gen/clients/getCurrentUser";
+import { logOut as postLogOut } from "../gen/clients/logOut";
 import { getSellersUniverse as fetchSellers } from "../gen/clients/getSellersUniverse";
 import { updateBuyer as patchBuyer } from "../gen/clients/updateBuyer";
 import { addSeller as postSeller } from "../gen/clients/addSeller";
@@ -152,4 +153,10 @@ export async function updateSeller(_userId: UserId, id: string, patch: SellerPat
 export async function getCurrentUser(): Promise<User> {
   const me = await fetchMe().unwrap();
   return { id: me.id, name: me.name, role: "Advisor", title: "" };
+}
+
+/** Ends the session and returns where the browser goes next: the signed-out page, or Access's logout page. */
+export async function logOut(): Promise<string> {
+  const { logoutUrl } = await postLogOut().unwrap();
+  return logoutUrl;
 }
