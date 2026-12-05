@@ -247,6 +247,8 @@ def project_buyer_role(params: BuyerRoleParams) -> CoreBuyerRole:
         ticket_size_text=params["ticket_size"],
         key_contact_attio_id=params["key_contact_attio_id"],
         last_mandate_briefing_on=params["last_mandate_briefing_date"],
+        deals_introduced=params["deals_introduced"],
+        deals_converted=params["deals_converted"],
         target_regions=tuple(params["target_region"]),
         target_countries=tuple(params["target_country"]),
         target_vertical=params["target_vertical"],

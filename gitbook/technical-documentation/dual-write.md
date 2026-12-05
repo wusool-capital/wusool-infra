@@ -88,13 +88,13 @@ id that another record holds is skipped as a constraint violation. Mandates allo
 
 Each organization, person and deal carries the interactions engine's rollup. An organization
 or person records its first, last and next interaction, email and calendar touches, last
-channel and subject, last owner and strongest connection.
+channel and subject, last owner and strongest connection. Its connection strength score has no
+Attio field, so the interactions engine writes it to both schemas.
 
 A deal records its last and next interaction, last subject and owner, and connection strength.
 Each record has one stats row, written with the record.
 
-The channel keeps only `email` or `meeting`. Owners and connections resolve to core users. An
-owner Attio does not know stays empty, and the record still writes. A stats row writes only when a
+Owners and connections resolve to core users; one Attio does not know stays empty. A stats row writes only when a
 value changes, and each change is recorded against the record.
 
 ## Events
