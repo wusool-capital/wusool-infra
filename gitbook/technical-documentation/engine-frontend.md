@@ -18,12 +18,14 @@ production Toolkit, so its edits change the real CRM.
    `wusool-engine-prod` for the live Engine. A path that is not a file returns `index.html`,
    so reloads work.
 2. Sign in with Google is the target gate. When the Worker's `GOOGLE_SIGN_IN` variable is
-   `true`, a visitor without a valid `engine_session` cookie goes to the Toolkit's Google login
-   before any file is served. The Worker checks the cookie with its `SESSION_SECRET`, which must
+   `true`, a visitor without a valid `engine_session` cookie gets the sign-in page at
+   `/sign-in` and no app file. Its "Sign in with Google" button opens the Toolkit's Google
+   login and keeps the page they asked for in `next`. The Worker serves this page; only its
+   own files in `public/sign-in/` are public (decision 0010). The Worker checks the cookie with its `SESSION_SECRET`, which must
    equal the Toolkit's `ENGINE_SESSION_SECRET`. It answers 503 if the secret is missing.
    engine-dev uses Google sign-in alone: its Access app is removed.
    The Sign out button beside the person's name calls `POST /api/v1/auth/logout`, which clears
-   the cookie, then opens the signed-out page. Where Access is still the gate, it opens
+   the cookie, then opens the sign-in page with "You are signed out.". Where Access is still the gate, it opens
    Access's logout page instead.
 3. The live Engine still uses Cloudflare Access until its Google sign-in is on. A visitor enters an
    `@wusoolcapital.com` or `@dopaminecap.com` address, Access emails a one-time

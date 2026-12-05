@@ -1,0 +1,68 @@
+/* Sign-in page (DESIGN.md "Sign-in page"). The live page loads without the app bundle, so it repeats the tokens it uses from styles.css. */
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("/sign-in/inter.woff2") format("woff2-variations");
+}
+
+:root {
+  --navy: #000523;
+  --sky: #c6e1ee;
+  --sky-soft: #eaf3f8;
+  --page: #f5f5f5;
+  --surface: #ffffff;
+  --ink: #1a1a1a;
+  --line: #e4e4e7;
+  --muted: #5e6670;
+  --font: "Inter Variable", system-ui, sans-serif;
+  --radius-pill: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+}
+
+.sign-in, .sign-in * { box-sizing: border-box; }
+.sign-in { display: grid; grid-template-columns: minmax(0, 7fr) minmax(400px, 5fr); min-height: 100vh; margin: 0; background: var(--page); color: var(--ink); font: 13px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+
+/* Brand panel: globe.js sizes the globe from the canvas, so it sits right at any window size. */
+.sign-in__panel { position: relative; overflow: hidden; background: var(--navy); }
+.sign-in__globe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.sign-in__brand { position: absolute; top: var(--space-8); left: var(--space-8); display: flex; align-items: center; gap: var(--space-3); }
+.sign-in__logo { display: block; height: 24px; width: auto; }
+.sign-in__divider { width: 1px; height: 20px; background: rgb(198 225 238 / 0.4); }
+.sign-in__product { color: var(--sky); font-size: 15px; font-weight: 500; }
+/* The navy fade keeps the statement readable where the globe's lower edge passes behind it. */
+.sign-in__statement { position: absolute; right: 0; bottom: 0; left: 0; padding: 96px var(--space-8) var(--space-8); background: linear-gradient(to top, var(--navy) 45%, rgb(0 5 35 / 0)); }
+.sign-in__headline { max-width: 440px; margin: 0 0 var(--space-2); color: var(--surface); font-size: 28px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; }
+.sign-in__tagline { margin: 0; color: var(--sky); font-size: 13px; }
+
+.sign-in__column { display: flex; align-items: center; justify-content: center; padding: var(--space-8); }
+.sign-in__body { width: 100%; max-width: 360px; }
+.sign-in__title { margin: 0 0 var(--space-2); color: var(--navy); font-size: 32px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.25; }
+.sign-in__lead { margin: 0 0 var(--space-8); color: var(--muted); }
+
+/* DESIGN.md banner: sky border, 4px navy left border, navy text. */
+.sign-in__notice { margin: 0 0 var(--space-6); padding: var(--space-3) var(--space-4); border: 1px solid var(--sky); border-left: 4px solid var(--navy); border-radius: 10px; background: var(--sky-soft); color: var(--navy); }
+
+.sign-in__google { display: flex; align-items: center; justify-content: center; gap: var(--space-3); width: 100%; height: 44px; padding: 0 var(--space-4); border: 1px solid var(--navy); border-radius: var(--radius-pill); background: var(--navy); color: var(--surface); font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer; transition: box-shadow 150ms ease-in-out; }
+.sign-in__google:hover { box-shadow: 0 0 0 4px var(--sky); }
+.sign-in__google:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+/* Google's mark keeps its own colours on a white disc, as its brand rules ask. */
+.sign-in__g { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--surface); }
+.sign-in__foot { margin: var(--space-6) 0 0; color: var(--muted); font-size: 12px; text-align: center; }
+
+@media (max-width: 768px) {
+  .sign-in { grid-template-columns: 1fr; grid-template-rows: 220px 1fr; }
+  .sign-in__brand { top: var(--space-4); left: var(--space-4); }
+  .sign-in__statement { display: none; }
+  .sign-in__column { align-items: flex-start; padding: var(--space-8) var(--space-4); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sign-in__google { transition: none; }
+}

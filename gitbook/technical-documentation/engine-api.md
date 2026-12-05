@@ -73,4 +73,5 @@ The pages themselves are in [Wusool Engine frontend](engine-frontend.md).
   `Asia/Dubai`.
 * `POST /api/v1/auth/logout` returns the Access sign-out path to open. For a Google
   session it clears the cookie and returns `/signed-out?reason=signed_out`. A refused
-  sign-in lands on `/signed-out?reason=…`, a page the Worker serves without a session.
+  sign-in lands on `/signed-out?reason=…`, the Worker's sign-in page with the reason shown.
+  A visitor with no session is sent to `/sign-in?next=…` first.
