@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
 import { Drawer } from "../components/ui/drawer";
 import { EmptyState } from "../components/ui/empty-state";
 import { LabelItem as Item } from "../components/ui/record-parts";
@@ -6,11 +7,29 @@ import { useNotice, useRouteAction } from "../components/ui/toast";
 import { logOut } from "../api";
 import { connect, disconnect, getProfile, updateProfile } from "../demo/api";
 import type { ConnectionStatus, Profile as ProfileFields, ProfileData } from "../demo/types";
+import { isLive } from "../lib/data-mode";
 import { count, formatWhen } from "../lib/format";
+import { GOOGLE_ID, GOOGLE_START_URL, disconnectGoogle, getGoogleConnection } from "../live/api";
 import type { Route } from "./+types/profile";
 
+// Where Google sends people back to, by the `google` value in the address.
+const GOOGLE_RESULTS: Record<string, string> = {
+  connected: "Google connected. Your mail and meetings will start appearing within minutes.",
+  denied: "Google was not connected: access was declined.",
+  expired: "That Google sign-in took too long. Try connecting again.",
+  no_account: "Sign in to the Engine again before connecting Google.",
+  scopes_missing: "Google was not connected: tick both the Gmail and Calendar boxes on Google's screen.",
+  wrong_account: "Google was not connected: use the same Google account you signed in to the Engine with.",
+  failed: "Google could not be connected. Try again in a minute.",
+};
+
 export async function clientLoader() {
-  return getProfile();
+  const data = await getProfile();
+  if (!isLive) return data;
+  // Gmail and Calendar are one live row; the demo's two separate rows would misstate it.
+  const others = data.connections.filter((row) => row.id !== "gmail" && row.id !== "calendar");
+  const google = await getGoogleConnection().catch(() => null);
+  return { ...data, connections: google ? [google, ...others] : others };
 }
 
 export async function clientAction({ request }: Route.ClientActionArgs) {
@@ -20,7 +39,7 @@ export async function clientAction({ request }: Route.ClientActionArgs) {
     return updateProfile({ fullName: String(form.get("fullName")), title: String(form.get("title")), whatsapp: String(form.get("whatsapp")) });
   }
   if (form.get("intent") === "connect") return connect(id);
-  if (form.get("intent") === "disconnect") return disconnect(id);
+  if (form.get("intent") === "disconnect") return id === GOOGLE_ID ? disconnectGoogle() : disconnect(id);
 }
 
 const TONES: Record<ConnectionStatus, string> = {
@@ -33,6 +52,17 @@ const ORDER: ConnectionStatus[] = ["Needs attention", "Not connected", "Connecte
 
 export default function Profile({ loaderData: data }: Route.ComponentProps) {
   const act = useRouteAction("/profile");
+  const setNotice = useNotice();
+  const [params, setParams] = useSearchParams();
+  const googleResult = params.get("google");
+  useEffect(() => {
+    if (!googleResult) return;
+    setNotice(GOOGLE_RESULTS[googleResult] ?? GOOGLE_RESULTS.failed);
+    // Drop the value so a reload doesn't repeat the message.
+    setParams((next) => { next.delete("google"); return next; }, { replace: true });
+  }, [googleResult, setNotice, setParams]);
+  const connectRow = (row: { id: string; name: string }) =>
+    row.id === GOOGLE_ID ? window.location.assign(GOOGLE_START_URL) : act({ intent: "connect", id: row.id }, `${row.name} connected. Demo: no sign-in opened.`);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -136,7 +166,7 @@ export default function Profile({ loaderData: data }: Route.ComponentProps) {
                           Disconnect
                         </button>
                       ) : (
-                        <button type="button" className="button button--small button--row" onClick={() => act({ intent: "connect", id: row.id }, `${row.name} connected. Demo: no sign-in opened.`)}>
+                        <button type="button" className="button button--small button--row" onClick={() => connectRow(row)}>
                           {row.status === "Needs attention" ? "Reconnect" : "Connect"}
                         </button>
                       )}
