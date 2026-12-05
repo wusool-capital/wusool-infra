@@ -83,6 +83,9 @@ Cloudflare deploy token. It is applied by hand. See
 ## Limits
 
 * In live mode the nav links for demo pages are greyed out, and sign-in opens Buyers.
+* In live mode the Profile page shows one real row, "Google: Gmail and Calendar". Connect opens
+  Google's consent screen. Disconnect revokes the grant. The row is hidden until the Toolkit
+  turns connecting on. The other connector rows are still demo data.
 * In live mode, Add to deal, New sell-side lead and the owner approach are
   greyed out until mandates and outreach are connected.
 * Some fields have no source column yet and show as not set: a buyer's owner, and a
