@@ -112,7 +112,7 @@ versions send the shared key as a bearer token, accepted until
 | `PUT /desktop/meetings/{install_id}/{local_recording_id}/user-notes` | Replaces a pushed meeting's notes and rewrites the **Advisor notes** section of its note, Attio first; returns 204. A missing or deleted meeting returns 404. Doesn't rerun the summary. |
 | `POST /desktop/transcripts/corrections` | Sends transcript lines, with speaker names and optional `context` (title, names, the user's vocabulary), to Bedrock for spelling suggestions. Returns each fix with a category, plus `failed_segment_ids` for lines in batches that errored. Nothing is stored. |
 | `POST /desktop/feedback` | Records in-app feedback and emails the team. |
-| `GET /desktop/calendar/upcoming` | Upcoming Google Calendar meetings, with `event_type` and `self_response`; `connected: false` until connected. Declined and special events need `include_all=true`. |
+| `GET /desktop/calendar/upcoming` | Upcoming Google meetings with `event_type` and `self_response`. `include_all=true` adds declined and special events. |
 | `GET`/`DELETE /desktop/connections/google` | The person's Google connection, or disconnect it. |
 | `POST /desktop/connections/google/start` | A single-use link Scribe opens for Google consent. |
 | `POST /desktop/auth/token` | Trades the one-time code from Google sign-in, plus the PKCE verifier, for a 30-day Scribe session. |
