@@ -175,3 +175,41 @@ def test_the_connect_url_asks_for_offline_access_and_fresh_consent() -> None:
 
     assert (query["access_type"], query["prompt"]) == ("offline", "consent")
     assert query["scope"] == "openid email gmail calendar"
+
+
+async def test_an_allowlisted_outside_address_is_admitted_only_when_named(
+    monkeypatch: pytest.MonkeyPatch, private_key: rsa.RSAPrivateKey
+) -> None:
+    token = _id_token(private_key, hd=None, email="dev@gmail.com")
+
+    async def exchange(_code: str, _redirect_uri: str) -> google_identity._TokenReply:
+        return google_identity._TokenReply(id_token=token)
+
+    monkeypatch.setattr(google_identity, "_exchange_code", exchange)
+    identity = await google_identity_from_code(
+        "code", redirect_uri=_REDIRECT, nonce=_NONCE, also_admit=frozenset({"dev@gmail.com"})
+    )
+    assert identity.email == "dev@gmail.com"
+    with pytest.raises(GoogleSignInError):
+        await google_identity_from_code("code", redirect_uri=_REDIRECT, nonce=_NONCE)
+
+
+async def test_the_allowlist_never_skips_email_verification(
+    monkeypatch: pytest.MonkeyPatch, private_key: rsa.RSAPrivateKey
+) -> None:
+    token = _id_token(private_key, hd=None, email="dev@gmail.com", email_verified=False)
+
+    async def exchange(_code: str, _redirect_uri: str) -> google_identity._TokenReply:
+        return google_identity._TokenReply(id_token=token)
+
+    monkeypatch.setattr(google_identity, "_exchange_code", exchange)
+    with pytest.raises(GoogleSignInError):
+        await google_identity_from_code(
+            "code", redirect_uri=_REDIRECT, nonce=_NONCE, also_admit=frozenset({"dev@gmail.com"})
+        )
+
+
+def test_the_domain_hint_can_be_left_off() -> None:
+    url = google_authorize_url(state="s", nonce="n", redirect_uri=_REDIRECT, domain_hint=False)
+
+    assert "hd" not in parse_qs(urlsplit(url).query)

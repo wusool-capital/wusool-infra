@@ -71,7 +71,9 @@ def google_sign_in_configured() -> bool:
     return bool(settings.google_oauth_client_id and settings.google_oauth_client_secret)
 
 
-def google_authorize_url(*, state: str, nonce: str, redirect_uri: str) -> str:
+def google_authorize_url(
+    *, state: str, nonce: str, redirect_uri: str, domain_hint: bool = True
+) -> str:
     settings = get_google_sign_in_settings()
     params = {
         "response_type": "code",
@@ -80,10 +82,11 @@ def google_authorize_url(*, state: str, nonce: str, redirect_uri: str) -> str:
         "redirect_uri": redirect_uri,
         "state": state,
         "nonce": nonce,
-        # A hint only: the token's own `hd` claim is what is checked.
-        "hd": settings.google_hosted_domain,
         "prompt": "select_account",
     }
+    if domain_hint:
+        # A hint only: the token's own `hd` claim is what is checked.
+        params["hd"] = settings.google_hosted_domain
     return f"{_AUTHORIZE_URL}?{urlencode(params)}"
 
 
@@ -130,7 +133,7 @@ async def _exchange_code(code: str, redirect_uri: str) -> _TokenReply:
         raise GoogleSignInError("the code could not be exchanged") from exc
 
 
-def _verify(id_token: str, nonce: str) -> GoogleIdentity:
+def _verify(id_token: str, nonce: str, also_admit: frozenset[str] = frozenset()) -> GoogleIdentity:
     settings = get_google_sign_in_settings()
     try:
         key = _key_client().get_signing_key_from_jwt(id_token)
@@ -152,15 +155,19 @@ def _verify(id_token: str, nonce: str) -> GoogleIdentity:
     domain = settings.google_hosted_domain.lower()
     email = claims.email.lower()
     # `hd` is absent for personal Gmail accounts, so a missing one is refused too.
-    if (claims.hd or "").lower() != domain or not email.endswith(f"@{domain}"):
+    in_domain = (claims.hd or "").lower() == domain and email.endswith(f"@{domain}")
+    if not in_domain and email not in also_admit:
         raise GoogleSignInError("the account is not in the allowed domain")
     return GoogleIdentity(email=email, sub=claims.sub, name=claims.name)
 
 
-async def google_identity_from_code(code: str, *, redirect_uri: str, nonce: str) -> GoogleIdentity:
+async def google_identity_from_code(
+    code: str, *, redirect_uri: str, nonce: str, also_admit: frozenset[str] = frozenset()
+) -> GoogleIdentity:
+    """`also_admit` names extra verified addresses outside the domain, for development only."""
     reply = await _exchange_code(code, redirect_uri)
     # PyJWKClient fetches keys with blocking I/O.
-    return await asyncio.to_thread(_verify, reply.id_token, nonce)
+    return await asyncio.to_thread(_verify, reply.id_token, nonce, also_admit)
 
 
 async def google_grant_from_code(code: str, *, redirect_uri: str, nonce: str) -> GoogleGrant:

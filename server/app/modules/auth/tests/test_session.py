@@ -74,3 +74,77 @@ def test_the_cookie_is_secure_only_for_an_https_address(monkeypatch: pytest.Monk
     _use(monkeypatch, public_url="http://localhost:5173")
 
     assert not session.cookie_secure()
+
+
+def _use_scribe(monkeypatch: pytest.MonkeyPatch, *, days: int = 30) -> None:
+    settings = GoogleSignInSettings(
+        engine_session_secret=SecretStr(_SECRET), scribe_session_days=days
+    )
+    monkeypatch.setattr(session, "get_google_sign_in_settings", lambda: settings)
+
+
+def test_a_scribe_session_lasts_thirty_days(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use_scribe(monkeypatch)
+    now = datetime(2026, 12, 6, 9, 0, tzinfo=UTC)
+
+    issued = session.issue_scribe_session("Jules@WusoolCapital.com", now=now)
+
+    assert issued.expires_at == now + timedelta(days=30)
+    assert issued.email == "jules@wusoolcapital.com"
+
+
+def test_a_scribe_session_round_trips(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use_scribe(monkeypatch)
+    issued = session.issue_scribe_session("jules@wusoolcapital.com")
+
+    read = session.read_scribe_session(issued.token)
+
+    assert read is not None
+    assert (read.email, read.expires_at) == (issued.email, issued.expires_at)
+
+
+def test_an_expired_scribe_session_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use_scribe(monkeypatch, days=1)
+    long_ago = datetime.now(UTC) - timedelta(days=2)
+
+    issued = session.issue_scribe_session("jules@wusoolcapital.com", now=long_ago)
+
+    assert session.read_scribe_session(issued.token) is None
+
+
+def test_engine_and_scribe_tokens_do_not_stand_in_for_each_other(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use_scribe(monkeypatch)
+    engine = session.issue_session("jules@wusoolcapital.com")
+    scribe = session.issue_scribe_session("jules@wusoolcapital.com").token
+    login = session.issue_login_code("jules@wusoolcapital.com", "c" * 43)
+
+    assert session.read_scribe_session(engine) is None
+    assert session.read_session(scribe) is None
+    assert session.read_scribe_session(login) is None
+    assert session.read_login_code(scribe) is None
+
+
+def test_a_login_code_carries_the_challenge_and_expires_in_a_minute(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use_scribe(monkeypatch)
+    code = session.issue_login_code("Jules@WusoolCapital.com", "c" * 43)
+    stale = session.issue_login_code(
+        "jules@wusoolcapital.com", "c" * 43, now=datetime.now(UTC) - timedelta(seconds=61)
+    )
+
+    read = session.read_login_code(code)
+
+    assert read is not None
+    assert (read.email, read.code_challenge) == ("jules@wusoolcapital.com", "c" * 43)
+    assert session.read_login_code(stale) is None
+
+
+def test_dev_sign_in_emails_apply_only_in_development() -> None:
+    dev = GoogleSignInSettings(app_env="development", scribe_dev_sign_in_emails="Dev@Gmail.com")
+    prod = GoogleSignInSettings(app_env="production", scribe_dev_sign_in_emails="dev@gmail.com")
+
+    assert dev.dev_sign_in_emails == frozenset({"dev@gmail.com"})
+    assert prod.dev_sign_in_emails == frozenset()

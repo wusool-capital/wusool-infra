@@ -36,6 +36,13 @@ class GoogleSignInSettings(SecretsManagerSettings):
     engine_session_hours: int = Field(default=8, ge=1)
     # The Engine's own address: Google sends people back here, through the Worker.
     engine_public_url: str | None = None
+    # Scribe desktop sessions renew themselves, so people sign in about once a month.
+    scribe_session_days: int = Field(default=30, ge=1)
+    # This server's HTTPS address: Google sends Scribe sign-ins back here.
+    scribe_public_url: str | None = None
+    # Lets developers without a Wusool account test Scribe sign-in; ignored in production.
+    scribe_dev_sign_in_emails: str = ""
+    app_env: str = "development"
 
     @field_validator("engine_session_secret")
     @classmethod
@@ -43,6 +50,12 @@ class GoogleSignInSettings(SecretsManagerSettings):
         if value is not None and len(value.get_secret_value()) < 32:
             raise ValueError("engine_session_secret must be at least 32 characters")
         return value
+
+    @property
+    def dev_sign_in_emails(self) -> frozenset[str]:
+        if self.app_env != "development":
+            return frozenset()
+        return frozenset(self.scribe_dev_sign_in_emails.lower().split())
 
 
 @lru_cache

@@ -75,6 +75,7 @@ from app.modules.enrichment.api.dependencies import configure_review_port
 from app.modules.enrichment.api.slack.handlers import (
     register_handlers as register_enrichment_handlers,
 )
+from app.modules.identity import desktop_router as identity_desktop_router
 from app.modules.identity import install_identity_problem_handlers
 from app.modules.identity import router as identity_router
 from app.modules.interactions.bootstrap import run_interactions_forever
@@ -250,6 +251,7 @@ app.include_router(web_auth_router)
 app.include_router(find_match_web_router)
 # The Engine frontend's API (`engine-frontend/`), behind Google sign-in; off until configured.
 app.include_router(identity_router)
+app.include_router(identity_desktop_router)
 app.include_router(connections_router)
 app.include_router(crm_router)
 app.include_router(engine_router)

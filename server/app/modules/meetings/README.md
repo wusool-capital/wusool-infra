@@ -74,8 +74,10 @@ is stored. The source sits behind the `UpcomingMeetingsSourcePort` port and
 is picked in `bootstrap.py` from `APP_ENV`: development serves
 `providers/seed/` sample meetings, and production answers
 `{"connected": false}` until a Google Calendar source is added. The person
-comes from `bootstrap.resolve_calendar_mailbox`, a fixed demo mailbox in
-development until Google sign-in (AZM-213) names them.
+is the Scribe user signed in through `X-Scribe-Session` (identity's
+`OptionalScribeUser`). Signed out, development falls back to a demo mailbox,
+so the seed works without an account. Production answers 401
+`{"detail": {"code": "sign_in_required"}}`.
 
 ## Structure
 

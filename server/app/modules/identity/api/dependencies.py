@@ -7,10 +7,16 @@ from dataclasses import dataclass
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import Cookie, Depends, Header, params
+from fastapi import Cookie, Depends, Header, HTTPException, params
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.modules.auth import SESSION_COOKIE, read_session, session_configured
+from app.modules.auth import (
+    SESSION_COOKIE,
+    get_google_sign_in_settings,
+    read_scribe_session,
+    read_session,
+    session_configured,
+)
 from app.modules.events import (
     EventDetail,
     EventInput,
@@ -66,6 +72,43 @@ async def require_user(
 
 
 CurrentUser = Annotated[SignedInUser, Depends(require_user)]
+
+SCRIBE_SESSION_HEADER = "X-Scribe-Session"
+
+
+def sign_in_required() -> HTTPException:
+    return HTTPException(status_code=401, detail={"code": "sign_in_required"})
+
+
+async def optional_scribe_user(
+    service: Service,
+    session: Annotated[str | None, Header(alias=SCRIBE_SESSION_HEADER)] = None,
+) -> SignedInUser | None:
+    """None when Scribe sent no session; a bad or revoked one is refused, so Scribe signs out."""
+    if session is None:
+        return None
+    parsed = read_scribe_session(session)
+    if parsed is None:
+        raise sign_in_required()
+    # Checked on every request, so a deactivated member loses Scribe access at once.
+    user = await service.desktop_sign_in(
+        parsed.email, get_google_sign_in_settings().dev_sign_in_emails
+    )
+    if user is None:
+        raise sign_in_required()
+    return user
+
+
+OptionalScribeUser = Annotated[SignedInUser | None, Depends(optional_scribe_user)]
+
+
+async def require_scribe_user(user: OptionalScribeUser) -> SignedInUser:
+    if user is None:
+        raise sign_in_required()
+    return user
+
+
+ScribeUser = Annotated[SignedInUser, Depends(require_scribe_user)]
 
 
 async def current_access(user: CurrentUser, service: Service) -> Access:
