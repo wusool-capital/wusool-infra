@@ -7,6 +7,7 @@ import { getBuyersUniverse as fetchBuyers } from "../gen/clients/getBuyersUniver
 import { getSellerRole as fetchSeller } from "../gen/clients/getSellerRole";
 import { getCurrentUser as fetchMe } from "../gen/clients/getCurrentUser";
 import { logOut as postLogOut } from "../gen/clients/logOut";
+import { updateProfile as patchProfile } from "../gen/clients/updateProfile";
 import { disconnectGoogle as deleteGoogle } from "../gen/clients/disconnectGoogle";
 import { getGoogleConnection as fetchGoogle } from "../gen/clients/getGoogleConnection";
 import { getSellersUniverse as fetchSellers } from "../gen/clients/getSellersUniverse";
@@ -20,7 +21,7 @@ import type { SellerRoleView } from "../gen/types/SellerRoleView";
 import type { SellersUniverseView } from "../gen/types/SellersUniverseView";
 import type { TeamMemberView } from "../gen/types/TeamMemberView";
 import type { ConnectionStatusKey } from "../gen/types/ConnectionStatus";
-import type { BuyerPatch, BuyerRole, Connection, ConnectionStatus, BuyersUniverseData, Detail, NewSellerInput, Person, SellerPatch, SellerRole, SellersUniverseData, User, UserId } from "../demo/types";
+import type { BuyerPatch, BuyerRole, Connection, ConnectionStatus, BuyersUniverseData, Detail, NewSellerInput, Person, Profile, ProfileData, SellerPatch, SellerRole, SellersUniverseData, User, UserId } from "../demo/types";
 
 // The version each row had when it was shown, so a save is refused if someone else changed it since.
 const etags = new Map<string, string>();
@@ -155,7 +156,46 @@ export async function updateSeller(_userId: UserId, id: string, patch: SellerPat
 
 export async function getCurrentUser(): Promise<User> {
   const me = await fetchMe().unwrap();
-  return { id: me.id, name: me.name, role: "Advisor", title: "" };
+  return { id: me.id, name: me.fullName ?? me.name, role: "Advisor", title: me.title ?? "" };
+}
+
+// `/me` sends its version only as a header, so it is kept here for the next save.
+let profileEtag: string | undefined;
+
+const roleLabel = (roles: string[] = []) => roles.map((code) => code.charAt(0).toUpperCase() + code.slice(1).replaceAll("_", " ")).join(", ");
+
+/** The signed-in person's own details, plus the one connector that is really wired up: Google. */
+export async function getProfile(): Promise<ProfileData> {
+  const result = await fetchMe();
+  const me = result.data;
+  profileEtag = result.headers.get("etag")?.replaceAll('"', "") ?? undefined;
+  let google: Connection | null = null;
+  let connectionsNote = "Connecting accounts is not switched on yet.";
+  try {
+    google = await getGoogleConnection();
+  } catch {
+    connectionsNote = "Your Google connection could not be loaded. Reload to try again.";
+  }
+  const title = me.title ?? "";
+  return {
+    now: new Date().toISOString(),
+    user: { id: me.id, name: me.fullName ?? me.name, role: "Advisor", title },
+    profile: { fullName: me.fullName ?? me.name, title, email: me.email, whatsapp: me.whatsapp ?? "", roles: roleLabel(me.roles) },
+    connections: google ? [google] : [],
+    available: [],
+    // The version header only comes with a team profile, and a save needs it.
+    canEdit: Boolean(profileEtag),
+    connectionsNote,
+  };
+}
+
+export async function updateProfile(patch: Pick<Profile, "fullName" | "title" | "whatsapp">) {
+  const result = await patchProfile({
+    headers: { "if-match": profileEtag ? `"${profileEtag}"` : undefined },
+    // An empty box clears the field; the name cannot be cleared.
+    body: { fullName: patch.fullName, title: patch.title || null, whatsapp: patch.whatsapp || null },
+  });
+  profileEtag = result.headers.get("etag")?.replaceAll('"', "") ?? profileEtag;
 }
 
 /** Ends the session and returns where the browser goes next: the signed-out page. */

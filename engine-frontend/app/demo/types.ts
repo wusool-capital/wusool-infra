@@ -458,7 +458,8 @@ export type Scorecard = {
 
 // ---- Profile ----
 
-export type Profile = { fullName: string; title: string; email: string; whatsapp: string; admin: boolean };
+/** `admin` is the demo's; live shows `roles`, the team roles set in the database. */
+export type Profile = { fullName: string; title: string; email: string; whatsapp: string; admin?: boolean; roles?: string };
 
 export const CONNECTION_STATUSES = ["Connected", "Needs attention", "Not connected"] as const;
 export type ConnectionStatus = (typeof CONNECTION_STATUSES)[number];
@@ -480,6 +481,10 @@ export type ProfileData = {
   profile: Profile;
   connections: Connection[];
   available: Pick<Connection, "id" | "name" | "purpose">[];
+  /** False when the person has no team profile, so a save could never succeed. */
+  canEdit: boolean;
+  /** Why the connections list is empty, when it is. */
+  connectionsNote?: string;
 };
 
 // ---- Skills (PRD ST1) ----

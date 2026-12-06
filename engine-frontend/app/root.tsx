@@ -41,9 +41,9 @@ export async function clientLoader() {
   return { user: await getCurrentUser() };
 }
 
-// The signed-in person cannot change while the app is open, so /me runs once per page load.
-export function shouldRevalidate() {
-  return false;
+// /me runs once per page load, and again only after a profile save so the nav shows the new name.
+export function shouldRevalidate({ formData }: { formData?: FormData }) {
+  return formData?.get("intent") === "profile";
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
