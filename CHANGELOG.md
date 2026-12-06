@@ -8,10 +8,21 @@ The project has no version tags: merges to `dev` and `prod` deploy their
  respective environments. See [Delivery status](gitbook/operations-and-handover/delivery-status.md)
 for current production evidence and open handover items.
 
+## 2026-12-06
+
+### Added
+
+- `ENGINE_SIGN_IN_EXTRA_EMAILS` admits listed outside addresses at Engine sign-in, for dev testers. Each still needs an active user row. Empty on prod, so prod is unchanged.
+
+### Fixed
+
+- The live Engine's name in the left nav now opens the Profile page. It was a plain label, so people could not reach the Connect Google button.
+
 ## 2026-12-05
 
 ### Added
 
+- The dev Toolkit role may now store people's Google refresh tokens in Secrets Manager (`google_tokens_enabled`, AZM-187). The next dev deploy applies it; prod is unchanged.
 - The backfill also carries each mandate's team, engagement terms, material cards and legacy counts. It moves person enrichment, meeting summary items and the two Attio search lists too. Email and calendar history moves onto delegated Google connections.
 - A `/find-match` pairing reaches core as a counterparty, as the go-live plan models it, not as a mandate. A pairing is a deal that names both a buyer and a seller. The seller becomes a counterparty on the buyer's buy-side mandate, and the deal's stage sets its status. A buyer's first pairing opens its buy-side mandate, and later pairings join it. A pairing the dual write already mirrored as a mandate is retired once its counterparty lands.
 - The AZM-184 backfill script copies the public tables into the new schemas. Users, organizations, people, roles, mandates and notes go through the dual-write mirror. Every other table is copied and re-keyed to core. Report mode rolls back after each area and lists every row that would not fit. Write mode is rerun-safe and stops on a database error. It never overwrites newer webhook data.
@@ -36,7 +47,7 @@ for current production evidence and open handover items.
 
 ### Fixed
 
-- Connecting Google mailboxes (AZM-187) could not reach the database in a deployed environment: its `DATABASE_URL` was not switched to the async driver, so every connections lookup failed and the interactions engine skipped its `comms` rows. It now converts the URL like every other module.
+- Connecting Google mailboxes (AZM-187) could not reach the database once deployed. Its `DATABASE_URL` was not switched to the async driver. Every connections lookup failed, so the interactions engine skipped its `comms` rows. It now converts the URL like every other module.
 - The dual write no longer records an event with no change for a value its column rounds. A score of 33.333 is stored as 33.33, and every rerun used to see a difference.
 - The core gap report counts only gaps it cannot explain, so `CORE_GAP_THRESHOLD` can return to 0. Deals whose client has no role, inactive or second seller roles, and domains another organization owns are listed as expected. Link gaps show sample codes from both sides.
 - The Engine profile page's Log out now ends the session. Before, it only opened the signed-out page, so the person stayed signed in.
