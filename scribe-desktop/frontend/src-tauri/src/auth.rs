@@ -6,8 +6,10 @@ use chrono::{DateTime, Utc};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_shell::ShellExt;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -18,25 +20,21 @@ pub const AUTH_CHANGED_EVENT: &str = "auth-changed";
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const REFRESH_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
-const KEYCHAIN_ACCOUNT: &str = "scribe-session";
-// Read once from the app identifier, so the dev and prod apps never share a session.
-static KEYCHAIN_SERVICE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-const FALLBACK_KEYCHAIN_SERVICE: &str = "com.wusool.scribe";
+const SESSION_FILE: &str = "session.json";
+// Lives in the app's own data folder, so the dev and prod apps never share a session.
+static SESSION_PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
 /// What a desktop call returns when nobody is signed in; the frontend shows "Sign in to continue".
 pub const SIGN_IN_REQUIRED: &str = "sign_in_required";
 
-pub(crate) fn keychain_service_for(identifier: &str) -> String {
-    identifier.to_string()
-}
-
-/// Binds the Keychain entry to this build's identifier; call once at startup.
+/// Points the session file at this app's data folder; call once at startup.
 pub fn init<R: Runtime>(app: &AppHandle<R>) {
-    let _ = KEYCHAIN_SERVICE.set(keychain_service_for(&app.config().identifier));
-}
-
-fn keychain_service() -> &'static str {
-    KEYCHAIN_SERVICE.get().map(String::as_str).unwrap_or(FALLBACK_KEYCHAIN_SERVICE)
+    match app.path().app_data_dir() {
+        Ok(dir) => {
+            let _ = SESSION_PATH.set(dir.join(SESSION_FILE));
+        }
+        Err(e) => log::error!("auth: no app data folder, sign-in cannot be remembered: {e}"),
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -110,30 +108,52 @@ pub(crate) trait SessionStore {
     fn clear(&self) -> Result<(), String>;
 }
 
-struct KeychainStore;
+/// The session as a file only this Mac user can read. The system Keychain would ask for a
+/// password after every update, because Scribe has no Apple Developer ID signature yet.
+struct FileStore {
+    path: Option<PathBuf>,
+}
 
-impl KeychainStore {
-    fn entry() -> Result<keyring::Entry, String> {
-        keyring::Entry::new(keychain_service(), KEYCHAIN_ACCOUNT).map_err(|e| e.to_string())
+impl FileStore {
+    fn current() -> Self {
+        Self { path: SESSION_PATH.get().cloned() }
+    }
+
+    fn path(&self) -> Result<&Path, String> {
+        self.path.as_deref().ok_or_else(|| "the app data folder is not set up".to_string())
     }
 }
 
-impl SessionStore for KeychainStore {
+impl SessionStore for FileStore {
     fn load(&self) -> Result<Option<String>, String> {
-        match Self::entry()?.get_password() {
+        match fs::read_to_string(self.path()?) {
             Ok(value) => Ok(Some(value)),
-            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e.to_string()),
         }
     }
 
     fn save(&self, value: &str) -> Result<(), String> {
-        Self::entry()?.set_password(value).map_err(|e| e.to_string())
+        let path = self.path()?;
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        // Written beside the target, then renamed, so a crash never leaves half a session.
+        let staged = path.with_extension("json.tmp");
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut file = options.open(&staged).map_err(|e| e.to_string())?;
+        std::io::Write::write_all(&mut file, value.as_bytes()).map_err(|e| e.to_string())?;
+        file.sync_all().map_err(|e| e.to_string())?;
+        fs::rename(&staged, path).map_err(|e| e.to_string())
     }
 
     fn clear(&self) -> Result<(), String> {
-        match Self::entry()?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        match fs::remove_file(self.path()?) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(e.to_string()),
         }
     }
@@ -156,12 +176,12 @@ fn current_token(store: &dyn SessionStore, now: DateTime<Utc>) -> Option<String>
 
 /// True when a live session is stored; desktop calls need one.
 pub fn has_session() -> bool {
-    current_token(&KeychainStore, Utc::now()).is_some()
+    current_token(&FileStore::current(), Utc::now()).is_some()
 }
 
 /// Adds the person's session to a request to the Scribe server, when signed in.
 pub fn with_session(request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
-    match current_token(&KeychainStore, Utc::now()) {
+    match current_token(&FileStore::current(), Utc::now()) {
         Some(token) => request.header(SESSION_HEADER, token),
         None => request,
     }
@@ -176,7 +196,7 @@ pub fn handle_sign_in_required<R: Runtime>(
     if status != reqwest::StatusCode::UNAUTHORIZED || error_code(body).as_deref() != Some("sign_in_required") {
         return false;
     }
-    sign_out(app, &KeychainStore);
+    sign_out(app, &FileStore::current());
     true
 }
 
@@ -342,7 +362,7 @@ pub async fn auth_sign_in<R: Runtime>(app: AppHandle<R>) -> Result<AuthUser, Aut
         .await
         .map_err(|_| AuthError::Timeout)??;
     let stored = exchange_code(&server, &code, &verifier).await?.into_stored(Utc::now());
-    save_session(&KeychainStore, &stored)?;
+    save_session(&FileStore::current(), &stored)?;
     let _ = app.emit(AUTH_CHANGED_EVENT, Some(stored.user.clone()));
     log::info!("auth: signed in");
     Ok(stored.user)
@@ -350,18 +370,18 @@ pub async fn auth_sign_in<R: Runtime>(app: AppHandle<R>) -> Result<AuthUser, Aut
 
 #[tauri::command]
 pub fn auth_status() -> Option<AuthUser> {
-    load_session(&KeychainStore).filter(|s| !s.is_expired(Utc::now())).map(|s| s.user)
+    load_session(&FileStore::current()).filter(|s| !s.is_expired(Utc::now())).map(|s| s.user)
 }
 
 #[tauri::command]
 pub fn auth_sign_out<R: Runtime>(app: AppHandle<R>) {
-    sign_out(&app, &KeychainStore);
+    sign_out(&app, &FileStore::current());
 }
 
 /// Renews the session once it is past half its life, so daily use never hits the 30-day end.
 #[tauri::command]
 pub async fn auth_refresh_if_needed<R: Runtime>(app: AppHandle<R>) -> Option<AuthUser> {
-    let store = KeychainStore;
+    let store = FileStore::current();
     let session = load_session(&store)?;
     let now = Utc::now();
     if session.is_expired(now) {
@@ -539,10 +559,44 @@ mod tests {
         );
     }
 
+    fn file_store(dir: &tempfile::TempDir) -> FileStore {
+        FileStore { path: Some(dir.path().join("nested").join(SESSION_FILE)) }
+    }
+
     #[test]
-    fn keychain_entry_follows_the_app_identifier() {
-        assert_eq!(keychain_service_for("com.wusool.scribe.dev"), "com.wusool.scribe.dev");
-        assert_ne!(keychain_service_for("com.wusool.scribe.dev"), keychain_service_for("com.wusool.scribe"));
+    fn file_store_saves_loads_overwrites_and_clears() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = file_store(&dir);
+        assert_eq!(store.load().unwrap(), None);
+
+        store.save("first").unwrap();
+        store.save("second").unwrap();
+        assert_eq!(store.load().unwrap().as_deref(), Some("second"));
+
+        store.clear().unwrap();
+        store.clear().unwrap();
+        assert_eq!(store.load().unwrap(), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn file_store_is_readable_only_by_its_owner_and_leaves_no_temp_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let store = file_store(&dir);
+        store.save("secret").unwrap();
+        store.save("secret again").unwrap();
+
+        let path = store.path().unwrap().to_path_buf();
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert!(!path.with_extension("json.tmp").exists());
+    }
+
+    #[test]
+    fn file_store_without_a_data_folder_says_so_instead_of_panicking() {
+        let store = FileStore { path: None };
+        assert!(store.load().is_err());
+        assert!(store.save("x").is_err());
     }
 
     #[test]
