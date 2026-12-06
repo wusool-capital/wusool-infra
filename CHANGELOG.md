@@ -13,6 +13,7 @@ for current production evidence and open handover items.
 ### Added
 
 - `ENGINE_SIGN_IN_EXTRA_EMAILS` admits listed outside addresses at Engine sign-in, for dev testers. Each still needs an active user row. Empty on prod, so prod is unchanged.
+- The prod Toolkit role may now store people's Google refresh tokens in Secrets Manager (`google_tokens_enabled`, AZM-187). Connect stays off on prod until `GOOGLE_CONNECT_ENABLED` is set.
 
 ### Fixed
 
