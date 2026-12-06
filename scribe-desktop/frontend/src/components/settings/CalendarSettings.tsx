@@ -9,6 +9,7 @@ import { useCalendarPreferences } from '@/hooks/useCalendarPreferences';
 import { useAuth } from '@/hooks/useAuth';
 import { useCalendarConnection } from '@/hooks/useCalendarConnection';
 import { CONNECT_ERROR_MESSAGES, needsRenewal } from '@/lib/calendarConnection';
+import { CalendarVisibility } from '@/components/settings/CalendarVisibility';
 
 export function CalendarSettings() {
   const { preferences, updatePreferences } = useCalendarPreferences();
@@ -60,19 +61,9 @@ export function CalendarSettings() {
             />
           }
         />
-        <SettingsRow
-          htmlFor="show-all-day-events"
-          title="Show all-day events"
-          description="List all-day events, such as holidays or offsites, with your meetings."
-          control={
-            <Switch
-              id="show-all-day-events"
-              checked={preferences.showAllDayEvents}
-              onCheckedChange={(checked) => updatePreferences({ showAllDayEvents: checked })}
-            />
-          }
-        />
       </SettingsSection>
+
+      {auth.status === 'signed_in' && <CalendarVisibility />}
     </div>
   );
 }

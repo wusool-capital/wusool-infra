@@ -55,10 +55,28 @@ Once you're signed in and your calendar is connected:
 - **Join** opens the call link in your browser. It also starts recording,
   named after the meeting, unless you turn off **Settings → Calendar → Start
   notes when I join**.
-- **Show all-day events** under **Settings → Calendar** hides events such as
-  holidays from the list when turned off.
 
 Scribe uses your calendar to show and join meetings.
+
+## Choose what shows
+
+**Settings → Calendar → Show in Coming up** picks which events appear on the
+home screen and in the menu-bar panel. Changes apply at once. Each choice
+shows how many of your events in the next 7 days it covers.
+
+| Choice | Shown at first | What it covers |
+| --- | --- | --- |
+| With other people | Yes | Invites with at least one other person |
+| With a call link | Yes | Your own events that have a Meet, Zoom or Teams link |
+| Just you | No | Blocks such as "Gym" or "Lunch" |
+| All-day events | Yes | Holidays and offsites |
+| Focus time | No | Google Calendar focus time |
+| Out of office | No | Google Calendar out of office |
+| Working location | No | Where you work that day |
+| Declined | No | Events you said no to |
+
+**Reset to defaults** puts back the choices above. The section is greyed out
+until you connect Google Calendar.
 
 ## From the menu bar
 

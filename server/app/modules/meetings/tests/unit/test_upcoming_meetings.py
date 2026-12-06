@@ -14,7 +14,11 @@ from app.modules.identity import SignedInUser, optional_scribe_user
 from app.modules.meetings.api.calendar import router as calendar_router
 from app.modules.meetings.application.errors import CalendarNotConnectedError
 from app.modules.meetings.application.upcoming_meetings import list_upcoming_meetings
-from app.modules.meetings.domain.upcoming_meeting import UpcomingMeeting
+from app.modules.meetings.domain.upcoming_meeting import (
+    AttendeeResponse,
+    CalendarEventType,
+    UpcomingMeeting,
+)
 from app.modules.meetings.providers.seed.upcoming_meetings import SeedUpcomingMeetings
 from app.modules.utilities.api.handlers import register_exception_handlers
 
@@ -56,6 +60,16 @@ async def test_seed_has_a_live_meeting_and_one_starting_soon() -> None:
     assert all(not m.has_ended(_NOW) for m in meetings)
 
 
+async def test_seed_shows_every_kind_scribe_can_filter() -> None:
+    meetings = await SeedUpcomingMeetings().upcoming(_MAILBOX, _NOW)
+
+    assert any(m.event_type is CalendarEventType.FOCUS_TIME for m in meetings)
+    assert any(m.self_response is AttendeeResponse.DECLINED for m in meetings)
+    assert any(
+        not m.join_url and all(a.is_self for a in m.attendees) and not m.all_day for m in meetings
+    )
+
+
 async def test_seed_lists_the_asking_person_as_self() -> None:
     meetings = await SeedUpcomingMeetings().upcoming(_MAILBOX, _NOW)
     for meeting in meetings:
@@ -73,6 +87,23 @@ async def test_listing_drops_ended_meetings_and_sorts_by_start() -> None:
     )
     meetings = await list_upcoming_meetings(source, _MAILBOX, _NOW)
     assert [m.id for m in meetings] == ["live", "later"]
+
+
+async def test_declined_and_special_events_reach_only_clients_that_ask() -> None:
+    base = _meeting("meeting", timedelta(hours=1), timedelta(minutes=30))
+    source = _FixedSource(
+        [
+            base,
+            replace(base, id="declined", self_response=AttendeeResponse.DECLINED),
+            replace(base, id="focus", event_type=CalendarEventType.FOCUS_TIME),
+        ]
+    )
+
+    older = await list_upcoming_meetings(source, _MAILBOX, _NOW)
+    newer = await list_upcoming_meetings(source, _MAILBOX, _NOW, include_all=True)
+
+    assert [m.id for m in older] == ["meeting"]
+    assert sorted(m.id for m in newer) == ["declined", "focus", "meeting"]
 
 
 _PERSON = SignedInUser(id="member-1", name="Jules", email="jules@wusoolcapital.com")
@@ -110,6 +141,8 @@ async def test_development_returns_the_seed(monkeypatch: pytest.MonkeyPatch) -> 
         "organizer",
         "attendees",
         "description",
+        "event_type",
+        "self_response",
     }
     starts = [m["start"] for m in body["meetings"]]
     assert starts == sorted(starts)

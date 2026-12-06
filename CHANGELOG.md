@@ -12,6 +12,7 @@ for current production evidence and open handover items.
 
 ### Added
 
+- People choose which calendar events Scribe shows, such as meetings, solo blocks, focus time or declined events. The server labels each event with its type and the person's reply, and Scribe filters on the Mac, so a change shows at once.
 - Scribe shows people's real Google Calendar meetings. They connect Gmail and Calendar from Scribe's settings, with the same grant the Engine uses. Connecting in either app covers both. `GET /desktop/calendar/upcoming` reads that grant live, and stores nothing. Sample meetings now reach only older Scribe versions on dev.
 - Scribe 0.9.0 comes as two apps. WusoolScribe talks to production and WusoolScribe Dev to dev. Each has its server baked in, and its own bundle ID, data folder, Keychain session and update feed (`scribe/stable/`, `scribe/dev/`). The `scribe-release` workflow's channel choice is now `stable` or `dev`.
 - Scribe sign-in with Google, on the server. Scribe opens the browser and Google checks the account. Scribe then gets a 30-day session that renews while it's used, so people sign in about once a month. Only active Wusool members can sign in, checked on every request. `GET /desktop/calendar/upcoming` now reads the signed-in person's calendar. Production asks Scribe to sign in first. The dev server still returns sample meetings to a signed-out Scribe. Before it works, `SCRIBE_PUBLIC_URL` must be set and its `/desktop/auth/google/callback` registered with Google.

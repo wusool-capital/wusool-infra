@@ -6,6 +6,9 @@ export type ConferenceProvider = z.infer<typeof ConferenceProviderSchema>;
 export const AttendeeResponseSchema = z.enum(['accepted', 'declined', 'tentative', 'needs_action']);
 export type AttendeeResponse = z.infer<typeof AttendeeResponseSchema>;
 
+export const EventTypeSchema = z.enum(['default', 'focus_time', 'out_of_office', 'working_location']);
+export type EventType = z.infer<typeof EventTypeSchema>;
+
 export const CalendarPersonSchema = z.object({
   name: z.string().nullable(),
   email: z.string().email(),
@@ -32,6 +35,9 @@ export const CalendarEventSchema = z
     organizer: CalendarPersonSchema.nullable(),
     attendees: z.array(CalendarAttendeeSchema),
     description: z.string().nullable(),
+    // Older servers send neither, so a plain event with no known reply.
+    eventType: EventTypeSchema.default('default'),
+    selfResponse: AttendeeResponseSchema.nullable().optional(),
   })
   .refine((event) => event.end >= event.start, { message: 'end must not be before start' });
 export type CalendarEvent = z.infer<typeof CalendarEventSchema>;

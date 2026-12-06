@@ -51,3 +51,5 @@ class CalendarEvent:
     description: str | None = None
     join_url: str | None = None
     conference_name: str | None = None
+    # Google's raw eventType, such as "focusTime"; consumers decide what to do with it.
+    event_type: str | None = None

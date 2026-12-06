@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from app.modules.meetings.api.auth import require_desktop_caller
 from app.modules.meetings.api.dependencies import CalendarMailboxDep, UpcomingMeetingsSourceDep
@@ -17,13 +17,18 @@ router = APIRouter(
 
 @router.get("/calendar/upcoming")
 async def list_upcoming(
-    source: UpcomingMeetingsSourceDep, mailbox: CalendarMailboxDep
+    source: UpcomingMeetingsSourceDep,
+    mailbox: CalendarMailboxDep,
+    # Scribe builds that filter by kind send this; older builds keep the old hidden set.
+    include_all: bool = Query(default=False),
 ) -> DesktopUpcomingMeetingsResponse:
     # Without a person (an older Scribe on the shared key) production has no calendar to read.
     if mailbox is None or source is None:
         return DesktopUpcomingMeetingsResponse(connected=False, meetings=[])
     try:
-        meetings = await list_upcoming_meetings(source, mailbox, datetime.now(UTC))
+        meetings = await list_upcoming_meetings(
+            source, mailbox, datetime.now(UTC), include_all=include_all
+        )
     except CalendarNotConnectedError:
         return DesktopUpcomingMeetingsResponse(connected=False, meetings=[])
     return DesktopUpcomingMeetingsResponse(
