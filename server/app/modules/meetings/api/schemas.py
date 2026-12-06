@@ -104,9 +104,8 @@ class DesktopMeetingSubmitResponse(BaseModel):
 
 
 class DesktopVerifyResponse(BaseModel):
-    """Backs the desktop app's Save-time config check — reaching this
-    route at all already proves the server URL and API key are both
-    correct, since `require_desktop_api_key` runs first."""
+    """Reaching this route proves the session or key is accepted, since
+    `require_desktop_caller` runs first."""
 
     status: str = "ok"
 

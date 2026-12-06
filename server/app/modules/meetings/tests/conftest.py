@@ -10,6 +10,8 @@ import os
 
 os.environ.setdefault("DATABASE_URL", "postgresql://user:pass@localhost:15432/wusool_crm")
 os.environ.setdefault("DESKTOP_API_KEY", "test-desktop-api-key")
+# Far ahead so existing key-based API tests keep authenticating; the cutover has its own tests.
+os.environ.setdefault("DESKTOP_API_KEY_ACCEPTED_UNTIL", "2099-12-31")
 # `build_note_writer()` now always constructs an `AttioNoteWriter`, which
 # builds the Attio client eagerly and so needs a key.
 os.environ.setdefault("ATTIO_API_KEY", "test-attio-key")

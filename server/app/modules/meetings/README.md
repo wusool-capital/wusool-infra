@@ -22,10 +22,17 @@ SES failure internally, up to 3 attempts with backoff
 (`notifications/providers/ses/mailer.py`); backgrounding is what makes
 that retry free of charge to the request.
 
-`GET /desktop/verify` lets the desktop app's Push Destination settings
-check a server URL + API key before saving them — the route body does
-nothing but return `{"status": "ok"}`; reaching it at all already proves
-`require_desktop_api_key` accepted the Bearer token.
+Every desktop route depends on `require_desktop_caller` (`api/auth.py`).
+It accepts the person's Scribe session in `X-Scribe-Session`, checked
+against identity on every request. Older Scribe versions may instead send
+`Authorization: Bearer <DESKTOP_API_KEY>` until the day in
+`DESKTOP_API_KEY_ACCEPTED_UNTIL` (UTC), typically 30 days after Scribe 0.9.0
+ships; unset means only sessions work. A bad session is refused even when a
+valid key comes with it. Refusals are 401 `{"detail": {"code":
+"sign_in_required"}}`.
+
+`GET /desktop/verify` returns `{"status": "ok"}`; reaching it proves the
+session or key was accepted.
 
 Async contract, no queue: `POST /desktop/meetings` acks fast (row created,
 `status=summarizing`) and schedules the actual Bedrock call as a FastAPI
@@ -102,7 +109,7 @@ meetings/
                        #   client — deliberately not shared with
                        #   matching_engine's), attio/ (note push)
   api/                # router.py facade + one file per desktop endpoint,
-                       #   Bearer DESKTOP_API_KEY auth
+                       #   Scribe session auth (or the old key, until its cutoff)
   scripts/            # eval_proofread.py + labelled excerpts: scores
                        #   proofread models on real Bedrock
   tests/
@@ -148,7 +155,8 @@ recording id, so a meeting without an install id is not mirrored. Each note goes
 ## Setup
 
 Config comes from the repo-root `server/.env` (see `.env.example` there).
-Relevant variables: `DATABASE_URL`, `DESKTOP_API_KEY`, `AWS_REGION`,
+Relevant variables: `DATABASE_URL`, `DESKTOP_API_KEY` and
+`DESKTOP_API_KEY_ACCEPTED_UNTIL` (older Scribe versions only), `AWS_REGION`,
 `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` (optional — omit to use the
 standard AWS credential provider chain), `AWS_BEDROCK_MODEL_ID`,
 `SUMMARY_MAX_TOKENS`/`SUMMARY_MAX_TOKENS_PER_CHUNK`,

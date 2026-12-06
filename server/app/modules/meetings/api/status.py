@@ -7,13 +7,13 @@ import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends
 
-from app.modules.meetings.api.auth import require_desktop_api_key
+from app.modules.meetings.api.auth import require_desktop_caller
 from app.modules.meetings.api.dependencies import MeetingsServiceDep, SessionDep
 from app.modules.meetings.api.schemas import DesktopMeetingStatusResponse, to_status_response
 from app.modules.meetings.bootstrap import run_summarize_and_publish
 
 router = APIRouter(
-    prefix="/desktop", tags=["desktop"], dependencies=[Depends(require_desktop_api_key)]
+    prefix="/desktop", tags=["desktop"], dependencies=[Depends(require_desktop_caller)]
 )
 
 

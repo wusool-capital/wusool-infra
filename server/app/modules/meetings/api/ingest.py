@@ -13,7 +13,7 @@ route never returns `already_existed=True` because a true duplicate raises
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 
-from app.modules.meetings.api.auth import require_desktop_api_key
+from app.modules.meetings.api.auth import require_desktop_caller
 from app.modules.meetings.api.dependencies import MeetingsServiceDep, SessionDep
 from app.modules.meetings.api.schemas import (
     DesktopMeetingSubmitRequest,
@@ -25,7 +25,7 @@ from app.modules.meetings.domain.rendering import TranscriptTurn
 from app.modules.meetings.domain.roles import MeetingRole
 
 router = APIRouter(
-    prefix="/desktop", tags=["desktop"], dependencies=[Depends(require_desktop_api_key)]
+    prefix="/desktop", tags=["desktop"], dependencies=[Depends(require_desktop_caller)]
 )
 
 _ROLE_FIELDS: tuple[tuple[MeetingRole, str, str], ...] = (

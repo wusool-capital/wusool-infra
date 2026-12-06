@@ -113,13 +113,15 @@ async def test_development_returns_the_seed(monkeypatch: pytest.MonkeyPatch) -> 
     assert starts == sorted(starts)
 
 
-async def test_production_signed_out_asks_for_sign_in(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_production_older_scribe_on_the_key_is_not_connected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     async with _client(monkeypatch, "production") as client:
         response = await client.get(
             "/desktop/calendar/upcoming", headers={"Authorization": f"Bearer {_KEY}"}
         )
-    assert response.status_code == 401
-    assert response.json() == {"detail": {"code": "sign_in_required"}}
+    assert response.status_code == 200
+    assert response.json() == {"connected": False, "meetings": []}
 
 
 async def test_production_signed_in_is_not_connected_yet(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -145,7 +147,7 @@ async def test_signed_in_person_is_whose_calendar_is_read(monkeypatch: pytest.Mo
     assert set(selves) == {_PERSON.email}
 
 
-async def test_requires_the_desktop_key(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_requires_a_session_or_the_desktop_key(monkeypatch: pytest.MonkeyPatch) -> None:
     async with _client(monkeypatch, "development") as client:
         missing = await client.get("/desktop/calendar/upcoming")
         wrong = await client.get(

@@ -19,7 +19,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 
-from app.modules.meetings.api.auth import require_desktop_api_key
+from app.modules.meetings.api.auth import require_desktop_caller
 from app.modules.meetings.api.dependencies import FeedbackMailerDep, FeedbackRepositoryDep
 from app.modules.meetings.api.schemas import (
     DesktopFeedbackRequest,
@@ -33,7 +33,7 @@ from app.modules.utilities import FixedWindowRateLimiter
 logger = logging.getLogger(__name__)
 
 router = APIRouter(
-    prefix="/desktop", tags=["desktop"], dependencies=[Depends(require_desktop_api_key)]
+    prefix="/desktop", tags=["desktop"], dependencies=[Depends(require_desktop_caller)]
 )
 
 _CATEGORY_LABELS: dict[FeedbackCategory, str] = {

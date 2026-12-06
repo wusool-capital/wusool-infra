@@ -12,7 +12,7 @@ the domain lookup itself has no reason to know about that UI affordance.
 
 from fastapi import APIRouter, Depends, Query
 
-from app.modules.meetings.api.auth import require_desktop_api_key
+from app.modules.meetings.api.auth import require_desktop_caller
 from app.modules.meetings.api.dependencies import SessionDep
 from app.modules.meetings.api.schemas import (
     DesktopCompanyCandidate,
@@ -25,7 +25,7 @@ _CREATE_NEW_VALUE = "__create_new__"
 _SEARCH_LIMIT = 10
 
 router = APIRouter(
-    prefix="/desktop", tags=["desktop"], dependencies=[Depends(require_desktop_api_key)]
+    prefix="/desktop", tags=["desktop"], dependencies=[Depends(require_desktop_caller)]
 )
 
 
