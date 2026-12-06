@@ -6,6 +6,7 @@ names below. Sign-in stays in `identity`; this module only attaches a connection
 person who is already signed in.
 """
 
+from app.modules.connections.api.desktop import router as desktop_router
 from app.modules.connections.api.router import STATE_COOKIE, router
 from app.modules.connections.application.mailboxes import ConnectedMailboxes, DelegatedConnections
 from app.modules.connections.bootstrap import (
@@ -22,6 +23,7 @@ __all__ = [
     "connect_enabled",
     "connected_mailboxes",
     "delegated_connections",
+    "desktop_router",
     "router",
     "user_token_source",
 ]

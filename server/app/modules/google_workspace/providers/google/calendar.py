@@ -15,6 +15,7 @@ from app.modules.google_workspace.providers.google.models import (
     CalendarAttendeeItem,
     CalendarItem,
     CalendarList,
+    CalendarTime,
 )
 
 _URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
@@ -36,6 +37,21 @@ class CalendarClient:
     ) -> CalendarPage:
         params = [
             *_COMMON_PARAMS,
+            ("timeMin", time_min.isoformat()),
+            ("timeMax", time_max.isoformat()),
+            *_page_param(page_token),
+        ]
+        return await self._page(mailbox, params)
+
+    async def upcoming_page(
+        self, mailbox: str, time_min: datetime, time_max: datetime, page_token: str | None
+    ) -> CalendarPage:
+        """Live events in a window, soonest first; not for sync, so it shares no sync params."""
+        params = [
+            ("singleEvents", "true"),
+            ("orderBy", "startTime"),
+            ("showDeleted", "false"),
+            ("maxResults", _PAGE_SIZE),
             ("timeMin", time_min.isoformat()),
             ("timeMax", time_max.isoformat()),
             *_page_param(page_token),
@@ -85,17 +101,41 @@ def _to_event(item: CalendarItem) -> CalendarEvent | None:
         organizer=_address(item.organizer.email) if item.organizer else None,
         attendees=tuple(a for a in map(_to_attendee, item.attendees) if a is not None),
         organizer_name=item.organizer.display_name if item.organizer else None,
+        ends_at=_time_of(item.end)[0],
+        location=item.location,
+        description=item.description,
+        join_url=_join_url(item),
+        conference_name=(
+            item.conference_data.conference_solution.name
+            if item.conference_data and item.conference_data.conference_solution
+            else None
+        ),
     )
 
 
 def _start_of(item: CalendarItem) -> tuple[datetime | None, bool]:
-    if item.start is None:
+    return _time_of(item.start)
+
+
+def _time_of(value: CalendarTime | None) -> tuple[datetime | None, bool]:
+    if value is None:
         return None, False
-    if item.start.date_time:
-        return datetime.fromisoformat(item.start.date_time), False
-    if item.start.date:
-        return datetime.combine(date.fromisoformat(item.start.date), time.min, tzinfo=UTC), True
+    if value.date_time:
+        return datetime.fromisoformat(value.date_time), False
+    if value.date:
+        return datetime.combine(date.fromisoformat(value.date), time.min, tzinfo=UTC), True
     return None, False
+
+
+def _join_url(item: CalendarItem) -> str | None:
+    # Meet puts its link in hangoutLink; Zoom and Teams add-ons use a video entry point.
+    if item.hangout_link:
+        return item.hangout_link
+    if item.conference_data:
+        for entry in item.conference_data.entry_points:
+            if entry.entry_point_type == "video" and entry.uri:
+                return entry.uri
+    return None
 
 
 def _to_attendee(item: CalendarAttendeeItem) -> Attendee | None:

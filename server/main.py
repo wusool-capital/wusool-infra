@@ -36,6 +36,7 @@ from slack_bolt.response import BoltResponse
 from slack_sdk.web.async_client import AsyncWebClient
 
 from app.modules.attio import attio_is_test
+from app.modules.connections import desktop_router as connections_desktop_router
 from app.modules.connections import router as connections_router
 from app.modules.crm import configure_role_writer
 from app.modules.crm import install_problem_handlers as install_crm_problem_handlers
@@ -253,6 +254,7 @@ app.include_router(find_match_web_router)
 app.include_router(identity_router)
 app.include_router(identity_desktop_router)
 app.include_router(connections_router)
+app.include_router(connections_desktop_router)
 app.include_router(crm_router)
 app.include_router(engine_router)
 install_crm_problem_handlers(app)

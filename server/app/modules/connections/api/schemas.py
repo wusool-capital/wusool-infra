@@ -21,3 +21,21 @@ class GoogleConnectionView(ApiModel):
     email: str | None = None
     issue: str | None = None
     connected_at: datetime | None = None
+
+
+class DesktopGoogleConnection(BaseModel):
+    """Scribe's view of the person's Google connection; snake_case like every `/desktop` reply."""
+
+    model_config = ConfigDict(frozen=True)
+
+    enabled: bool
+    connected: bool
+    status: ConnectionStatus | None = None
+    email: str | None = None
+    issue: str | None = None
+
+
+class DesktopConnectStart(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    url: str

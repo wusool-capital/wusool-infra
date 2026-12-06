@@ -163,3 +163,54 @@ async def test_any_other_calendar_failure_is_not_mistaken_for_an_expired_token()
             await client.changes_page(MAILBOX, "tok", None)
 
     assert caught.value.status == 403
+
+
+async def test_upcoming_lists_live_events_in_start_order_without_sync_params() -> None:
+    calendar = _Calendar(httpx.Response(200, json={"items": []}))
+
+    async with http_client(calendar) as http:
+        client = CalendarClient(http, StaticTokenSource(), RecordedSleeps())
+        await client.upcoming_page(MAILBOX, TIME_MIN, TIME_MAX, None)
+
+    params = calendar.requests[0].url.params
+    assert params["orderBy"] == "startTime"
+    assert params["singleEvents"] == "true"
+    assert params["showDeleted"] == "false"
+    assert params["timeMin"] == "2025-11-05T00:00:00+00:00"
+    assert "syncToken" not in params
+
+
+async def test_upcoming_reads_end_place_description_and_join_links() -> None:
+    meet = {
+        **_timed("meet"),
+        "end": {"dateTime": "2026-11-10T14:30:00+04:00"},
+        "location": "Room 3B",
+        "description": "Agenda",
+        "hangoutLink": "https://meet.google.com/abc-defg-hij",
+        "conferenceData": {"conferenceSolution": {"name": "Google Meet"}},
+    }
+    zoom = {
+        **_timed("zoom"),
+        "conferenceData": {
+            "entryPoints": [
+                {"entryPointType": "phone", "uri": "tel:+1"},
+                {"entryPointType": "video", "uri": "https://zoom.us/j/1"},
+            ],
+            "conferenceSolution": {"name": "Zoom Meeting"},
+        },
+    }
+    calendar = _Calendar(httpx.Response(200, json={"items": [meet, zoom]}))
+
+    async with http_client(calendar) as http:
+        client = CalendarClient(http, StaticTokenSource(), RecordedSleeps())
+        page = await client.upcoming_page(MAILBOX, TIME_MIN, TIME_MAX, None)
+
+    first, second = page.events
+    assert first.ends_at == datetime(2026, 11, 10, 14, 30, tzinfo=timezone(timedelta(hours=4)))
+    assert (first.location, first.description) == ("Room 3B", "Agenda")
+    assert (first.join_url, first.conference_name) == (
+        "https://meet.google.com/abc-defg-hij",
+        "Google Meet",
+    )
+    assert (second.join_url, second.conference_name) == ("https://zoom.us/j/1", "Zoom Meeting")
+    assert second.ends_at is None

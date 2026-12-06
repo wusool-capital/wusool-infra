@@ -190,3 +190,66 @@ def read_login_code(code: str, *, now: datetime | None = None) -> LoginCode | No
     if not _claim_once(claims.jti, claims.exp, int((now or datetime.now(UTC)).timestamp())):
         return None
     return LoginCode(email=claims.sub, code_challenge=claims.challenge)
+
+
+# Scribe opens Google Calendar consent in the browser, which carries no Scribe session.
+_CONNECT_TICKET_AUDIENCE = "scribe-connect"
+_CONNECT_TICKET_SECONDS = 300
+_CONNECT_STATE_AUDIENCE = "scribe-connect-state"
+CONNECT_STATE_SECONDS = 600
+
+
+class _TicketClaims(_AudienceClaims):
+    jti: str = Field(min_length=16)
+
+
+class _ConnectStateClaims(_AudienceClaims):
+    state: str = Field(min_length=16)
+    nonce: str = Field(min_length=16)
+
+
+@dataclass(frozen=True)
+class ConnectState:
+    email: str
+    state: str
+    nonce: str
+
+
+def issue_connect_ticket(email: str, *, now: datetime | None = None) -> str:
+    expires = (now or datetime.now(UTC)) + timedelta(seconds=_CONNECT_TICKET_SECONDS)
+    claims: dict[str, str | datetime] = {
+        "sub": email.lower(),
+        "aud": _CONNECT_TICKET_AUDIENCE,
+        "jti": secrets.token_urlsafe(16),
+        "exp": expires,
+    }
+    return jwt.encode(claims, _secret(), _ALGORITHM)
+
+
+def read_connect_ticket(ticket: str, *, now: datetime | None = None) -> str | None:
+    """The ticket's email, once: a reopened or shared link is refused."""
+    claims = _decode(ticket, _CONNECT_TICKET_AUDIENCE, _TicketClaims)
+    if claims is None:
+        return None
+    if not _claim_once(claims.jti, claims.exp, int((now or datetime.now(UTC)).timestamp())):
+        return None
+    return claims.sub
+
+
+def issue_connect_state(email: str, state: str, nonce: str) -> str:
+    expires = datetime.now(UTC) + timedelta(seconds=CONNECT_STATE_SECONDS)
+    claims: dict[str, str | datetime] = {
+        "sub": email.lower(),
+        "aud": _CONNECT_STATE_AUDIENCE,
+        "state": state,
+        "nonce": nonce,
+        "exp": expires,
+    }
+    return jwt.encode(claims, _secret(), _ALGORITHM)
+
+
+def read_connect_state(token: str) -> ConnectState | None:
+    claims = _decode(token, _CONNECT_STATE_AUDIENCE, _ConnectStateClaims)
+    if claims is None:
+        return None
+    return ConnectState(email=claims.sub, state=claims.state, nonce=claims.nonce)

@@ -79,12 +79,31 @@ class CalendarAttendeeItem(_Reply):
     resource: bool = False
 
 
+class CalendarEntryPoint(_Reply):
+    entry_point_type: str | None = None
+    uri: str | None = None
+
+
+class CalendarConferenceSolution(_Reply):
+    name: str | None = None
+
+
+class CalendarConferenceData(_Reply):
+    entry_points: list[CalendarEntryPoint] = Field(default_factory=list)
+    conference_solution: CalendarConferenceSolution | None = None
+
+
 class CalendarItem(_Reply):
     id: str
     status: str | None = None
     ical_uid: str | None = Field(default=None, alias="iCalUID")
     summary: str | None = None
     start: CalendarTime | None = None
+    end: CalendarTime | None = None
+    location: str | None = None
+    description: str | None = None
+    hangout_link: str | None = None
+    conference_data: CalendarConferenceData | None = None
     organizer: CalendarPerson | None = None
     attendees: list[CalendarAttendeeItem] = Field(default_factory=list)
 

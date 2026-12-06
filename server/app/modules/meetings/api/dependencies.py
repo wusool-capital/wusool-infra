@@ -90,8 +90,8 @@ def get_correction_service() -> CorrectionService:
 CorrectionServiceDep = Annotated[CorrectionService, Depends(get_correction_service)]
 
 
-def get_upcoming_meetings_source() -> UpcomingMeetingsSourcePort | None:
-    return build_upcoming_meetings_source()
+def get_upcoming_meetings_source(caller: DesktopCallerDep) -> UpcomingMeetingsSourcePort | None:
+    return build_upcoming_meetings_source(caller.via)
 
 
 UpcomingMeetingsSourceDep = Annotated[

@@ -1,6 +1,7 @@
 """GET /desktop/calendar/upcoming: the dev-only seed, the not-ended/soonest-first
 rule, and the production "not connected" answer. No database is involved."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -11,6 +12,7 @@ from httpx import ASGITransport, AsyncClient
 import app.modules.meetings.bootstrap as bootstrap
 from app.modules.identity import SignedInUser, optional_scribe_user
 from app.modules.meetings.api.calendar import router as calendar_router
+from app.modules.meetings.application.errors import CalendarNotConnectedError
 from app.modules.meetings.application.upcoming_meetings import list_upcoming_meetings
 from app.modules.meetings.domain.upcoming_meeting import UpcomingMeeting
 from app.modules.meetings.providers.seed.upcoming_meetings import SeedUpcomingMeetings
@@ -133,18 +135,50 @@ async def test_production_signed_in_is_not_connected_yet(monkeypatch: pytest.Mon
     assert response.json() == {"connected": False, "meetings": []}
 
 
-async def test_signed_in_person_is_whose_calendar_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+class _RecordingSource:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        self.mailboxes: list[str] = []
+
+    async def upcoming(self, mailbox: str, now: datetime) -> list[UpcomingMeeting]:
+        self.mailboxes.append(mailbox)
+        if self.error is not None:
+            raise self.error
+        start = now + timedelta(hours=1)
+        return [
+            replace(
+                _meeting("real", timedelta(0), timedelta(0)),
+                starts_at=start,
+                ends_at=start + timedelta(minutes=30),
+            )
+        ]
+
+
+async def test_a_signed_in_person_reads_their_own_google_calendar(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = _RecordingSource()
+    monkeypatch.setattr(bootstrap, "build_google_upcoming_meetings", lambda: source)
     async with _client(monkeypatch, "development", _PERSON) as client:
-        response = await client.get(
-            "/desktop/calendar/upcoming", headers={"Authorization": f"Bearer {_KEY}"}
-        )
-    selves = [
-        attendee["email"]
-        for meeting in response.json()["meetings"]
-        for attendee in meeting["attendees"]
-        if attendee["is_self"]
-    ]
-    assert set(selves) == {_PERSON.email}
+        response = await client.get("/desktop/calendar/upcoming")
+    body = response.json()
+    assert (body["connected"], [m["id"] for m in body["meetings"]]) == (True, ["real"])
+    assert source.mailboxes == [_PERSON.email]
+
+
+@pytest.mark.parametrize("app_env", ["development", "production"])
+async def test_a_signed_in_person_without_google_is_asked_to_connect_not_shown_samples(
+    monkeypatch: pytest.MonkeyPatch, app_env: str
+) -> None:
+    source = _RecordingSource(error=CalendarNotConnectedError(_PERSON.email))
+    monkeypatch.setattr(bootstrap, "build_google_upcoming_meetings", lambda: source)
+    async with _client(monkeypatch, app_env, _PERSON) as client:
+        not_connected = await client.get("/desktop/calendar/upcoming")
+    monkeypatch.setattr(bootstrap, "build_google_upcoming_meetings", lambda: None)
+    async with _client(monkeypatch, app_env, _PERSON) as client:
+        disabled = await client.get("/desktop/calendar/upcoming")
+    assert not_connected.json() == {"connected": False, "meetings": []}
+    assert disabled.json() == {"connected": False, "meetings": []}
 
 
 async def test_requires_a_session_or_the_desktop_key(monkeypatch: pytest.MonkeyPatch) -> None:

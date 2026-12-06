@@ -46,3 +46,8 @@ class CalendarEvent:
     organizer: str | None
     attendees: tuple[Attendee, ...]
     organizer_name: str | None = None
+    ends_at: datetime | None = None
+    location: str | None = None
+    description: str | None = None
+    join_url: str | None = None
+    conference_name: str | None = None
