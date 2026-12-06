@@ -973,6 +973,7 @@ export async function getProfile(): Promise<ProfileData> {
     profile: profileRow,
     connections: connectionRows,
     available: connectorChoices,
+    canEdit: true,
   });
 }
 

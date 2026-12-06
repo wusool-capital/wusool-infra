@@ -78,12 +78,15 @@ export default function Profile({ loaderData: data }: Route.ComponentProps) {
             <div>
               <h2 className="section-title">{profile.fullName}</h2>
               <p className="muted">{profile.title}</p>
+              {!data.canEdit && <p className="muted">No team profile yet. Ask an admin to add you.</p>}
             </div>
             {/* Log out lives here, not in the nav footer, so the footer has room for the full job title. */}
             <div className="profile-head__actions">
-              <button type="button" className="button button--small button--quiet" onClick={() => setEditing(true)}>
-                Edit
-              </button>
+              {data.canEdit && (
+                <button type="button" className="button button--small button--quiet" onClick={() => setEditing(true)}>
+                  Edit
+                </button>
+              )}
               {/* Ends the session first; a plain link to the signed-out page left the person signed in. */}
               <button
                 type="button"
@@ -116,9 +119,11 @@ export default function Profile({ loaderData: data }: Route.ComponentProps) {
         <section className="card profile-connections" aria-labelledby="connections-title">
           <div className="card__head">
             <h2 id="connections-title" className="section-title">Connected accounts</h2>
-            <span className="card__meta">
-              {countOf("Connected")} connected, {count(countOf("Needs attention"), "needs", "need")} attention, {countOf("Not connected")} not connected
-            </span>
+            {rows.length > 0 && (
+              <span className="card__meta">
+                {countOf("Connected")} connected, {count(countOf("Needs attention"), "needs", "need")} attention, {countOf("Not connected")} not connected
+              </span>
+            )}
             {/* Only Google is wired up live; the other connectors are demo. */}
             {!isLive && (
               <button type="button" className="button button--small" onClick={() => setAdding(true)}>
@@ -126,7 +131,7 @@ export default function Profile({ loaderData: data }: Route.ComponentProps) {
               </button>
             )}
           </div>
-          {rows.length === 0 && <EmptyState>Connecting accounts is not switched on yet.</EmptyState>}
+          {rows.length === 0 && <EmptyState>{data.connectionsNote}</EmptyState>}
           <div className="profile-connections__scroll" hidden={rows.length === 0}>
             <table className="table table--fixed">
               <colgroup>
@@ -222,7 +227,7 @@ function AddConnector({ data, onClose }: { data: ProfileData; onClose: () => voi
 function EditProfile({ profile, onClose }: { profile: ProfileFields; onClose: () => void }) {
   const { save, error } = useSaveAction("/profile");
   const [fields, setFields] = useState({ fullName: profile.fullName, title: profile.title, whatsapp: profile.whatsapp });
-  const dirty = fields.fullName !== profile.fullName || fields.title !== profile.title || fields.whatsapp !== profile.whatsapp;
+  const dirty = fields.fullName.trim() !== profile.fullName || fields.title.trim() !== profile.title || fields.whatsapp.trim() !== profile.whatsapp;
   const blocker = fields.fullName.trim() ? "" : "Add your name before saving.";
   const set = (key: keyof typeof fields) => (event: React.ChangeEvent<HTMLInputElement>) => setFields({ ...fields, [key]: event.target.value });
 

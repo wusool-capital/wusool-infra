@@ -481,6 +481,10 @@ export type ProfileData = {
   profile: Profile;
   connections: Connection[];
   available: Pick<Connection, "id" | "name" | "purpose">[];
+  /** False when the person has no team profile, so a save could never succeed. */
+  canEdit: boolean;
+  /** Why the connections list is empty, when it is. */
+  connectionsNote?: string;
 };
 
 // ---- Skills (PRD ST1) ----

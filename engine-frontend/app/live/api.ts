@@ -169,7 +169,13 @@ export async function getProfile(): Promise<ProfileData> {
   const result = await fetchMe();
   const me = result.data;
   profileEtag = result.headers.get("etag")?.replaceAll('"', "") ?? undefined;
-  const google = await getGoogleConnection().catch(() => null);
+  let google: Connection | null = null;
+  let connectionsNote = "Connecting accounts is not switched on yet.";
+  try {
+    google = await getGoogleConnection();
+  } catch {
+    connectionsNote = "Your Google connection could not be loaded. Reload to try again.";
+  }
   const title = me.title ?? "";
   return {
     now: new Date().toISOString(),
@@ -177,6 +183,9 @@ export async function getProfile(): Promise<ProfileData> {
     profile: { fullName: me.fullName ?? me.name, title, email: me.email, whatsapp: me.whatsapp ?? "", roles: roleLabel(me.roles) },
     connections: google ? [google] : [],
     available: [],
+    // The version header only comes with a team profile, and a save needs it.
+    canEdit: Boolean(profileEtag),
+    connectionsNote,
   };
 }
 

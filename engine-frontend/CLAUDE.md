@@ -68,6 +68,7 @@ The code must be easy to follow for a software engineer and for another LLM.
 
 Newest first. One line per tab or change: date, what was built, PR link, open feedback.
 
+- 6 Dec 2026: live Profile page shows the signed-in person's real name, title, email, WhatsApp and roles, saves edits through `PATCH /me`, and lists only the real Google connection (#592). The nav shows the saved name. Open: none.
 - 5 Dec 2026: the Firm nav's Reports link is renamed Studio and opens the production Sanity Studio, `wusool-capital.sanity.studio`, the address `wusoolcapital.com/studio` redirects to. This replaces the `sanity.io/manage` placeholder. Open: none.
 - 5 Dec 2026: sign-in page (decision 0010). The Worker serves it at `/sign-in` and `/signed-out?reason=…` (`worker/sign-in-page.ts`). It has two columns: a navy panel with a dotted globe (`public/sign-in/globe.js`) and arcs from Dubai, and a light column with "Sign in with Google". The demo has a React copy at the same paths, and its Sign out now opens it. The plain "Loading…" text is replaced by a logo loader: navy logo on the grey page (Lottie from LottieFiles Creator). DESIGN.md has "Sign-in page" and "App loader". The profile page's Log out now calls the sign-out API like the nav button. Open: awaiting Jules's feedback.
 - 17 Nov 2026: the Demo badge under the logo shows in demo mode only; live mode has none, as its Buyers and Sellers pages run on real data. Open: none.
