@@ -83,7 +83,7 @@ def _enabled_base() -> str:
 
 
 def _dev_emails() -> frozenset[str]:
-    return get_google_sign_in_settings().dev_sign_in_emails
+    return get_google_sign_in_settings().extra_sign_in_emails
 
 
 def _write_state(saved: _SignInState) -> str:
@@ -145,8 +145,6 @@ async def google_start(
         state=saved.state,
         nonce=saved.nonce,
         redirect_uri=_callback_url(base),
-        # The domain hint would hide an allowlisted developer's personal account.
-        domain_hint=not _dev_emails(),
     )
     response = RedirectResponse(url)
     response.set_cookie(
@@ -180,7 +178,7 @@ async def google_callback(
     dev_emails = _dev_emails()
     try:
         identity = await google_identity_from_code(
-            code, redirect_uri=_callback_url(base), nonce=saved.nonce, also_admit=dev_emails
+            code, redirect_uri=_callback_url(base), nonce=saved.nonce
         )
     except GoogleSignInError as exc:
         logger.warning("scribe_sign_in_failed reason=%s", exc)

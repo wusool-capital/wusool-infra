@@ -63,9 +63,7 @@ def parts(monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, _Users]:
 def _fake_google(
     monkeypatch: pytest.MonkeyPatch, email: str = JULES.email, error: bool = False
 ) -> None:
-    async def identity(
-        code: str, *, redirect_uri: str, nonce: str, also_admit: frozenset[str] = frozenset()
-    ) -> GoogleIdentity:
+    async def identity(code: str, *, redirect_uri: str, nonce: str) -> GoogleIdentity:
         assert (code, redirect_uri) == ("good-code", _CALLBACK)
         if error:
             raise GoogleSignInError("refused")
@@ -218,14 +216,14 @@ def test_a_callback_without_the_cookie_shows_a_page_and_redirects_nowhere(parts)
 
 def test_an_allowlisted_developer_signs_in_only_in_development(parts, monkeypatch) -> None:
     client, _ = parts
-    _use(monkeypatch, _settings(app_env="development", scribe_dev_sign_in_emails="dev@gmail.com"))
+    _use(monkeypatch, _settings(app_env="development", engine_sign_in_extra_emails="dev@gmail.com"))
     token = _sign_in(client, monkeypatch, email="dev@gmail.com")
     assert client.get("/desktop/auth/me", headers={"X-Scribe-Session": token}).json() == {
         "name": "dev",
         "email": "dev@gmail.com",
     }
 
-    _use(monkeypatch, _settings(app_env="production", scribe_dev_sign_in_emails="dev@gmail.com"))
+    _use(monkeypatch, _settings(app_env="production", engine_sign_in_extra_emails="dev@gmail.com"))
     _fake_google(monkeypatch, email="dev@gmail.com")
     assert _callback(client, _start(client))["error"] == "not_member"
 

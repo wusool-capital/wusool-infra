@@ -177,39 +177,59 @@ def test_the_connect_url_asks_for_offline_access_and_fresh_consent() -> None:
     assert query["scope"] == "openid email gmail calendar"
 
 
-async def test_an_allowlisted_outside_address_is_admitted_only_when_named(
-    monkeypatch: pytest.MonkeyPatch, private_key: rsa.RSAPrivateKey
-) -> None:
-    token = _id_token(private_key, hd=None, email="dev@gmail.com")
-
-    async def exchange(_code: str, _redirect_uri: str) -> google_identity._TokenReply:
-        return google_identity._TokenReply(id_token=token)
-
-    monkeypatch.setattr(google_identity, "_exchange_code", exchange)
-    identity = await google_identity_from_code(
-        "code", redirect_uri=_REDIRECT, nonce=_NONCE, also_admit=frozenset({"dev@gmail.com"})
+def _with_extra_emails(monkeypatch: pytest.MonkeyPatch, emails: str) -> None:
+    settings = GoogleSignInSettings(
+        google_oauth_client_id=_CLIENT,
+        google_oauth_client_secret=SecretStr("secret"),
+        engine_sign_in_extra_emails=emails,
+        app_env="development",
     )
-    assert identity.email == "dev@gmail.com"
-    with pytest.raises(GoogleSignInError):
-        await google_identity_from_code("code", redirect_uri=_REDIRECT, nonce=_NONCE)
+    monkeypatch.setattr(google_identity, "get_google_sign_in_settings", lambda: settings)
 
 
-async def test_the_allowlist_never_skips_email_verification(
+async def test_a_listed_outside_address_is_admitted(
     monkeypatch: pytest.MonkeyPatch, private_key: rsa.RSAPrivateKey
 ) -> None:
-    token = _id_token(private_key, hd=None, email="dev@gmail.com", email_verified=False)
+    _with_extra_emails(monkeypatch, "Tester@Gmail.com other@lokam.ai")
 
-    async def exchange(_code: str, _redirect_uri: str) -> google_identity._TokenReply:
-        return google_identity._TokenReply(id_token=token)
+    identity = await _sign_in(
+        monkeypatch, _id_token(private_key, hd=None, email="tester@gmail.com")
+    )
 
-    monkeypatch.setattr(google_identity, "_exchange_code", exchange)
+    assert identity.email == "tester@gmail.com"
+
+
+@pytest.mark.parametrize("overrides", [{"email": "stranger@gmail.com"}, {"email_verified": False}])
+async def test_an_unlisted_or_unverified_outside_address_is_still_refused(
+    monkeypatch: pytest.MonkeyPatch, private_key: rsa.RSAPrivateKey, overrides: dict[str, object]
+) -> None:
+    _with_extra_emails(monkeypatch, "tester@gmail.com")
+
     with pytest.raises(GoogleSignInError):
-        await google_identity_from_code(
-            "code", redirect_uri=_REDIRECT, nonce=_NONCE, also_admit=frozenset({"dev@gmail.com"})
+        await _sign_in(
+            monkeypatch,
+            _id_token(private_key, hd=None, **{"email": "tester@gmail.com", **overrides}),
         )
 
 
-def test_the_domain_hint_can_be_left_off() -> None:
-    url = google_authorize_url(state="s", nonce="n", redirect_uri=_REDIRECT, domain_hint=False)
+def test_the_domain_hint_is_dropped_only_when_outside_addresses_are_listed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert "hd" in parse_qs(
+        urlsplit(google_authorize_url(state="s", nonce="n", redirect_uri=_REDIRECT)).query
+    )
 
-    assert "hd" not in parse_qs(urlsplit(url).query)
+    _with_extra_emails(monkeypatch, "tester@gmail.com")
+
+    query = parse_qs(
+        urlsplit(google_authorize_url(state="s", nonce="n", redirect_uri=_REDIRECT)).query
+    )
+    assert "hd" not in query
+
+
+def test_the_allowlist_is_ignored_in_production() -> None:
+    settings = GoogleSignInSettings(
+        app_env="production", engine_sign_in_extra_emails="tester@gmail.com"
+    )
+
+    assert settings.extra_sign_in_emails == frozenset()

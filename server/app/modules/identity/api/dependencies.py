@@ -92,7 +92,7 @@ async def optional_scribe_user(
         raise sign_in_required()
     # Checked on every request, so a deactivated member loses Scribe access at once.
     user = await service.desktop_sign_in(
-        parsed.email, get_google_sign_in_settings().dev_sign_in_emails
+        parsed.email, get_google_sign_in_settings().extra_sign_in_emails
     )
     if user is None:
         raise sign_in_required()

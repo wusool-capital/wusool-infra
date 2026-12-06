@@ -10,20 +10,27 @@ for current production evidence and open handover items.
 
 ## 2026-12-06
 
+### Added
+
+- Scribe 0.9.0 comes as two apps. WusoolScribe talks to production and WusoolScribe Dev to dev. Each has its server baked in, and its own bundle ID, data folder, Keychain session and update feed (`scribe/stable/`, `scribe/dev/`). The `scribe-release` workflow's channel choice is now `stable` or `dev`.
+- Scribe sign-in with Google, on the server. Scribe opens the browser and Google checks the account. Scribe then gets a 30-day session that renews while it's used, so people sign in about once a month. Only active Wusool members can sign in, checked on every request. `GET /desktop/calendar/upcoming` now reads the signed-in person's calendar. Production asks Scribe to sign in first. The dev server still returns sample meetings to a signed-out Scribe. Before it works, `SCRIBE_PUBLIC_URL` must be set and its `/desktop/auth/google/callback` registered with Google.
+- `ENGINE_SIGN_IN_EXTRA_EMAILS` admits listed outside addresses at Engine sign-in, for dev testers. Each still needs an active user row. Empty on prod, so prod is unchanged.
+- The Engine ignores `ENGINE_SIGN_IN_EXTRA_EMAILS` in production, so a copied dev secret cannot admit outside addresses. The database URL fix now also covers `postgres://` and sync driver URLs.
+- The prod Toolkit role may now store people's Google refresh tokens in Secrets Manager (`google_tokens_enabled`, AZM-187). Connect stays off on prod until `GOOGLE_CONNECT_ENABLED` is set.
+
 ### Changed
 
 - Scribe signs in with Google at first launch and sends the person's session on every desktop call, instead of the shared desktop key. **Settings → Scribe Push** is gone. The server accepts the old key from older Scribe versions for 30 days after the release, then refuses it.
 
-### Added
+### Fixed
 
-- Scribe 0.9.0 comes as two apps. WusoolScribe talks to production and WusoolScribe Dev to dev. Each has its server baked in, and its own bundle ID, data folder, Keychain session and update feed (`scribe/stable/`, `scribe/dev/`). The `scribe-release` workflow's channel choice is now `stable` or `dev`.
-
-- Scribe sign-in with Google, on the server. Scribe opens the browser and Google checks the account. Scribe then gets a 30-day session that renews while it's used, so people sign in about once a month. Only active Wusool members can sign in, checked on every request. `GET /desktop/calendar/upcoming` now reads the signed-in person's calendar. Production asks Scribe to sign in first. The dev server still returns sample meetings to a signed-out Scribe. Before it works, `SCRIBE_PUBLIC_URL` must be set and its `/desktop/auth/google/callback` registered with Google.
+- The live Engine's name in the left nav now opens the Profile page. It was a plain label, so people could not reach the Connect Google button.
 
 ## 2026-12-05
 
 ### Added
 
+- The dev Toolkit role may now store people's Google refresh tokens in Secrets Manager (`google_tokens_enabled`, AZM-187). The next dev deploy applies it; prod is unchanged.
 - The backfill also carries each mandate's team, engagement terms, material cards and legacy counts. It moves person enrichment, meeting summary items and the two Attio search lists too. Email and calendar history moves onto delegated Google connections.
 - A `/find-match` pairing reaches core as a counterparty, as the go-live plan models it, not as a mandate. A pairing is a deal that names both a buyer and a seller. The seller becomes a counterparty on the buyer's buy-side mandate, and the deal's stage sets its status. A buyer's first pairing opens its buy-side mandate, and later pairings join it. A pairing the dual write already mirrored as a mandate is retired once its counterparty lands.
 - The AZM-184 backfill script copies the public tables into the new schemas. Users, organizations, people, roles, mandates and notes go through the dual-write mirror. Every other table is copied and re-keyed to core. Report mode rolls back after each area and lists every row that would not fit. Write mode is rerun-safe and stops on a database error. It never overwrites newer webhook data.
@@ -48,7 +55,7 @@ for current production evidence and open handover items.
 
 ### Fixed
 
-- Connecting Google mailboxes (AZM-187) could not reach the database in a deployed environment. Its `DATABASE_URL` was not switched to the async driver, so every connections lookup failed and the interactions engine skipped its `comms` rows. It now converts the URL like every other module.
+- Connecting Google mailboxes (AZM-187) could not reach the database once deployed. Its `DATABASE_URL` was not switched to the async driver. Every connections lookup failed, so the interactions engine skipped its `comms` rows. It now converts the URL like every other module.
 - The dual write no longer records an event with no change for a value its column rounds. A score of 33.333 is stored as 33.33, and every rerun used to see a difference.
 - The core gap report counts only gaps it cannot explain, so `CORE_GAP_THRESHOLD` can return to 0. Deals whose client has no role, inactive or second seller roles, and domains another organization owns are listed as expected. Link gaps show sample codes from both sides.
 - The Engine profile page's Log out now ends the session. Before, it only opened the signed-out page, so the person stayed signed in.

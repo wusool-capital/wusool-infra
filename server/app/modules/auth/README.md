@@ -22,6 +22,6 @@ Scribe desktop sessions (`session.py`): `issue_scribe_session` and
 `issue_login_code` and `read_login_code` sign the 60-second code handed to
 Scribe's loopback. All are signed with `ENGINE_SESSION_SECRET`. A login code works once:
 the process remembers redeemed codes until they expire.
-`google_identity_from_code(also_admit=...)` admits extra verified addresses
-outside the Workspace domain. Only Scribe's development allowlist,
-`SCRIBE_DEV_SIGN_IN_EMAILS`, uses it.
+`ENGINE_SIGN_IN_EXTRA_EMAILS` admits extra verified addresses outside the Workspace
+domain at Engine and Scribe sign-in. It's ignored when `APP_ENV=production`, and
+`APP_ENV` defaults to production.

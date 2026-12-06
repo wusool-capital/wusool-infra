@@ -55,9 +55,8 @@ audiences stop an Engine cookie, a Scribe session or a login code from
 standing in for another. `optional_scribe_user` and `require_scribe_user`
 (exported as `OptionalScribeUser` and `ScribeUser`) re-check membership on
 every request. A missing, bad or revoked session gets 401
-`{"detail": {"code": "sign_in_required"}}`. In development,
-`SCRIBE_DEV_SIGN_IN_EMAILS` lets the listed addresses sign in without a
-Wusool account. It is ignored in production.
+`{"detail": {"code": "sign_in_required"}}`. Outside of production, addresses in
+`ENGINE_SIGN_IN_EXTRA_EMAILS` may sign in to Scribe even without a Wusool member row.
 
 ## Permissions
 
@@ -92,7 +91,7 @@ The crm role `POST` routes use this. See the crm README.
 ## Settings
 
 `IDENTITY_ENFORCE_PERMISSIONS`, listed in `server/.env.example`. Scribe sign-in reads
-`SCRIBE_SESSION_DAYS`, `SCRIBE_PUBLIC_URL` and `SCRIBE_DEV_SIGN_IN_EMAILS` through `auth`.
+`SCRIBE_SESSION_DAYS`, `SCRIBE_PUBLIC_URL` and `ENGINE_SIGN_IN_EXTRA_EMAILS` through `auth`.
 
 ## Layout
 

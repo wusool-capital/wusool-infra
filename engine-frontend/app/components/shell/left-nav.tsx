@@ -69,24 +69,13 @@ export function LeftNav({ user }: { user: User }) {
       </div>
 
       <div className="left-nav__footer">
-        {isLive ? (
-          // The profile page is a placeholder with no backend yet, so live mode shows the name only.
-          <span className="left-nav__profile left-nav__profile--off" aria-disabled="true">
-            <span className="avatar" aria-hidden="true">{user.name.charAt(0)}</span>
-            <span className="left-nav__profile-text">
-              <span className="left-nav__profile-name">{user.name}</span>
-              <span className="left-nav__profile-role">{user.title}</span>
-            </span>
+        <NavLink className="left-nav__profile" to="/profile">
+          <span className="avatar" aria-hidden="true">{user.name.charAt(0)}</span>
+          <span className="left-nav__profile-text">
+            <span className="left-nav__profile-name">{user.name}</span>
+            <span className="left-nav__profile-role">{user.title}</span>
           </span>
-        ) : (
-          <NavLink className="left-nav__profile" to="/profile">
-            <span className="avatar" aria-hidden="true">{user.name.charAt(0)}</span>
-            <span className="left-nav__profile-text">
-              <span className="left-nav__profile-name">{user.name}</span>
-              <span className="left-nav__profile-role">{user.title}</span>
-            </span>
-          </NavLink>
-        )}
+        </NavLink>
         {isLive && (
           <button
             type="button"

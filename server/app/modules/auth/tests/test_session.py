@@ -152,14 +152,14 @@ def test_a_login_code_works_only_once(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_the_dev_allowlist_is_off_when_app_env_is_unset(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("APP_ENV", raising=False)
-    settings = GoogleSignInSettings(_env_file=None, scribe_dev_sign_in_emails="dev@gmail.com")
+    settings = GoogleSignInSettings(_env_file=None, engine_sign_in_extra_emails="dev@gmail.com")
 
-    assert settings.dev_sign_in_emails == frozenset()
+    assert settings.extra_sign_in_emails == frozenset()
 
 
-def test_dev_sign_in_emails_apply_only_in_development() -> None:
-    dev = GoogleSignInSettings(app_env="development", scribe_dev_sign_in_emails="Dev@Gmail.com")
-    prod = GoogleSignInSettings(app_env="production", scribe_dev_sign_in_emails="dev@gmail.com")
+def test_extra_sign_in_emails_apply_only_outside_production() -> None:
+    dev = GoogleSignInSettings(app_env="development", engine_sign_in_extra_emails="Dev@Gmail.com")
+    prod = GoogleSignInSettings(app_env="production", engine_sign_in_extra_emails="dev@gmail.com")
 
-    assert dev.dev_sign_in_emails == frozenset({"dev@gmail.com"})
-    assert prod.dev_sign_in_emails == frozenset()
+    assert dev.extra_sign_in_emails == frozenset({"dev@gmail.com"})
+    assert prod.extra_sign_in_emails == frozenset()
