@@ -10,6 +10,10 @@ for current production evidence and open handover items.
 
 ## 2026-12-06
 
+### Fixed
+
+- Saving the Engine Profile no longer fails with "Your profile changed since you loaded it". The page now sends the profile version exactly as the server gave it, including when a proxy marks it weak.
+
 ### Added
 
 - People choose which calendar events Scribe shows, such as meetings, solo blocks, focus time or declined events. The server labels each event with its type and the person's reply, and Scribe filters on the Mac, so a change shows at once.
