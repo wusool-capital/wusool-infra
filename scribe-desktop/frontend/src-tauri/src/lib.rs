@@ -753,6 +753,7 @@ pub fn run() {
             summary::commands::api_detect_transcript_summary_language,
             // Push-to-Scribe-backend commands
             push::get_skip_attio,
+            push::get_install_id,
             diarization::commands::diarize_meeting,
             diarization::commands::get_meeting_speakers,
             diarization::commands::get_speaker_overview,

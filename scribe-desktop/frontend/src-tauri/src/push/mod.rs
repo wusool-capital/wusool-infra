@@ -114,6 +114,11 @@ fn save_push_config<R: Runtime>(app: &AppHandle<R>, config: &PushConfig) -> Resu
 }
 
 #[tauri::command]
+pub async fn get_install_id<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
+    Ok(load_push_config(&app).install_id)
+}
+
+#[tauri::command]
 pub async fn get_skip_attio<R: Runtime>(app: AppHandle<R>) -> Result<bool, String> {
     Ok(load_push_config(&app).skip_attio)
 }

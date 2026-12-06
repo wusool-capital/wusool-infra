@@ -33,8 +33,7 @@ Terms used across this guide, in plain words.
 | **System audio** | The sound your Mac plays, such as the other people on a call. |
 | **Transcription model** | The speech-to-text engine Scribe downloads and runs on your Mac. |
 | **Push** | Send a finished meeting to Attio as a note. |
-| **Scribe Push** | The Settings tab holding the server address and key your administrator gives you. |
-| **Install ID** | A code identifying your copy of Scribe. Support asks for it instead of your key. |
+| **Install ID** | A code identifying your copy of Scribe, under **Settings → General → Support**. |
 
 ## Website and Sanity
 

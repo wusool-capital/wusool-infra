@@ -2,6 +2,18 @@
 
 What changed in each version of the WusoolScribe desktop app, newest first. Entries for versions before 0.4.10 are summaries.
 
+## 0.9.0
+
+### What's new
+
+* Sign in with your Wusool Google account when Scribe opens. Scribe keeps you signed in for 30 days and renews this while you use it.
+* There is no server or key to set up any more. Scribe already knows where to send meetings, so **Settings → Scribe Push** is gone.
+* Testers get a separate **WusoolScribe Dev** app that uses the test server. It installs beside WusoolScribe and keeps its own meetings.
+
+### Changed
+
+* Your **Install ID** for support now lives under **Settings → General → Support**.
+
 ## 0.8.9
 
 ### What's new

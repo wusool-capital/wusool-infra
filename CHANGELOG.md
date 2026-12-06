@@ -10,7 +10,13 @@ for current production evidence and open handover items.
 
 ## 2026-12-06
 
+### Changed
+
+- Scribe signs in with Google at first launch and sends the person's session on every desktop call, instead of the shared desktop key. **Settings → Scribe Push** is gone. The server accepts the old key from older Scribe versions for 30 days after the release, then refuses it.
+
 ### Added
+
+- Scribe 0.9.0 comes as two apps. WusoolScribe talks to production and WusoolScribe Dev to dev. Each has its server baked in, and its own bundle ID, data folder, Keychain session and update feed (`scribe/stable/`, `scribe/dev/`). The `scribe-release` workflow's channel choice is now `stable` or `dev`.
 
 - Scribe sign-in with Google, on the server. Scribe opens the browser and Google checks the account. Scribe then gets a 30-day session that renews while it's used, so people sign in about once a month. Only active Wusool members can sign in, checked on every request. `GET /desktop/calendar/upcoming` now reads the signed-in person's calendar. Production asks Scribe to sign in first. The dev server still returns sample meetings to a signed-out Scribe. Before it works, `SCRIBE_PUBLIC_URL` must be set and its `/desktop/auth/google/callback` registered with Google.
 

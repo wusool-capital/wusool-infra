@@ -11,6 +11,7 @@ import { SpeakerSettings } from "./SpeakerSettings"
 import { ProofreadVocabularySettings } from "./ProofreadVocabularySettings"
 import { SettingsRow, SettingsSection } from "./settings/SettingsSection"
 import { Button } from "./ui/button"
+import { InstallIdRow } from "./InstallIdRow"
 
 export function PreferenceSettings() {
   const {
@@ -195,6 +196,10 @@ export function PreferenceSettings() {
             </Button>
           }
         />
+      </SettingsSection>
+
+      <SettingsSection title="Support">
+        <InstallIdRow />
       </SettingsSection>
     </div>
   )

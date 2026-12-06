@@ -7,7 +7,7 @@ the app side lives in `scribe-desktop/frontend`.
 ## Why a separate stack
 
 The feed is one public S3 + CloudFront distribution, not a per-environment
-resource — the axis of variation is the release *channel* (`stable`/`beta`),
+resource — the axis of variation is the release *channel* (`stable`/`dev`),
 which lives in the S3 key prefix, not in a dev/prod split. It follows the same
 "applied out of band, no `-var-file`" shape as `stacks/account` and
 `stacks/peering`.
@@ -16,13 +16,23 @@ which lives in the S3 key prefix, not in a dev/prod split. It follows the same
 
 ```
 scribe/<channel>/latest.json
-scribe/<channel>/<version>/darwin-aarch64/WusoolScribe.app.tar.gz
-scribe/<channel>/<version>/darwin-aarch64/WusoolScribe.app.tar.gz.sig
+scribe/<channel>/<version>/darwin-aarch64/WusoolScribe.app.tar.gz        (stable)
+scribe/<channel>/<version>/darwin-aarch64/WusoolScribe-Dev.app.tar.gz    (dev)
 ```
 
-Only `stable` is used today. `beta` is a new prefix with **zero** Terraform
-change — the manifest cache behavior and the release role's IAM are already
-scoped to `scribe/*`. A second platform (e.g. `darwin-x86_64`, later
+There are two channels, each its own app:
+
+| Channel | App | Bundle ID | Server baked in | Feed |
+| --- | --- | --- | --- | --- |
+| `stable` | WusoolScribe | `com.wusool.scribe` | `https://toolkit-3-69-122-231.sslip.io` | `scribe/stable/` |
+| `dev` | WusoolScribe Dev | `com.wusool.scribe.dev` | `https://63-184-6-136.sslip.io` | `scribe/dev/` |
+
+The dev app comes from the `src-tauri/tauri.dev.conf.json` overlay, so both
+install side by side with separate data folders and Keychain sessions. The
+server is baked in at build time by `src-tauri/build.rs` from `SCRIBE_CHANNEL`
+(`dev` or `prod`); `SCRIBE_SERVER_URL` overrides it for a local server. A new
+channel needs **zero** Terraform change — the manifest cache behavior and the
+release role's IAM are already scoped to `scribe/*`. A second platform (e.g. `darwin-x86_64`, later
 `windows-x86_64`) is a new subdirectory, not a rename.
 
 The bucket is private; CloudFront (via Origin Access Control) is the only
@@ -81,9 +91,12 @@ an earlier, broken auto-increment scheme that silently shipped binaries
 whose internal version never matched the git tag, which would have made the
 updater re-offer the same "new" version forever.
 
-To test a channel without touching `stable`, run the workflow with
-`channel: beta` instead — it publishes to `scribe/beta/` using the same
-`tauri.conf.json` version.
+To release the dev app, run the workflow with `channel: dev`. It builds with
+the overlay and `SCRIBE_CHANNEL=dev`, publishes to `scribe/dev/`, and tags
+`scribe-dev-v<version>`, so stable users never see it.
+
+Build either app locally with `pnpm run tauri:build` (dev, the default) or
+`SCRIBE_CHANNEL=prod pnpm run tauri:build` (stable).
 
 ## Signing keys
 

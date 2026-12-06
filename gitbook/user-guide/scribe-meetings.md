@@ -9,15 +9,14 @@ The home screen shows **Coming up**, your next meetings grouped by day, and
 **Recent notes**, the meetings you recorded most recently. Click a note to open
 it.
 
-Coming up shows your own meetings, so it needs you to sign in. Recording,
-transcripts and sending meetings work without signing in.
+Coming up shows your own meetings, read with the Google account you signed in
+with when Scribe first opened.
 
 ## Sign in with Google
 
-1. Click **Sign in with Google** on the home screen, or go to
-   **Settings → Calendar** and click **Sign in with Google**.
-2. Click **Continue with Google**. Your browser opens; choose your Wusool
-   Google account.
+1. Scribe asks you to sign in the first time it opens, and again after you
+   sign out. Click **Continue with Google**.
+2. Your browser opens; choose your Wusool Google account.
 3. When the browser says you're signed in, close the tab and go back to
    Scribe.
 
@@ -27,8 +26,8 @@ you normally sign in only once. To sign out, click **Sign out** under
 **Settings → Calendar**.
 
 Only Wusool members can sign in. Another Google account gets "This Google
-account isn't a Wusool member." Scribe reads meetings from the server set
-under **Settings → Scribe Push**; the test server returns sample meetings.
+account isn't a Wusool member." The WusoolScribe Dev app reads the test
+server, which returns sample meetings.
 
 Once you're signed in and your calendar is connected:
 
