@@ -110,6 +110,7 @@ def _to_event(item: CalendarItem) -> CalendarEvent | None:
             if item.conference_data and item.conference_data.conference_solution
             else None
         ),
+        event_type=item.event_type,
     )
 
 

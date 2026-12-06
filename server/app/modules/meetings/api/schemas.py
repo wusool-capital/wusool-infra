@@ -26,6 +26,7 @@ from app.modules.meetings.domain.organization_ref import OrganizationRef
 from app.modules.meetings.domain.summary import MeetingSummary, SummaryNote
 from app.modules.meetings.domain.upcoming_meeting import (
     AttendeeResponse,
+    CalendarEventType,
     ConferenceProvider,
     MeetingAttendee,
     MeetingPerson,
@@ -325,6 +326,9 @@ class DesktopUpcomingMeeting(BaseModel):
     organizer: DesktopMeetingPerson | None
     attendees: list[DesktopMeetingAttendee]
     description: str | None
+    # Defaults keep the response readable by Scribe builds that predate these fields.
+    event_type: CalendarEventType = CalendarEventType.DEFAULT
+    self_response: AttendeeResponse | None = None
 
 
 class DesktopUpcomingMeetingsResponse(BaseModel):
@@ -360,4 +364,6 @@ def to_upcoming_meeting(meeting: UpcomingMeeting) -> DesktopUpcomingMeeting:
         organizer=_to_person(meeting.organizer) if meeting.organizer else None,
         attendees=[_to_attendee(attendee) for attendee in meeting.attendees],
         description=meeting.description,
+        event_type=meeting.event_type,
+        self_response=meeting.self_response,
     )

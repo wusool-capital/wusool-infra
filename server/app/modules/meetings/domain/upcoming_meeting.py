@@ -8,6 +8,7 @@ from enum import StrEnum
 
 __all__ = [
     "AttendeeResponse",
+    "CalendarEventType",
     "ConferenceProvider",
     "MeetingAttendee",
     "MeetingPerson",
@@ -20,6 +21,13 @@ class ConferenceProvider(StrEnum):
     ZOOM = "zoom"
     TEAMS = "teams"
     OTHER = "other"
+
+
+class CalendarEventType(StrEnum):
+    DEFAULT = "default"
+    FOCUS_TIME = "focus_time"
+    OUT_OF_OFFICE = "out_of_office"
+    WORKING_LOCATION = "working_location"
 
 
 class AttendeeResponse(StrEnum):
@@ -56,6 +64,9 @@ class UpcomingMeeting:
     organizer: MeetingPerson | None
     attendees: tuple[MeetingAttendee, ...]
     description: str | None
+    event_type: CalendarEventType = CalendarEventType.DEFAULT
+    # The person's own reply; None when they are not on the guest list.
+    self_response: AttendeeResponse | None = None
 
     def has_ended(self, now: datetime) -> bool:
         return self.ends_at <= now

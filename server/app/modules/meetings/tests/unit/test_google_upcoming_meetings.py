@@ -7,7 +7,11 @@ import pytest
 
 from app.modules.google_workspace import Attendee, CalendarEvent, CalendarPage, NotConnected
 from app.modules.meetings.application.errors import CalendarNotConnectedError
-from app.modules.meetings.domain.upcoming_meeting import AttendeeResponse, ConferenceProvider
+from app.modules.meetings.domain.upcoming_meeting import (
+    AttendeeResponse,
+    CalendarEventType,
+    ConferenceProvider,
+)
 from app.modules.meetings.providers.google.upcoming_meetings import (
     GoogleUpcomingMeetings,
     detect_provider,
@@ -80,13 +84,53 @@ def test_an_event_maps_to_a_meeting_without_rooms() -> None:
     [
         {"cancelled": True},
         {"starts_at": None},
-        {"attendees": (Attendee(address=_ME, response_status="declined", is_self=True),)},
+        {"event_type": "birthday"},
+        {"event_type": "fromGmail"},
     ],
 )
-def test_cancelled_undated_and_self_declined_events_are_dropped(
+def test_cancelled_undated_birthday_and_gmail_events_are_dropped(
     overrides: dict[str, object],
 ) -> None:
     assert to_upcoming_meeting(_event("x", **overrides)) is None
+
+
+@pytest.mark.parametrize(
+    ("google_type", "expected"),
+    [
+        (None, CalendarEventType.DEFAULT),
+        ("default", CalendarEventType.DEFAULT),
+        ("focusTime", CalendarEventType.FOCUS_TIME),
+        ("outOfOffice", CalendarEventType.OUT_OF_OFFICE),
+        ("workingLocation", CalendarEventType.WORKING_LOCATION),
+        ("somethingNew", CalendarEventType.DEFAULT),
+    ],
+)
+def test_special_event_types_are_kept_and_labelled(
+    google_type: str | None, expected: CalendarEventType
+) -> None:
+    meeting = to_upcoming_meeting(_event("x", event_type=google_type))
+
+    assert meeting is not None
+    assert meeting.event_type is expected
+
+
+def test_a_declined_event_is_kept_with_the_persons_reply() -> None:
+    declined = (Attendee(address=_ME, response_status="declined", is_self=True),)
+
+    meeting = to_upcoming_meeting(_event("x", attendees=declined))
+
+    assert meeting is not None
+    assert meeting.self_response is AttendeeResponse.DECLINED
+
+
+def test_the_reply_is_unknown_when_the_person_is_not_a_guest() -> None:
+    others = (Attendee(address="sara@example.com", response_status="accepted", is_self=False),)
+
+    meeting = to_upcoming_meeting(_event("x", attendees=others))
+
+    assert meeting is not None
+    assert meeting.self_response is None
+    assert to_upcoming_meeting(_event("y")).self_response is AttendeeResponse.ACCEPTED  # type: ignore[union-attr]
 
 
 def test_a_missing_end_gets_a_sensible_length() -> None:

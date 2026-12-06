@@ -7,6 +7,7 @@ from app.modules.google_workspace import Attendee, CalendarClient, CalendarEvent
 from app.modules.meetings.application.errors import CalendarNotConnectedError
 from app.modules.meetings.domain.upcoming_meeting import (
     AttendeeResponse,
+    CalendarEventType,
     ConferenceProvider,
     MeetingAttendee,
     MeetingPerson,
@@ -25,6 +26,15 @@ _RESPONSES = {
     "declined": AttendeeResponse.DECLINED,
     "tentative": AttendeeResponse.TENTATIVE,
 }
+
+
+_EVENT_TYPES = {
+    "focusTime": CalendarEventType.FOCUS_TIME,
+    "outOfOffice": CalendarEventType.OUT_OF_OFFICE,
+    "workingLocation": CalendarEventType.WORKING_LOCATION,
+}
+# Not meetings by any reading, so Scribe never offers to show them.
+_HIDDEN_EVENT_TYPES = frozenset({"birthday", "fromGmail"})
 
 
 class GoogleUpcomingMeetings:
@@ -50,7 +60,7 @@ class GoogleUpcomingMeetings:
 
 
 def to_upcoming_meeting(event: CalendarEvent) -> UpcomingMeeting | None:
-    if event.cancelled or event.starts_at is None or _declined_by_self(event.attendees):
+    if event.cancelled or event.starts_at is None or event.event_type in _HIDDEN_EVENT_TYPES:
         return None
     ends_at = event.ends_at or event.starts_at + (
         timedelta(days=1) if event.all_day else _DEFAULT_LENGTH
@@ -71,6 +81,8 @@ def to_upcoming_meeting(event: CalendarEvent) -> UpcomingMeeting | None:
         ),
         attendees=tuple(_attendee(a) for a in event.attendees if not a.resource),
         description=event.description,
+        event_type=_EVENT_TYPES.get(event.event_type or "", CalendarEventType.DEFAULT),
+        self_response=_self_response(event.attendees),
     )
 
 
@@ -88,14 +100,21 @@ def detect_provider(join_url: str | None, conference_name: str | None) -> Confer
     return ConferenceProvider.OTHER
 
 
-def _declined_by_self(attendees: tuple[Attendee, ...]) -> bool:
-    return any(a.is_self and a.response_status == "declined" for a in attendees)
+def _self_response(attendees: tuple[Attendee, ...]) -> AttendeeResponse | None:
+    for attendee in attendees:
+        if attendee.is_self:
+            return _response(attendee.response_status)
+    return None
+
+
+def _response(status: str | None) -> AttendeeResponse:
+    return _RESPONSES.get(status or "", AttendeeResponse.NEEDS_ACTION)
 
 
 def _attendee(attendee: Attendee) -> MeetingAttendee:
     return MeetingAttendee(
         name=attendee.name,
         email=attendee.address,
-        response=_RESPONSES.get(attendee.response_status or "", AttendeeResponse.NEEDS_ACTION),
+        response=_response(attendee.response_status),
         is_self=attendee.is_self,
     )

@@ -106,6 +106,7 @@ class CalendarItem(_Reply):
     conference_data: CalendarConferenceData | None = None
     organizer: CalendarPerson | None = None
     attendees: list[CalendarAttendeeItem] = Field(default_factory=list)
+    event_type: str | None = None
 
 
 class CalendarList(_Reply):
