@@ -1,4 +1,4 @@
-// Uses the Scribe Push URL and key, so the calendar follows whichever server Scribe pushes to.
+// Reads the signed-in person's meetings from this build's Scribe server.
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};
@@ -71,22 +71,16 @@ fn parse_response(body: &str) -> Result<UpcomingMeetingsResult, String> {
 pub async fn get_upcoming_meetings<R: Runtime>(
     app: AppHandle<R>,
 ) -> Result<UpcomingMeetingsResult, String> {
-    let config = crate::push::load_push_config(&app);
-    // Without a server there is nowhere to read a calendar from.
-    if config.server_url.trim().is_empty() {
-        return Ok(UpcomingMeetingsResult::NotConnected);
+    if !crate::auth::has_session() {
+        return Ok(UpcomingMeetingsResult::SignInRequired);
     }
 
     let client = reqwest::Client::builder()
         .timeout(REQUEST_TIMEOUT)
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {e}"))?;
-    let url = upcoming_url(&config.server_url);
-    let mut request = client.get(&url);
-    if !config.api_key.trim().is_empty() {
-        request = request.header("Authorization", format!("Bearer {}", config.api_key));
-    }
-    request = crate::auth::with_session(request);
+    let url = upcoming_url(crate::channel::server_url());
+    let request = crate::auth::with_session(client.get(&url));
 
     let response = request.send().await.map_err(|e| {
         log::warn!("get_upcoming_meetings: failed to reach {url}: {e}");

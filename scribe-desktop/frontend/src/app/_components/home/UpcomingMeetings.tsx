@@ -53,7 +53,7 @@ export function UpcomingMeetings({ state, meetings, now, onRetry, onOpen, onJoin
       <EmptyPanel
         icon={<CalendarDays className="size-5" aria-hidden />}
         title="Your calendar isn't connected"
-        body="Scribe can't read a calendar for you yet. Check the server under Scribe Push, and your account under Calendar."
+        body="Scribe can't read a calendar for you yet. Check your account under Calendar settings."
         action={
           <Button asChild size="sm" variant="outline">
             <Link href="/settings?tab=calendar">Calendar settings</Link>

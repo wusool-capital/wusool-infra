@@ -19,8 +19,26 @@ pub const AUTH_CHANGED_EVENT: &str = "auth-changed";
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const REFRESH_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
-const KEYCHAIN_SERVICE: &str = "com.wusool.scribe";
 const KEYCHAIN_ACCOUNT: &str = "scribe-session";
+// Read once from the app identifier, so the dev and prod apps never share a session.
+static KEYCHAIN_SERVICE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+const FALLBACK_KEYCHAIN_SERVICE: &str = "com.wusool.scribe";
+
+/// What a desktop call returns when nobody is signed in; the frontend shows "Sign in to continue".
+pub const SIGN_IN_REQUIRED: &str = "sign_in_required";
+
+pub(crate) fn keychain_service_for(identifier: &str) -> String {
+    identifier.to_string()
+}
+
+/// Binds the Keychain entry to this build's identifier; call once at startup.
+pub fn init<R: Runtime>(app: &AppHandle<R>) {
+    let _ = KEYCHAIN_SERVICE.set(keychain_service_for(&app.config().identifier));
+}
+
+fn keychain_service() -> &'static str {
+    KEYCHAIN_SERVICE.get().map(String::as_str).unwrap_or(FALLBACK_KEYCHAIN_SERVICE)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AuthUser {
@@ -78,7 +96,6 @@ fn error_code(body: &str) -> Option<String> {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum AuthError {
-    NoServer,
     NotMember,
     GoogleFailed,
     Expired,
@@ -99,7 +116,7 @@ struct KeychainStore;
 
 impl KeychainStore {
     fn entry() -> Result<keyring::Entry, String> {
-        keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT).map_err(|e| e.to_string())
+        keyring::Entry::new(keychain_service(), KEYCHAIN_ACCOUNT).map_err(|e| e.to_string())
     }
 }
 
@@ -137,6 +154,11 @@ fn save_session(store: &dyn SessionStore, session: &StoredSession) -> Result<(),
 /// The live session token, if any; an expired one is never sent.
 fn current_token(store: &dyn SessionStore, now: DateTime<Utc>) -> Option<String> {
     load_session(store).filter(|s| !s.is_expired(now)).map(|s| s.session)
+}
+
+/// True when a live session is stored; desktop calls need one.
+pub fn has_session() -> bool {
+    current_token(&KeychainStore, Utc::now()).is_some()
 }
 
 /// Adds the person's session to a request to the Scribe server, when signed in.
@@ -266,13 +288,8 @@ async fn wait_for_callback(listener: TcpListener, state: &str) -> Result<String,
     }
 }
 
-fn server_url<R: Runtime>(app: &AppHandle<R>) -> Result<String, AuthError> {
-    let url = crate::push::load_push_config(app).server_url;
-    let url = url.trim().trim_end_matches('/').to_string();
-    if url.is_empty() {
-        return Err(AuthError::NoServer);
-    }
-    Ok(url)
+fn server_url() -> String {
+    crate::channel::server_url().to_string()
 }
 
 fn http_client() -> Result<reqwest::Client, AuthError> {
@@ -302,7 +319,7 @@ async fn exchange_code(server: &str, code: &str, verifier: &str) -> Result<Sessi
 
 #[tauri::command]
 pub async fn auth_sign_in<R: Runtime>(app: AppHandle<R>) -> Result<AuthUser, AuthError> {
-    let server = server_url(&app)?;
+    let server = server_url();
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
         .map_err(|e| AuthError::Network { message: e.to_string() })?;
@@ -356,7 +373,7 @@ pub async fn auth_refresh_if_needed<R: Runtime>(app: AppHandle<R>) -> Option<Aut
     if !session.past_half_life(now) {
         return Some(session.user);
     }
-    let Ok(server) = server_url(&app) else { return Some(session.user) };
+    let server = server_url();
     let Ok(client) = http_client() else { return Some(session.user) };
     let response = client
         .post(format!("{server}/desktop/auth/refresh"))
@@ -518,5 +535,25 @@ mod tests {
             serde_json::to_value(AuthError::Network { message: "x".into() }).unwrap(),
             serde_json::json!({"code": "network", "message": "x"})
         );
+    }
+
+    #[test]
+    fn keychain_entry_follows_the_app_identifier() {
+        assert_eq!(keychain_service_for("com.wusool.scribe.dev"), "com.wusool.scribe.dev");
+        assert_ne!(keychain_service_for("com.wusool.scribe.dev"), keychain_service_for("com.wusool.scribe"));
+    }
+
+    #[test]
+    fn no_scribe_server_call_sends_the_old_shared_key() {
+        // Built from parts so this test doesn't match itself.
+        let needle = format!("{}{}", "Bear", "er {}");
+        // Every module that talks to the Scribe server; api.rs is the legacy local-backend client.
+        let src = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
+        let files = ["push/mod.rs", "calendar.rs", "feedback/mod.rs", "auth.rs", "tray_panel.rs"];
+        let hits: Vec<&str> = files
+            .into_iter()
+            .filter(|f| std::fs::read_to_string(src.join(f)).unwrap().contains(&needle))
+            .collect();
+        assert!(hits.is_empty(), "these files still send a Bearer key: {hits:?}");
     }
 }

@@ -1,13 +1,12 @@
 'use client';
 
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { Settings2, Mic, Database as DatabaseIcon, Send, FlaskConical, CalendarDays } from 'lucide-react';
+import { Settings2, Mic, Database as DatabaseIcon, FlaskConical, CalendarDays } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { motion } from 'framer-motion';
 import { TranscriptSettings } from '@/components/TranscriptSettings';
 import { RecordingSettings } from '@/components/RecordingSettings';
 import { PreferenceSettings } from '@/components/PreferenceSettings';
-import { PushDestinationSettings } from '@/components/PushDestinationSettings';
 import { BetaSettings } from '@/components/BetaSettings';
 import { CalendarSettings } from '@/components/settings/CalendarSettings';
 import { useConfig } from '@/contexts/ConfigContext';
@@ -21,7 +20,6 @@ const TABS = [
   { value: 'recording', label: 'Recordings', icon: Mic },
   { value: 'calendar', label: 'Calendar', icon: CalendarDays },
   { value: 'Transcriptionmodels', label: 'Transcription', icon: DatabaseIcon },
-  { value: 'push', label: 'Scribe Push', icon: Send },
   { value: 'beta', label: 'Beta', icon: FlaskConical }
 ] as const;
 
@@ -134,9 +132,6 @@ export default function SettingsPage() {
                 transcriptModelConfig={transcriptModelConfig}
                 setTranscriptModelConfig={setTranscriptModelConfig}
               />
-            </TabsContent>
-            <TabsContent value="push" className={TAB_CONTENT}>
-              <PushDestinationSettings />
             </TabsContent>
             <TabsContent value="beta" className={TAB_CONTENT}>
               <BetaSettings />

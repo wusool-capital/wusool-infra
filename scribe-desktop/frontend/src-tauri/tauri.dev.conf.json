@@ -1,0 +1,29 @@
+{
+    "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+    "productName": "WusoolScribe Dev",
+    "identifier": "com.wusool.scribe.dev",
+    "app": {
+        "windows": [
+            {
+                "title": "WusoolScribe Dev",
+                "width": 1280,
+                "height": 800,
+                "minWidth": 900,
+                "minHeight": 600,
+                "resizable": true,
+                "fullscreen": false,
+                "visible": false,
+                "theme": "Light",
+                "decorations": true,
+                "dragDropEnabled": false
+            }
+        ]
+    },
+    "plugins": {
+        "updater": {
+            "endpoints": [
+                "https://dpxt3buny146q.cloudfront.net/scribe/dev/latest.json"
+            ]
+        }
+    }
+}

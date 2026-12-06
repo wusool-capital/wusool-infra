@@ -15,7 +15,6 @@ export type AuthUser = z.infer<typeof AuthUserSchema>;
 /** Mirrors `AuthError` in auth.rs. */
 export const AuthErrorSchema = z.object({
   code: z.enum([
-    'no_server',
     'not_member',
     'google_failed',
     'expired',

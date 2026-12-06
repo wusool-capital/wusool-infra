@@ -42,15 +42,12 @@ use crate::state::AppState;
 const PUSH_CONFIG_STORE: &str = "push_config.json";
 
 // ---------------------------------------------------------------------------
-// Config: where to push, and this install's identity
+// Config: this install's identity and the dev-only Attio switch
 // ---------------------------------------------------------------------------
 
+/// Older versions also stored `server_url` and `api_key` here; serde ignores them and the next save drops them.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PushConfig {
-    #[serde(default)]
-    pub server_url: String,
-    #[serde(default)]
-    pub api_key: String,
     #[serde(default = "new_install_id")]
     pub install_id: String,
     /// Dev-only: the server still summarizes pushes but files no Attio note.
@@ -68,8 +65,6 @@ fn new_install_id() -> String {
 impl Default for PushConfig {
     fn default() -> Self {
         Self {
-            server_url: String::new(),
-            api_key: String::new(),
             install_id: new_install_id(),
             skip_attio: false,
         }
@@ -94,7 +89,7 @@ pub(crate) fn load_push_config<R: Runtime>(app: &AppHandle<R>) -> PushConfig {
     };
 
     // Persist a freshly-generated install_id immediately so it's stable
-    // across restarts even before the user has saved a server_url/api_key.
+    // across restarts from the first launch.
     if store.get("config").is_none() {
         if let Ok(value) = serde_json::to_value(&config) {
             store.set("config", value);
@@ -119,21 +114,8 @@ fn save_push_config<R: Runtime>(app: &AppHandle<R>, config: &PushConfig) -> Resu
 }
 
 #[tauri::command]
-pub async fn get_push_config<R: Runtime>(app: AppHandle<R>) -> Result<PushConfig, String> {
-    Ok(load_push_config(&app))
-}
-
-#[tauri::command]
-pub async fn set_push_config<R: Runtime>(
-    app: AppHandle<R>,
-    server_url: String,
-    api_key: String,
-) -> Result<PushConfig, String> {
-    let mut config = load_push_config(&app);
-    config.server_url = server_url;
-    config.api_key = api_key;
-    save_push_config(&app, &config)?;
-    Ok(config)
+pub async fn get_skip_attio<R: Runtime>(app: AppHandle<R>) -> Result<bool, String> {
+    Ok(load_push_config(&app).skip_attio)
 }
 
 #[tauri::command]
@@ -141,74 +123,14 @@ pub async fn set_skip_attio<R: Runtime>(
     app: AppHandle<R>,
     enabled: bool,
     password: String,
-) -> Result<PushConfig, String> {
+) -> Result<bool, String> {
     if password != SKIP_ATTIO_PASSWORD {
         return Err("Incorrect password.".to_string());
     }
     let mut config = load_push_config(&app);
     config.skip_attio = enabled;
     save_push_config(&app, &config)?;
-    Ok(config)
-}
-
-/// Checks a candidate server_url/api_key pair against the backend's
-/// `GET /desktop/verify` before the Settings UI persists them — takes
-/// the values directly rather than reading `load_push_config`, since the
-/// whole point is to validate before saving.
-#[tauri::command]
-pub async fn verify_push_config(server_url: String, api_key: String) -> Result<(), String> {
-    let server_url = server_url.trim();
-    let api_key = api_key.trim();
-    if server_url.is_empty() {
-        return Err("Server URL is required.".to_string());
-    }
-    if api_key.is_empty() {
-        return Err("API key is required.".to_string());
-    }
-
-    let url = format!("{}/desktop/verify", server_url.trim_end_matches('/'));
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
-
-    let response = client
-        .get(&url)
-        .header("Authorization", format!("Bearer {}", api_key))
-        .send()
-        .await
-        .map_err(|e| {
-            // The reqwest chain (dns error: nodename nor servname provided...)
-            // means nothing to the user -- keep it in the log, not the toast.
-            warn!("verify_push_config: request to {} failed: {}", url, e);
-            "Could not reach the server. Check the URL and your connection.".to_string()
-        })?;
-
-    let status = response.status();
-    if status == reqwest::StatusCode::UNAUTHORIZED {
-        return Err("API key was rejected by the server.".to_string());
-    }
-    if !status.is_success() {
-        return Err(format!("Server returned {}.", status));
-    }
-
-    // A 2xx status alone isn't proof this is a Scribe backend -- a wrong
-    // but still-live URL (a typo'd domain someone else owns, a catch-all
-    // homepage, a load balancer's default page) can return 200 for any
-    // path. Confirm the body actually matches DesktopVerifyResponse.
-    let body: DesktopVerifyResponse = response
-        .json()
-        .await
-        .map_err(|_| "That URL doesn't look like a Scribe backend.".to_string())?;
-    if body.status != "ok" {
-        return Err("That URL doesn't look like a Scribe backend.".to_string());
-    }
-    Ok(())
-}
-
-#[derive(Debug, Deserialize)]
-struct DesktopVerifyResponse {
-    status: String,
+    Ok(config.skip_attio)
 }
 
 // ---------------------------------------------------------------------------
@@ -299,24 +221,20 @@ pub async fn search_companies<R: Runtime>(
     app: AppHandle<R>,
     query: String,
 ) -> Result<CompanySearchResponse, String> {
-    let config = load_push_config(&app);
-    if config.server_url.trim().is_empty() {
-        return Err("Push destination is not configured. Set it in Settings.".to_string());
+    if !crate::auth::has_session() {
+        return Err(crate::auth::SIGN_IN_REQUIRED.to_string());
     }
     if query.trim().is_empty() {
         return Ok(CompanySearchResponse { candidates: Vec::new(), org_names: HashMap::new() });
     }
 
-    let url = format!("{}/desktop/companies/search", config.server_url.trim_end_matches('/'));
+    let url = format!("{}/desktop/companies/search", crate::channel::server_url());
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
 
     let mut request = client.get(&url).query(&[("query", query.as_str())]);
-    if !config.api_key.trim().is_empty() {
-        request = request.header("Authorization", format!("Bearer {}", config.api_key));
-    }
     request = crate::auth::with_session(request);
 
     let response = request
@@ -326,6 +244,9 @@ pub async fn search_companies<R: Runtime>(
     let status = response.status();
     let response_text = response.text().await.unwrap_or_default();
 
+    if crate::auth::handle_sign_in_required(&app, status, &response_text) {
+        return Err(crate::auth::SIGN_IN_REQUIRED.to_string());
+    }
     if !status.is_success() {
         return Err(format!("Company search failed ({}): {}", status, response_text));
     }
@@ -436,9 +357,8 @@ pub async fn suggest_transcript_corrections<R: Runtime>(
     // Only these lines, for retrying the part an earlier run couldn't check.
     segment_ids: Option<Vec<String>>,
 ) -> Result<ProofreadResult, String> {
-    let config = load_push_config(&app);
-    if config.server_url.trim().is_empty() {
-        return Err("Push destination is not configured. Set it in Settings.".to_string());
+    if !crate::auth::has_session() {
+        return Err(crate::auth::SIGN_IN_REQUIRED.to_string());
     }
 
     let pool = state.db_manager.pool();
@@ -490,7 +410,7 @@ pub async fn suggest_transcript_corrections<R: Runtime>(
         },
     };
 
-    let url = format!("{}/desktop/transcripts/corrections", config.server_url.trim_end_matches('/'));
+    let url = format!("{}/desktop/transcripts/corrections", crate::channel::server_url());
     // Long meetings are chunked server-side across several LLM calls, and the
     // server caps a request at ~200k characters (~17 batches, 4 at a time).
     let client = reqwest::Client::builder()
@@ -499,9 +419,6 @@ pub async fn suggest_transcript_corrections<R: Runtime>(
         .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
 
     let mut request = client.post(&url).json(&body);
-    if !config.api_key.trim().is_empty() {
-        request = request.header("Authorization", format!("Bearer {}", config.api_key));
-    }
     request = crate::auth::with_session(request);
 
     let response = request
@@ -510,6 +427,9 @@ pub async fn suggest_transcript_corrections<R: Runtime>(
         .map_err(|e| format!("Failed to reach {}: {}", url, e))?;
     let status = response.status();
     let response_text = response.text().await.unwrap_or_default();
+    if crate::auth::handle_sign_in_required(&app, status, &response_text) {
+        return Err(crate::auth::SIGN_IN_REQUIRED.to_string());
+    }
     if !status.is_success() {
         return Err(format!("Suggestion request failed ({}): {}", status, response_text));
     }
@@ -575,8 +495,8 @@ pub async fn push_meeting<R: Runtime>(
     org_names: Option<HashMap<String, String>>,
 ) -> Result<DesktopMeetingSubmitResponse, String> {
     let config = load_push_config(&app);
-    if config.server_url.trim().is_empty() {
-        return Err("Push destination is not configured. Set it in Settings.".to_string());
+    if !crate::auth::has_session() {
+        return Err(crate::auth::SIGN_IN_REQUIRED.to_string());
     }
 
     let pool = state.db_manager.pool();
@@ -660,16 +580,13 @@ pub async fn push_meeting<R: Runtime>(
         user_notes,
     };
 
-    let url = format!("{}/desktop/meetings", config.server_url.trim_end_matches('/'));
+    let url = format!("{}/desktop/meetings", crate::channel::server_url());
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(30))
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
 
     let mut request = client.post(&url).json(&request_body);
-    if !config.api_key.trim().is_empty() {
-        request = request.header("Authorization", format!("Bearer {}", config.api_key));
-    }
     request = crate::auth::with_session(request);
 
     let response = request
@@ -679,6 +596,9 @@ pub async fn push_meeting<R: Runtime>(
     let status = response.status();
     let response_text = response.text().await.unwrap_or_default();
 
+    if crate::auth::handle_sign_in_required(&app, status, &response_text) {
+        return Err(crate::auth::SIGN_IN_REQUIRED.to_string());
+    }
     if status.as_u16() == 409 {
         return Err(
             "This meeting was already pushed. Edits after a push are not re-sent.".to_string(),
@@ -729,8 +649,8 @@ pub(crate) async fn sync_meeting_notes<R: Runtime>(
 ) -> Result<(), String> {
     let _guard = NOTES_SYNC_LOCK.lock().await;
     let config = load_push_config(app);
-    if config.server_url.trim().is_empty() {
-        return Err("Push destination is not configured.".to_string());
+    if !crate::auth::has_session() {
+        return Err(crate::auth::SIGN_IN_REQUIRED.to_string());
     }
     let Some(notes) = MeetingNotesRepository::get(pool, meeting_id)
         .await
@@ -741,7 +661,7 @@ pub(crate) async fn sync_meeting_notes<R: Runtime>(
 
     let url = format!(
         "{}/desktop/meetings/{}/{}/user-notes",
-        config.server_url.trim_end_matches('/'),
+        crate::channel::server_url(),
         config.install_id,
         meeting_id
     );
@@ -752,9 +672,6 @@ pub(crate) async fn sync_meeting_notes<R: Runtime>(
     let mut request = client.put(&url).json(&DesktopMeetingUserNotesRequest {
         user_notes: notes.notes_markdown.clone(),
     });
-    if !config.api_key.trim().is_empty() {
-        request = request.header("Authorization", format!("Bearer {}", config.api_key));
-    }
     request = crate::auth::with_session(request);
 
     let response = request
@@ -762,6 +679,11 @@ pub(crate) async fn sync_meeting_notes<R: Runtime>(
         .await
         .map_err(|e| format!("Failed to reach {}: {}", url, e))?;
     let status = response.status();
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        let body = response.text().await.unwrap_or_default();
+        crate::auth::handle_sign_in_required(app, status, &body);
+        return Err(crate::auth::SIGN_IN_REQUIRED.to_string());
+    }
     if status == reqwest::StatusCode::NOT_FOUND || status == reqwest::StatusCode::UNPROCESSABLE_ENTITY {
         warn!("Server refused notes for {} ({}); dropping its pending sync", meeting_id, status);
     } else if !status.is_success() {
@@ -898,20 +820,17 @@ async fn store_summary_for_meeting(
 
 /// GET /desktop/meetings/{remote_meeting_id} -- shared by get_push_status
 /// and sync_pushed_meetings's per-meeting fetch.
-async fn fetch_meeting_status(
+async fn fetch_meeting_status<R: Runtime>(
+    app: &AppHandle<R>,
     client: &reqwest::Client,
-    config: &PushConfig,
     remote_meeting_id: &str,
 ) -> Result<DesktopMeetingStatusResponse, String> {
     let url = format!(
         "{}/desktop/meetings/{}",
-        config.server_url.trim_end_matches('/'),
+        crate::channel::server_url(),
         remote_meeting_id
     );
     let mut request = client.get(&url);
-    if !config.api_key.trim().is_empty() {
-        request = request.header("Authorization", format!("Bearer {}", config.api_key));
-    }
     request = crate::auth::with_session(request);
 
     let response = request
@@ -921,6 +840,9 @@ async fn fetch_meeting_status(
     let status = response.status();
     let response_text = response.text().await.unwrap_or_default();
 
+    if crate::auth::handle_sign_in_required(app, status, &response_text) {
+        return Err(crate::auth::SIGN_IN_REQUIRED.to_string());
+    }
     if !status.is_success() {
         return Err(format!("Status check failed ({}): {}", status, response_text));
     }
@@ -936,16 +858,15 @@ pub async fn get_push_status<R: Runtime>(
     meeting_id: String,
     remote_meeting_id: String,
 ) -> Result<DesktopMeetingStatusResponse, String> {
-    let config = load_push_config(&app);
-    if config.server_url.trim().is_empty() {
-        return Err("Push destination is not configured. Set it in Settings.".to_string());
+    if !crate::auth::has_session() {
+        return Err(crate::auth::SIGN_IN_REQUIRED.to_string());
     }
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
 
-    let parsed = fetch_meeting_status(&client, &config, &remote_meeting_id).await?;
+    let parsed = fetch_meeting_status(&app, &client, &remote_meeting_id).await?;
 
     // Once a summary comes back, file it alongside the recording's own
     // audio + transcripts.json in that meeting's existing recording
@@ -1059,13 +980,13 @@ pub async fn delete_remote_meeting<R: Runtime>(
     local_recording_id: String,
 ) -> Result<(), String> {
     let config = load_push_config(&app);
-    if config.server_url.trim().is_empty() {
-        return Err("Push destination is not configured. Set it in Settings.".to_string());
+    if !crate::auth::has_session() {
+        return Err(crate::auth::SIGN_IN_REQUIRED.to_string());
     }
 
     let url = format!(
         "{}/desktop/meetings/{}/{}",
-        config.server_url.trim_end_matches('/'),
+        crate::channel::server_url(),
         config.install_id,
         local_recording_id
     );
@@ -1075,9 +996,6 @@ pub async fn delete_remote_meeting<R: Runtime>(
         .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
 
     let mut request = client.delete(&url);
-    if !config.api_key.trim().is_empty() {
-        request = request.header("Authorization", format!("Bearer {}", config.api_key));
-    }
     request = crate::auth::with_session(request);
 
     let response = request
@@ -1085,6 +1003,11 @@ pub async fn delete_remote_meeting<R: Runtime>(
         .await
         .map_err(|e| format!("Failed to reach {}: {}", url, e))?;
     let status = response.status();
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        let body = response.text().await.unwrap_or_default();
+        crate::auth::handle_sign_in_required(&app, status, &body);
+        return Err(crate::auth::SIGN_IN_REQUIRED.to_string());
+    }
 
     if status == reqwest::StatusCode::NO_CONTENT {
         return Ok(());
@@ -1246,7 +1169,8 @@ pub async fn sync_pushed_meetings<R: Runtime>(app: AppHandle<R>) -> Result<SyncR
     let pool = app_state.db_manager.pool();
 
     let config = load_push_config(&app);
-    if config.server_url.trim().is_empty() {
+    // Signed out: nothing to sync until the person signs in again.
+    if !crate::auth::has_session() {
         return Ok(SyncResult::skipped());
     }
 
@@ -1258,11 +1182,8 @@ pub async fn sync_pushed_meetings<R: Runtime>(app: AppHandle<R>) -> Result<SyncR
         Err(e) => return Ok(SyncResult::failed(format!("Failed to create HTTP client: {}", e))),
     };
 
-    let list_url = format!("{}/desktop/meetings", config.server_url.trim_end_matches('/'));
+    let list_url = format!("{}/desktop/meetings", crate::channel::server_url());
     let mut list_request = client.get(&list_url).query(&[("install_id", config.install_id.as_str())]);
-    if !config.api_key.trim().is_empty() {
-        list_request = list_request.header("Authorization", format!("Bearer {}", config.api_key));
-    }
     list_request = crate::auth::with_session(list_request);
 
     let response = match list_request.send().await {
@@ -1274,6 +1195,9 @@ pub async fn sync_pushed_meetings<R: Runtime>(app: AppHandle<R>) -> Result<SyncR
     };
     let status = response.status();
     let response_text = response.text().await.unwrap_or_default();
+    if crate::auth::handle_sign_in_required(&app, status, &response_text) {
+        return Ok(SyncResult::skipped());
+    }
     if !status.is_success() {
         warn!("sync_pushed_meetings: list failed ({}): {}", status, response_text);
         return Ok(SyncResult::failed(format!("Sync failed ({}): {}", status, response_text)));
@@ -1348,7 +1272,7 @@ pub async fn sync_pushed_meetings<R: Runtime>(app: AppHandle<R>) -> Result<SyncR
                     continue; // drained by a later tick
                 }
                 fetches_used += 1;
-                match fetch_meeting_status(&client, &config, &item.meeting_id).await {
+                match fetch_meeting_status(&app, &client, &item.meeting_id).await {
                     Ok(fetched) => {
                         if let Some(summary) = &fetched.summary {
                             store_summary_for_meeting(

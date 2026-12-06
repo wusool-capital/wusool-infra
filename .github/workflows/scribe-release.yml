@@ -28,10 +28,12 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: Release channel (which S3/CloudFront prefix to publish to)
+        description: >-
+          stable builds the prod app (WusoolScribe, prod server); dev builds
+          the separate WusoolScribe Dev app against the dev server.
         required: true
         type: choice
-        options: [stable, beta]
+        options: [stable, dev]
         default: stable
       release_notes:
         description: >-
@@ -75,8 +77,18 @@ jobs:
         id: meta
         run: |
           VERSION=$(grep -o '"version": "[^"]*"' frontend/src-tauri/tauri.conf.json | cut -d'"' -f4)
-          TAG="scribe-v${VERSION}"
           CHANNEL="${{ inputs.channel }}"
+          if [ "$CHANNEL" = "dev" ]; then
+            TAG="scribe-dev-v${VERSION}"
+            echo "scribe_channel=dev" >> "$GITHUB_OUTPUT"
+            echo "config_arg=--config src-tauri/tauri.dev.conf.json" >> "$GITHUB_OUTPUT"
+            echo "product=WusoolScribe Dev" >> "$GITHUB_OUTPUT"
+          else
+            TAG="scribe-v${VERSION}"
+            echo "scribe_channel=prod" >> "$GITHUB_OUTPUT"
+            echo "config_arg=" >> "$GITHUB_OUTPUT"
+            echo "product=WusoolScribe" >> "$GITHUB_OUTPUT"
+          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "channel=$CHANNEL" >> "$GITHUB_OUTPUT"
@@ -170,11 +182,13 @@ jobs:
           # signed build as the current 0.4.0 process.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Bakes the server this build talks to (src-tauri/build.rs).
+          SCRIBE_CHANNEL: ${{ steps.meta.outputs.scribe_channel }}
         with:
           projectPath: scribe-desktop/frontend
-          args: --target aarch64-apple-darwin
+          args: --target aarch64-apple-darwin ${{ steps.meta.outputs.config_arg }}
           tagName: ${{ steps.meta.outputs.tag }}
-          releaseName: WusoolScribe v${{ steps.meta.outputs.version }}
+          releaseName: ${{ steps.meta.outputs.product }} v${{ steps.meta.outputs.version }}
           releaseBody: ${{ steps.notes.outputs.text }}
           releaseDraft: false
           includeUpdaterJson: false # we publish our own manifest to CloudFront, not GitHub asset URLs
@@ -188,22 +202,24 @@ jobs:
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           CHANNEL: ${{ steps.meta.outputs.channel }}
+          PRODUCT: ${{ steps.meta.outputs.product }}
           NOTES: ${{ steps.notes.outputs.text }}
         run: |
           BUNDLE_DIR="target/aarch64-apple-darwin/release/bundle/macos"
           # Tauri names the updater tarball after productName only - no
-          # version or arch suffix (unlike the DMG). The version/arch are
-          # already encoded in KEY_PREFIX below, so no renaming needed.
-          TARBALL="WusoolScribe.app.tar.gz"
+          # version or arch suffix (unlike the DMG). The dev app's name has a
+          # space, so it is uploaded under a hyphenated key.
+          TARBALL="${PRODUCT}.app.tar.gz"
+          KEY_NAME="${PRODUCT// /-}.app.tar.gz"
           KEY_PREFIX="scribe/${CHANNEL}/${VERSION}/darwin-aarch64"
 
           # Payload first - never advertise a manifest URL that isn't live yet.
-          aws s3 cp "${BUNDLE_DIR}/${TARBALL}" "s3://${SCRIBE_UPDATES_BUCKET}/${KEY_PREFIX}/${TARBALL}" \
+          aws s3 cp "${BUNDLE_DIR}/${TARBALL}" "s3://${SCRIBE_UPDATES_BUCKET}/${KEY_PREFIX}/${KEY_NAME}" \
             --cache-control "public, max-age=31536000, immutable"
 
           SIGNATURE=$(cat "${BUNDLE_DIR}/${TARBALL}.sig")
           PUB_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          URL="https://${SCRIBE_UPDATES_CF_DOMAIN}/${KEY_PREFIX}/${TARBALL}"
+          URL="https://${SCRIBE_UPDATES_CF_DOMAIN}/${KEY_PREFIX}/${KEY_NAME}"
 
           jq -n \
             --arg version "$VERSION" --arg notes "$NOTES" --arg pub_date "$PUB_DATE" \

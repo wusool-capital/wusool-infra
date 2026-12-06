@@ -14,6 +14,8 @@ import { usePathname, useRouter } from 'next/navigation'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@tauri-apps/api/core'
 import { setPendingMeetingTitle } from '@/lib/meetingTitle'
+import { useAuth } from '@/hooks/useAuth'
+import { SignInScreen } from '@/components/auth/SignInScreen'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { RecordingStateProvider } from '@/contexts/RecordingStateContext'
 import { TranscriptProvider } from '@/contexts/TranscriptContext'
@@ -110,6 +112,8 @@ export default function RootLayout({
     pathname === '/tray-panel'
   // Full-window screens keep the app's providers but drop the sidebar.
   const isFullWindowScreen = pathname === '/sign-in'
+  // Everything in Scribe needs a signed-in person, so sign-in comes before onboarding.
+  const { state: auth } = useAuth()
 
   const [showOnboarding, setShowOnboarding] = useState(false)
   const [onboardingCompleted, setOnboardingCompleted] = useState(false)
@@ -260,8 +264,10 @@ export default function RootLayout({
                             {/* Download progress toast provider - listens for background downloads */}
                             <DownloadProgressToastProvider />
 
-                            {/* Show onboarding or main app */}
-                            {showOnboarding ? (
+                            {/* Sign-in, then onboarding, then the app */}
+                            {auth.status === 'loading' ? null : auth.status === 'signed_out' ? (
+                              <SignInScreen />
+                            ) : showOnboarding ? (
                               <OnboardingFlow onComplete={handleOnboardingComplete} />
                             ) : isFullWindowScreen ? (
                               children

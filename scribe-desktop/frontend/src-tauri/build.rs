@@ -1,5 +1,8 @@
 #[path = "build/ffmpeg.rs"]
 mod ffmpeg;
+#[path = "src/channel_config.rs"]
+#[allow(dead_code)]
+mod channel_config;
 
 fn main() {
     // GPU Acceleration Detection and Build Guidance
@@ -18,7 +21,21 @@ fn main() {
     // Download and bundle FFmpeg binary at build-time
     ffmpeg::ensure_ffmpeg_binary();
 
+    bake_channel();
+
     tauri_build::build()
+}
+
+/// Bakes the release channel and its Scribe server into the binary, so no build asks for a URL.
+fn bake_channel() {
+    println!("cargo:rerun-if-env-changed=SCRIBE_CHANNEL");
+    println!("cargo:rerun-if-env-changed=SCRIBE_SERVER_URL");
+    let raw = std::env::var("SCRIBE_CHANNEL").ok();
+    let channel = channel_config::resolve_channel(raw.as_deref()).unwrap_or_else(|e| panic!("{e}"));
+    let override_url = std::env::var("SCRIBE_SERVER_URL").ok();
+    let url = channel_config::resolve_server_url(channel, override_url.as_deref());
+    println!("cargo:rustc-env=SCRIBE_CHANNEL={channel}");
+    println!("cargo:rustc-env=SCRIBE_SERVER_URL={url}");
 }
 
 /// Detects GPU acceleration capabilities and provides build guidance

@@ -8,9 +8,12 @@ import {
   BETA_FEATURE_DESCRIPTIONS
 } from "@/types/betaFeatures"
 import { SettingsRow, SettingsSection } from "./settings/SettingsSection"
+import { SkipAttioSetting } from "./SkipAttioSetting"
+import { useAppChannel } from "@/hooks/useAppChannel"
 
 export function BetaSettings() {
   const { betaFeatures, toggleBetaFeature } = useConfig();
+  const appChannel = useAppChannel();
 
   // Define feature order for display (allows custom ordering)
   const featureOrder: BetaFeatureKey[] = ['importAndRetranscribe'];
@@ -34,6 +37,7 @@ export function BetaSettings() {
           }
         />
       ))}
+      {appChannel?.channel === 'dev' && <SkipAttioSetting />}
     </SettingsSection>
   );
 }

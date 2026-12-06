@@ -54,6 +54,8 @@ pub mod state;
 pub mod summary;
 pub mod auth;
 pub mod calendar;
+pub mod channel;
+pub mod channel_config;
 pub mod tray;
 pub mod tray_panel;
 pub mod utils;
@@ -455,6 +457,7 @@ pub fn run() {
             }
 
             autostart::apply_default(_app.handle());
+            auth::init(_app.handle());
             auth::spawn_refresh_loop(_app.handle().clone());
 
             // Initialize notification system with proper defaults
@@ -587,6 +590,7 @@ pub fn run() {
             auth::auth_sign_out,
             auth::auth_refresh_if_needed,
             calendar::get_upcoming_meetings,
+            channel::app_channel,
             tray_panel::tray_panel_state,
             tray_panel::tray_panel_action,
             tray_panel::tray_panel_resize,
@@ -748,7 +752,7 @@ pub fn run() {
             summary::commands::api_save_meeting_detected_summary_language,
             summary::commands::api_detect_transcript_summary_language,
             // Push-to-Scribe-backend commands
-            push::get_push_config,
+            push::get_skip_attio,
             diarization::commands::diarize_meeting,
             diarization::commands::get_meeting_speakers,
             diarization::commands::get_speaker_overview,
@@ -769,9 +773,7 @@ pub fn run() {
             diarization::commands::get_auto_separate,
             diarization::commands::set_auto_separate,
             diarization::commands::get_diarization_status,
-            push::set_push_config,
             push::set_skip_attio,
-            push::verify_push_config,
             push::push_meeting,
             push::get_push_status,
             push::update_meeting_tag,

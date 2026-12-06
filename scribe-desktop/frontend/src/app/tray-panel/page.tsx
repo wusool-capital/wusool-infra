@@ -18,6 +18,7 @@ import {
   MeetingAgenda,
 } from '@/components/tray-panel/MeetingAgenda';
 import { PANEL_SHOWN_EVENT, sendTrayAction, useTrayRecording } from '@/components/tray-panel/useTrayPanel';
+import { useAuth } from '@/hooks/useAuth';
 
 const THEME_KEY = 'wusoolscribe-theme';
 
@@ -27,6 +28,8 @@ export default function TrayPanelPage() {
   const { state: calendar, now, refresh } = useUpcomingMeetings();
   const { preferences } = useCalendarPreferences();
   const { state, elapsedSeconds, meetingName } = useTrayRecording();
+  const { state: auth } = useAuth();
+  const signedOut = auth.status === 'signed_out';
   // undefined means "the default": the first meeting opens until the person picks another.
   const [expanded, setExpanded] = useState<string | null | undefined>(undefined);
   const [version, setVersion] = useState<string | null>(null);
@@ -96,13 +99,21 @@ export default function TrayPanelPage() {
         <span className="text-[12px] tabular-nums text-muted-foreground">{format(now, 'EEE d MMM')}</span>
       </header>
 
-      {state.recording !== 'stopped' && (
+      {/* Signed out, the main window shows the sign-in screen; the panel only points there. */}
+      {signedOut && (
+        <div className="px-1.5 pb-1">
+          <MenuRow onClick={() => sendTrayAction({ type: 'open_window' })}>Sign in to WusoolScribe</MenuRow>
+        </div>
+      )}
+
+      {!signedOut && state.recording !== 'stopped' && (
         <div className="pb-2">
           <RecordingCard recording={state.recording} elapsedSeconds={elapsedSeconds} meetingName={meetingName} />
         </div>
       )}
 
       {/* Only the agenda scrolls once the panel reaches MAX_HEIGHT in tray_panel.rs (640). */}
+      {!signedOut && (
       <section aria-labelledby="today-heading" className="!shrink min-h-0 overflow-y-auto pb-1">
         <h2 id="today-heading" className="px-3.5 pb-1 pt-1 text-[12px] font-medium text-muted-foreground">
           Today
@@ -122,8 +133,9 @@ export default function TrayPanelPage() {
           />
         )}
       </section>
+      )}
 
-      {!recordingBusy && (
+      {!signedOut && !recordingBusy && (
         <div className="mt-1 border-t border-border/70 px-1.5 pt-1.5">
           {state.can_record ? (
             <MenuRow onClick={() => sendTrayAction({ type: 'start_recording' })}>
@@ -140,10 +152,14 @@ export default function TrayPanelPage() {
       )}
 
       <nav aria-label="Scribe" className="mt-1.5 flex items-center gap-0.5 border-t border-border/70 px-1.5 pt-1.5">
-        <MenuRow onClick={() => sendTrayAction({ type: 'open_window' })} className="mr-auto w-auto">
-          Open WusoolScribe
-        </MenuRow>
-        {version && (
+        {signedOut ? (
+          <span className="mr-auto" />
+        ) : (
+          <MenuRow onClick={() => sendTrayAction({ type: 'open_window' })} className="mr-auto w-auto">
+            Open WusoolScribe
+          </MenuRow>
+        )}
+        {!signedOut && version && (
           <button
             type="button"
             title="Check for updates"
@@ -153,9 +169,11 @@ export default function TrayPanelPage() {
             v{version}
           </button>
         )}
-        <IconButton label="Settings" onClick={() => sendTrayAction({ type: 'open_settings' })}>
-          <Settings aria-hidden />
-        </IconButton>
+        {!signedOut && (
+          <IconButton label="Settings" onClick={() => sendTrayAction({ type: 'open_settings' })}>
+            <Settings aria-hidden />
+          </IconButton>
+        )}
         <IconButton label="Quit WusoolScribe" onClick={() => sendTrayAction({ type: 'quit' })}>
           <Power aria-hidden />
         </IconButton>
