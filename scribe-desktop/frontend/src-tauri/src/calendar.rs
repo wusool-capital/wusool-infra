@@ -124,6 +124,8 @@ pub enum CalendarConnectError {
     NoAccount,
     ConnectDisabled,
     SignInRequired,
+    /// The server answered, but with an error: not a connection problem.
+    ServerError { message: String },
     Network { message: String },
 }
 
@@ -143,10 +145,16 @@ fn failure<R: Runtime>(app: &AppHandle<R>, status: reqwest::StatusCode, body: &s
     if crate::auth::handle_sign_in_required(app, status, body) {
         return CalendarConnectError::SignInRequired;
     }
+    classify_failure(status, body)
+}
+
+fn classify_failure(status: reqwest::StatusCode, body: &str) -> CalendarConnectError {
     match crate::auth::error_code(body).as_deref() {
         Some("no_account") => CalendarConnectError::NoAccount,
         Some("connect_disabled") => CalendarConnectError::ConnectDisabled,
-        _ => CalendarConnectError::Network { message: format!("The Scribe server answered {status}") },
+        // A server from before calendar connect has no such route.
+        _ if status == reqwest::StatusCode::NOT_FOUND => CalendarConnectError::ConnectDisabled,
+        _ => CalendarConnectError::ServerError { message: format!("The Scribe server answered {status}") },
     }
 }
 
@@ -211,6 +219,26 @@ pub async fn calendar_disconnect<R: Runtime>(app: AppHandle<R>) -> Result<(), Ca
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_server_without_the_route_reads_as_connect_unavailable() {
+        assert_eq!(
+            classify_failure(reqwest::StatusCode::NOT_FOUND, r#"{"detail":"Not Found"}"#),
+            CalendarConnectError::ConnectDisabled
+        );
+    }
+
+    #[test]
+    fn a_server_error_is_not_reported_as_a_connection_problem() {
+        assert!(matches!(
+            classify_failure(reqwest::StatusCode::INTERNAL_SERVER_ERROR, ""),
+            CalendarConnectError::ServerError { .. }
+        ));
+        assert_eq!(
+            classify_failure(reqwest::StatusCode::CONFLICT, r#"{"detail":{"code":"no_account"}}"#),
+            CalendarConnectError::NoAccount
+        );
+    }
 
     #[test]
     fn reads_the_connection_view() {
