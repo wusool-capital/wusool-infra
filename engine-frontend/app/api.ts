@@ -15,3 +15,5 @@ export const addSeller: typeof demo.addSeller = isLive ? live.addSeller : demo.a
 export const updateSeller: typeof demo.updateSeller = isLive ? live.updateSeller : demo.updateSeller;
 export const getCurrentUser: typeof demo.getCurrentUser = isLive ? live.getCurrentUser : demo.getCurrentUser;
 export const logOut: typeof demo.logOut = isLive ? live.logOut : demo.logOut;
+export const getProfile: typeof demo.getProfile = isLive ? live.getProfile : demo.getProfile;
+export const updateProfile: typeof demo.updateProfile = isLive ? live.updateProfile : demo.updateProfile;

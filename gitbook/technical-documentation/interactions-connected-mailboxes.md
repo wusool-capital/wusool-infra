@@ -2,6 +2,8 @@
 
 Anyone can connect their own Gmail and Calendar on the Engine's Profile page. The interactions engine then reads their mailbox on every pass.
 
+The live Profile page shows the person's own name, title, email, WhatsApp number and roles, and saves edits to name, title and WhatsApp. Google is the only connector listed, and only once connecting is switched on. The other connectors on the demo page are not live.
+
 ## How it works
 
 - **Switch:** `GOOGLE_CONNECT_ENABLED`, off by default. It also needs `GOOGLE_TOKEN_SECRET_PREFIX`, `/wusool/dev/google-tokens` on dev, `/wusool/prod/google-tokens` on prod. Terraform's `google_tokens_enabled` lets the Toolkit role write those secrets; it is on for both environments, and prod stays off until the switch is set there.

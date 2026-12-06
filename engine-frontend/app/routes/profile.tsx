@@ -3,13 +3,14 @@ import { useSearchParams } from "react-router";
 import { Drawer } from "../components/ui/drawer";
 import { EmptyState } from "../components/ui/empty-state";
 import { LabelItem as Item } from "../components/ui/record-parts";
-import { useNotice, useRouteAction } from "../components/ui/toast";
-import { logOut } from "../api";
-import { connect, disconnect, getProfile, updateProfile } from "../demo/api";
+import { useNotice, useRouteAction, useSaveAction } from "../components/ui/toast";
+import { getProfile, logOut, updateProfile } from "../api";
+import { connect, disconnect } from "../demo/api";
 import type { ConnectionStatus, Profile as ProfileFields, ProfileData } from "../demo/types";
 import { isLive } from "../lib/data-mode";
 import { count, formatWhen } from "../lib/format";
-import { GOOGLE_ID, GOOGLE_START_URL, disconnectGoogle, getGoogleConnection } from "../live/api";
+import { attempt } from "../lib/action-result";
+import { GOOGLE_ID, GOOGLE_START_URL, disconnectGoogle } from "../live/api";
 import type { Route } from "./+types/profile";
 
 // Where Google sends people back to, by the `google` value in the address.
@@ -24,19 +25,14 @@ const GOOGLE_RESULTS: Record<string, string> = {
 };
 
 export async function clientLoader() {
-  const data = await getProfile();
-  if (!isLive) return data;
-  // Gmail and Calendar are one live row; the demo's two separate rows would misstate it.
-  const others = data.connections.filter((row) => row.id !== "gmail" && row.id !== "calendar");
-  const google = await getGoogleConnection().catch(() => null);
-  return { ...data, connections: google ? [google, ...others] : others };
+  return getProfile();
 }
 
 export async function clientAction({ request }: Route.ClientActionArgs) {
   const form = await request.formData();
   const id = String(form.get("id"));
   if (form.get("intent") === "profile") {
-    return updateProfile({ fullName: String(form.get("fullName")), title: String(form.get("title")), whatsapp: String(form.get("whatsapp")) });
+    return attempt(() => updateProfile({ fullName: String(form.get("fullName")), title: String(form.get("title")), whatsapp: String(form.get("whatsapp")) }));
   }
   if (form.get("intent") === "connect") return connect(id);
   if (form.get("intent") === "disconnect") return id === GOOGLE_ID ? disconnectGoogle() : disconnect(id);
@@ -110,9 +106,10 @@ export default function Profile({ loaderData: data }: Route.ComponentProps) {
           {/* One row of labelled facts, read left to right, instead of details floating at the far edge. */}
           <dl className="profile-head__facts">
             <Fact label="Email">{profile.email}</Fact>
-            <Fact label="WhatsApp">{profile.whatsapp}</Fact>
-            <Fact label="Role">{user.role}</Fact>
-            <Fact label="Access">{profile.admin ? "Admin" : "Member"}</Fact>
+            <Fact label="WhatsApp">{profile.whatsapp || <span className="muted">Not set</span>}</Fact>
+            {/* Live roles come from the database; the demo's role and admin flag are placeholders. */}
+            <Fact label="Role">{isLive ? profile.roles || <span className="muted">Not set</span> : user.role}</Fact>
+            {!isLive && <Fact label="Access">{profile.admin ? "Admin" : "Member"}</Fact>}
           </dl>
         </section>
 
@@ -122,11 +119,15 @@ export default function Profile({ loaderData: data }: Route.ComponentProps) {
             <span className="card__meta">
               {countOf("Connected")} connected, {count(countOf("Needs attention"), "needs", "need")} attention, {countOf("Not connected")} not connected
             </span>
-            <button type="button" className="button button--small" onClick={() => setAdding(true)}>
-              Add connector
-            </button>
+            {/* Only Google is wired up live; the other connectors are demo. */}
+            {!isLive && (
+              <button type="button" className="button button--small" onClick={() => setAdding(true)}>
+                Add connector
+              </button>
+            )}
           </div>
-          <div className="profile-connections__scroll">
+          {rows.length === 0 && <EmptyState>Connecting accounts is not switched on yet.</EmptyState>}
+          <div className="profile-connections__scroll" hidden={rows.length === 0}>
             <table className="table table--fixed">
               <colgroup>
                 <col style={{ width: "30%" }} />
@@ -219,7 +220,7 @@ function AddConnector({ data, onClose }: { data: ProfileData; onClose: () => voi
 }
 
 function EditProfile({ profile, onClose }: { profile: ProfileFields; onClose: () => void }) {
-  const act = useRouteAction("/profile");
+  const { save, error } = useSaveAction("/profile");
   const [fields, setFields] = useState({ fullName: profile.fullName, title: profile.title, whatsapp: profile.whatsapp });
   const dirty = fields.fullName !== profile.fullName || fields.title !== profile.title || fields.whatsapp !== profile.whatsapp;
   const blocker = fields.fullName.trim() ? "" : "Add your name before saving.";
@@ -229,7 +230,7 @@ function EditProfile({ profile, onClose }: { profile: ProfileFields; onClose: ()
     <Drawer
       title="Edit profile"
       dirty={dirty}
-      notice={blocker || undefined}
+      notice={blocker || error || undefined}
       onClose={onClose}
       actions={
         <button
@@ -237,8 +238,7 @@ function EditProfile({ profile, onClose }: { profile: ProfileFields; onClose: ()
           className="button"
           disabled={!dirty || Boolean(blocker)}
           onClick={() => {
-            act({ intent: "profile", fullName: fields.fullName.trim(), title: fields.title.trim(), whatsapp: fields.whatsapp.trim() }, "Profile saved.");
-            onClose();
+            save({ intent: "profile", fullName: fields.fullName.trim(), title: fields.title.trim(), whatsapp: fields.whatsapp.trim() }, "Profile saved.", onClose);
           }}
         >
           Save

@@ -458,7 +458,8 @@ export type Scorecard = {
 
 // ---- Profile ----
 
-export type Profile = { fullName: string; title: string; email: string; whatsapp: string; admin: boolean };
+/** `admin` is the demo's; live shows `roles`, the team roles set in the database. */
+export type Profile = { fullName: string; title: string; email: string; whatsapp: string; admin?: boolean; roles?: string };
 
 export const CONNECTION_STATUSES = ["Connected", "Needs attention", "Not connected"] as const;
 export type ConnectionStatus = (typeof CONNECTION_STATUSES)[number];
