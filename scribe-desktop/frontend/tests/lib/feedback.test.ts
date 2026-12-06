@@ -56,29 +56,15 @@ describe("canSubmitFeedback", () => {
   });
 });
 
-describe("isFeedbackConfigured", () => {
-  test("false when server_url is empty", async () => {
-    const { isFeedbackConfigured } = await import("../../src/lib/feedback");
-    expect(isFeedbackConfigured({ server_url: "", api_key: "key" })).toBe(false);
+describe("describeError", () => {
+  test("asks to sign in when the server needs a session", async () => {
+    const { describeError } = await import("../../src/lib/feedback");
+    expect(describeError("sign_in_required")).toBe("Sign in to continue.");
   });
 
-  test("false when server_url is whitespace", async () => {
-    const { isFeedbackConfigured } = await import("../../src/lib/feedback");
-    expect(isFeedbackConfigured({ server_url: "   ", api_key: "key" })).toBe(false);
-  });
-
-  test("false when api_key is empty", async () => {
-    const { isFeedbackConfigured } = await import("../../src/lib/feedback");
-    expect(
-      isFeedbackConfigured({ server_url: "https://scribe.example.com", api_key: "" }),
-    ).toBe(false);
-  });
-
-  test("true when both are present", async () => {
-    const { isFeedbackConfigured } = await import("../../src/lib/feedback");
-    expect(
-      isFeedbackConfigured({ server_url: "https://scribe.example.com", api_key: "key" }),
-    ).toBe(true);
+  test("passes any other message through", async () => {
+    const { describeError } = await import("../../src/lib/feedback");
+    expect(describeError(new Error("Server returned 500."))).toBe("Server returned 500.");
   });
 });
 

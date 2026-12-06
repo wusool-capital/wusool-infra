@@ -1,7 +1,7 @@
 //! Sends user feedback to the Scribe backend's `POST /desktop/feedback`
 //! route, which relays it by email via SES -- this app has no email
-//! credential of its own. Reuses push_config.json's
-//! server_url/api_key/install_id: feedback has no separate destination.
+//! credential of its own. Goes to this build's Scribe server with the
+//! person's session, and push_config.json's install_id.
 //! The webview's CSP pins connect-src to localhost, so this call must
 //! originate here in Rust.
 
@@ -60,13 +60,10 @@ pub async fn submit_feedback<R: Runtime>(
 ) -> Result<(), String> {
     validate(&category, &message, &contact)?;
 
-    let config = load_push_config(&app);
-    if config.server_url.trim().is_empty() || config.api_key.trim().is_empty() {
-        return Err(
-            "Feedback needs a configured server. Set the Push destination in Settings first."
-                .to_string(),
-        );
+    if !crate::auth::has_session() {
+        return Err(crate::auth::SIGN_IN_REQUIRED.to_string());
     }
+    let config = load_push_config(&app);
 
     let body = FeedbackRequest {
         install_id: config.install_id,
@@ -77,32 +74,28 @@ pub async fn submit_feedback<R: Runtime>(
         platform: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
     };
 
-    let url = format!(
-        "{}/desktop/feedback",
-        config.server_url.trim_end_matches('/')
-    );
+    let url = format!("{}/desktop/feedback", crate::channel::server_url());
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
 
-    let response = client
-        .post(&url)
-        .header("Authorization", format!("Bearer {}", config.api_key))
+    let response = crate::auth::with_session(client.post(&url))
         .json(&body)
         .send()
         .await
         .map_err(|e| {
             // reqwest's chain ("dns error: nodename nor servname...") is
-            // noise in a toast -- keep it in the log, same as
-            // verify_push_config (push/mod.rs).
+            // noise in a toast -- keep it in the log.
             warn!("submit_feedback: request to {} failed: {}", url, e);
             "Could not reach the server. Check your connection and try again.".to_string()
         })?;
 
     let status = response.status();
     if status == reqwest::StatusCode::UNAUTHORIZED {
-        return Err("API key was rejected by the server.".to_string());
+        let body = response.text().await.unwrap_or_default();
+        crate::auth::handle_sign_in_required(&app, status, &body);
+        return Err(crate::auth::SIGN_IN_REQUIRED.to_string());
     }
     if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
         return Err("Too many feedback submissions -- please try again later.".to_string());

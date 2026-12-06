@@ -37,8 +37,13 @@ export function canSubmitFeedback(form: {
   return true;
 }
 
-export function isFeedbackConfigured(config: { server_url: string; api_key: string }): boolean {
-  return config.server_url.trim().length > 0 && config.api_key.trim().length > 0;
+/** What Rust returns when nobody is signed in (auth::SIGN_IN_REQUIRED). */
+export const SIGN_IN_REQUIRED = 'sign_in_required';
+
+/** A desktop command's error, worded for a toast. */
+export function describeError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message === SIGN_IN_REQUIRED ? 'Sign in to continue.' : message;
 }
 
 export async function submitFeedback(args: {

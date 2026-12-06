@@ -182,6 +182,7 @@ def _with_extra_emails(monkeypatch: pytest.MonkeyPatch, emails: str) -> None:
         google_oauth_client_id=_CLIENT,
         google_oauth_client_secret=SecretStr("secret"),
         engine_sign_in_extra_emails=emails,
+        app_env="development",
     )
     monkeypatch.setattr(google_identity, "get_google_sign_in_settings", lambda: settings)
 

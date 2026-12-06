@@ -21,13 +21,12 @@ WusoolScribe runs on Apple-silicon Macs (M1 or later).
    ```
 
    macOS blocks apps downloaded outside the App Store until this is run.
-4. Open WusoolScribe and allow microphone and screen-recording access when
-   asked.
-5. Go to **Settings → Scribe Push**, enter the server URL and API key your
-   Wusool administrator gave you, then click **Save**.
+4. Open WusoolScribe, click **Continue with Google** and sign in with your
+   Wusool Google account in the browser that opens.
+5. Allow microphone and screen-recording access when asked.
 
-**Expected result:** Settings shows "Connection successful", and the first
-launch downloads a local transcription model. Scribe also starts in the menu
+**Expected result:** Scribe opens on its home screen and downloads a local
+transcription model. There is nothing to set up in Settings. Scribe also starts in the menu
 bar each time you log in; turn this off with **Settings → Recordings → Open
 at Login**.
 
@@ -123,7 +122,7 @@ material.
 ## Send feedback
 
 Click the bug icon at the top of the sidebar, choose a category, and describe
-what happened. The form needs **Scribe Push** set up first. If you gave your
+what happened. If you gave your
 name under **Speakers** in Settings, it's already filled in; change or clear it
 as you like.
 

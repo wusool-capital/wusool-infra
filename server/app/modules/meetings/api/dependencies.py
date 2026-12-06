@@ -21,6 +21,7 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.meetings.api.auth import DesktopCallerDep
 from app.modules.meetings.application.corrections import CorrectionService
 from app.modules.meetings.application.ports.upcoming_meetings import UpcomingMeetingsSourcePort
 from app.modules.meetings.application.service import MeetingsService
@@ -98,8 +99,8 @@ UpcomingMeetingsSourceDep = Annotated[
 ]
 
 
-def get_calendar_mailbox() -> str | None:
-    return resolve_calendar_mailbox()
+def get_calendar_mailbox(caller: DesktopCallerDep) -> str | None:
+    return resolve_calendar_mailbox(caller.email)
 
 
 CalendarMailboxDep = Annotated[str | None, Depends(get_calendar_mailbox)]

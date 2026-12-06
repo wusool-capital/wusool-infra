@@ -1,5 +1,6 @@
 """Typed application configuration, loaded from environment variables / .env."""
 
+from datetime import date
 from functools import lru_cache
 
 from pydantic import Field, field_validator
@@ -19,13 +20,10 @@ class Settings(SecretsManagerSettings):
 
     database_url: str
 
-    # Desktop app authenticates its transcript pushes with this shared key —
-    # required, so a misconfigured deploy fails fast rather than accepting
-    # unauthenticated writes. min_length=1 closes a real bypass: a bare
-    # `str` accepts DESKTOP_API_KEY="" (set-but-empty, e.g. a blank
-    # Secrets Manager value), and `hmac.compare_digest("", "")` is True —
-    # an empty Authorization: Bearer  header would then authenticate.
-    desktop_api_key: str = Field(..., min_length=1)
+    # The shared key older Scribe versions send. min_length stops "" from authenticating.
+    desktop_api_key: str | None = Field(default=None, min_length=1)
+    # Last day the shared key is accepted; unset means only Scribe sessions work.
+    desktop_api_key_accepted_until: date | None = None
 
     # Email delivery for POST /desktop/feedback only, via SES. Both optional
     # on purpose: this module's real job (ingest/summarize) must not fail
@@ -56,6 +54,12 @@ class Settings(SecretsManagerSettings):
     summary_max_tokens_per_chunk: int = 8000
     max_concurrent_summaries: int = 1
     max_transcript_chars: int = 1_500_000
+
+    @field_validator("desktop_api_key", "desktop_api_key_accepted_until", mode="before")
+    @classmethod
+    def _blank_is_unset(cls, value: str | date | None) -> str | date | None:
+        # A copied .env.example leaves these blank; blank means "no key accepted".
+        return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("database_url")
     @classmethod

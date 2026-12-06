@@ -9,13 +9,27 @@ The home screen shows **Coming up**, your next meetings grouped by day, and
 **Recent notes**, the meetings you recorded most recently. Click a note to open
 it.
 
-Coming up needs your Google calendar. Google sign-in isn't available yet, so
-for now this section shows **Connect Google Calendar**, and
-**Settings → Calendar** shows your account as not connected. Scribe reads
-meetings from the server set under **Settings → Scribe Push**; the test
-server returns sample meetings, so Scribe can be tried before sign-in.
+Coming up shows your own meetings, read with the Google account you signed in
+with when Scribe first opened.
 
-Once your calendar is connected:
+## Sign in with Google
+
+1. Scribe asks you to sign in the first time it opens, and again after you
+   sign out. Click **Continue with Google**.
+2. Your browser opens; choose your Wusool Google account.
+3. When the browser says you're signed in, close the tab and go back to
+   Scribe.
+
+**Expected result:** **Settings → Calendar** shows your name and email.
+Scribe keeps you signed in for 30 days and renews this while you use it, so
+you normally sign in only once. To sign out, click **Sign out** under
+**Settings → Calendar**.
+
+Only Wusool members can sign in. Another Google account gets "This Google
+account isn't a Wusool member." The WusoolScribe Dev app reads the test
+server, which returns sample meetings.
+
+Once you're signed in and your calendar is connected:
 
 - The meeting that is on now, or next today, sits at the top with **Join
   meeting** and **Start notes**.

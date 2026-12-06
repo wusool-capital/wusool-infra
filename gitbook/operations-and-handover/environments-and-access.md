@@ -38,7 +38,9 @@ Give each operator the minimum role for the task.
 
 There is no Apple Developer account: Scribe is ad-hoc signed. Releasing Scribe
 needs the Tauri update-signing key, held as GitHub secrets in the
-`scribe-release` environment. Deploys need no stored AWS secrets; GitHub
+`scribe-release` environment. Each release channel bakes in its own server.
+The WusoolScribe Dev app talks to dev and WusoolScribe to production, so users
+never enter a server address or key. Deploys need no stored AWS secrets; GitHub
 signs in through OIDC.
 
 SES sender identities and whether the account is out of the SES sandbox are

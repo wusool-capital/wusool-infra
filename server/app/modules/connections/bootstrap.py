@@ -13,8 +13,17 @@ from app.modules.connections.persistence.database import get_sessionmaker
 from app.modules.connections.providers.google_oauth import GoogleOAuth
 from app.modules.connections.providers.identity_users import IdentityUsers
 from app.modules.connections.providers.secrets_vault import SecretsManagerVault
-from app.modules.google_workspace import CALENDAR_READONLY, GMAIL_READONLY, UserTokenSource
+from app.modules.google_workspace import (
+    CALENDAR_EVENTS,
+    CALENDAR_READONLY,
+    GMAIL_READONLY,
+    UserTokenSource,
+)
 from app.modules.identity import identity_service
+
+# Reading is required; calendar write is asked for but optional, so read-only grants keep working.
+GOOGLE_REQUIRED_SCOPES = frozenset({GMAIL_READONLY, CALENDAR_READONLY})
+GOOGLE_REQUESTED_SCOPES = (GMAIL_READONLY, CALENDAR_READONLY, CALENDAR_EVENTS)
 
 
 def connect_enabled() -> bool:
@@ -36,7 +45,7 @@ def connection_service() -> ConnectionService:
         PostgresConnectionStore(get_sessionmaker()),
         _vault(),
         GoogleOAuth(),
-        frozenset({GMAIL_READONLY, CALENDAR_READONLY}),
+        GOOGLE_REQUIRED_SCOPES,
     )
 
 

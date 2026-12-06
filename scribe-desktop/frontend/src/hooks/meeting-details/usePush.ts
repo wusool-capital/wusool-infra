@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke as invokeTauri } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
+import { describeError } from '@/lib/feedback';
 import { CompanySelection, CREATE_NEW_VALUE } from '@/components/MeetingDetails/CompanyAutocomplete';
 
 export type PushState = 'idle' | 'pushing' | 'pushed' | 'error';
@@ -90,7 +91,7 @@ export function usePush(meetingId: string) {
       setPushState('pushed');
       toast.success('Pushed to Scribe -- summary will appear here once ready.');
     } catch (err) {
-      const message = typeof err === 'string' ? err : 'Failed to push meeting';
+      const message = typeof err === 'string' ? describeError(err) : 'Failed to push meeting';
       console.error('Failed to push meeting:', err);
       setError(message);
       setPushState('error');

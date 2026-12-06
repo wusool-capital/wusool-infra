@@ -22,10 +22,13 @@ from app.modules.auth import (
 )
 from app.modules.connections.api.schemas import GoogleConnectionView
 from app.modules.connections.application.service import ConnectionService
-from app.modules.connections.bootstrap import connect_enabled, connection_service
+from app.modules.connections.bootstrap import (
+    GOOGLE_REQUESTED_SCOPES,
+    connect_enabled,
+    connection_service,
+)
 from app.modules.connections.domain.connection import Connection, RefusalReason
 from app.modules.connections.domain.errors import ConnectRefused
-from app.modules.google_workspace import CALENDAR_READONLY, GMAIL_READONLY
 from app.modules.identity import CurrentUser, IdentityService, identity_service
 from app.modules.utilities.api.problems import ProblemDetail, problem
 
@@ -118,7 +121,7 @@ async def start_google_connect(user: CurrentUser, identity: Identity) -> Respons
             state=state,
             nonce=nonce,
             redirect_uri=_callback_url(base),
-            scopes=(GMAIL_READONLY, CALENDAR_READONLY),
+            scopes=GOOGLE_REQUESTED_SCOPES,
         )
     )
     response.set_cookie(

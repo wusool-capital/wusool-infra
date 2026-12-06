@@ -4,13 +4,13 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends
 
-from app.modules.meetings.api.auth import require_desktop_api_key
+from app.modules.meetings.api.auth import require_desktop_caller
 from app.modules.meetings.api.dependencies import CalendarMailboxDep, UpcomingMeetingsSourceDep
 from app.modules.meetings.api.schemas import DesktopUpcomingMeetingsResponse, to_upcoming_meeting
 from app.modules.meetings.application.upcoming_meetings import list_upcoming_meetings
 
 router = APIRouter(
-    prefix="/desktop", tags=["desktop"], dependencies=[Depends(require_desktop_api_key)]
+    prefix="/desktop", tags=["desktop"], dependencies=[Depends(require_desktop_caller)]
 )
 
 
@@ -18,7 +18,8 @@ router = APIRouter(
 async def list_upcoming(
     source: UpcomingMeetingsSourceDep, mailbox: CalendarMailboxDep
 ) -> DesktopUpcomingMeetingsResponse:
-    if source is None or mailbox is None:
+    # Without a person (an older Scribe on the shared key) production has no calendar to read.
+    if mailbox is None or source is None:
         return DesktopUpcomingMeetingsResponse(connected=False, meetings=[])
     meetings = await list_upcoming_meetings(source, mailbox, datetime.now(UTC))
     return DesktopUpcomingMeetingsResponse(

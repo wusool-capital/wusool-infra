@@ -16,3 +16,12 @@ its session cookie, the MCP its OAuth tokens.
 
 Settings (`config.py`): `SLACK_BOT_TOKEN`, `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`.
 The bot needs `users:read` for the member check.
+
+Scribe desktop sessions (`session.py`): `issue_scribe_session` and
+`read_scribe_session` sign 30-day tokens with audience `scribe`, and
+`issue_login_code` and `read_login_code` sign the 60-second code handed to
+Scribe's loopback. All are signed with `ENGINE_SESSION_SECRET`. A login code works once:
+the process remembers redeemed codes until they expire.
+`ENGINE_SIGN_IN_EXTRA_EMAILS` admits extra verified addresses outside the Workspace
+domain at Engine and Scribe sign-in. It's ignored when `APP_ENV=production`, and
+`APP_ENV` defaults to production.

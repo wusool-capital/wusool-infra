@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { listen } from '@tauri-apps/api/event';
 import { getUpcomingMeetings } from '@/services/calendarService';
+import { AUTH_CHANGED_EVENT } from '@/hooks/useAuth';
 import type { UpcomingMeetingsResult } from '@/types/calendar';
 
 const REFRESH_MS = 60_000;
@@ -41,7 +43,10 @@ export function useUpcomingMeetings(): {
     const clockTimer = window.setInterval(() => setNow(new Date()), CLOCK_TICK_MS);
     const onFocus = () => void refresh();
     window.addEventListener('focus', onFocus);
+    // Signing in or out changes whose meetings these are.
+    const unlistenAuth = listen(AUTH_CHANGED_EVENT, () => void refresh());
     return () => {
+      unlistenAuth.then((fn) => fn());
       window.clearInterval(refreshTimer);
       window.clearInterval(clockTimer);
       window.removeEventListener('focus', onFocus);

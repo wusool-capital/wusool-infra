@@ -3,12 +3,15 @@ import Image from "next/image";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog";
 import { VisuallyHidden } from "./ui/visually-hidden";
 import { About } from "./About";
+import { useAppChannel } from "@/hooks/useAppChannel";
 
 interface LogoProps {
     isCollapsed: boolean;
 }
 
 const Logo = React.forwardRef<HTMLButtonElement, LogoProps>(({ isCollapsed }, ref) => {
+  // The dev build says so, so nobody mistakes it for the real Scribe.
+  const appChannel = useAppChannel();
   return (
     <Dialog aria-describedby={undefined}>
       {isCollapsed ? (
@@ -24,6 +27,9 @@ const Logo = React.forwardRef<HTMLButtonElement, LogoProps>(({ isCollapsed }, re
             <span className="text-base font-semibold tracking-tight text-foreground">
               Wusool<span className="font-normal text-muted-foreground">Scribe</span>
             </span>
+            {appChannel?.channel === 'dev' && (
+              <span className="rounded-[5px] bg-warning/15 px-1.5 py-0.5 text-[11px] font-medium text-warning">Dev</span>
+            )}
           </button>
         </DialogTrigger>
       )}

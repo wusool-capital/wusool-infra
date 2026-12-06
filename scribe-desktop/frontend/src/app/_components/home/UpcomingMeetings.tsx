@@ -33,15 +33,30 @@ export function UpcomingMeetings({ state, meetings, now, onRetry, onOpen, onJoin
     );
   }
 
+  if (state.status === 'sign_in_required') {
+    return (
+      <EmptyPanel
+        icon={<CalendarDays className="size-5" aria-hidden />}
+        title="Sign in to see your meetings"
+        body="Sign in with your Google account to see today's and upcoming meetings, and join them from Scribe."
+        action={
+          <Button asChild size="sm">
+            <Link href="/sign-in">Sign in with Google</Link>
+          </Button>
+        }
+      />
+    );
+  }
+
   if (state.status === 'not_connected') {
     return (
       <EmptyPanel
         icon={<CalendarDays className="size-5" aria-hidden />}
-        title="See your meetings here"
-        body="Connect your Google account to see today's and upcoming meetings, and join them from Scribe."
+        title="Your calendar isn't connected"
+        body="Scribe can't read a calendar for you yet. Check your account under Calendar settings."
         action={
-          <Button asChild size="sm">
-            <Link href="/sign-in">Connect Google Calendar</Link>
+          <Button asChild size="sm" variant="outline">
+            <Link href="/settings?tab=calendar">Calendar settings</Link>
           </Button>
         }
       />

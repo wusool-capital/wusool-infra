@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 import app.modules.meetings.bootstrap as bootstrap
+from app.modules.identity import SignedInUser, optional_scribe_user
 from app.modules.meetings.api.calendar import router as calendar_router
 from app.modules.meetings.application.upcoming_meetings import list_upcoming_meetings
 from app.modules.meetings.domain.upcoming_meeting import UpcomingMeeting
@@ -72,11 +73,17 @@ async def test_listing_drops_ended_meetings_and_sorts_by_start() -> None:
     assert [m.id for m in meetings] == ["live", "later"]
 
 
-def _client(monkeypatch: pytest.MonkeyPatch, app_env: str) -> AsyncClient:
+_PERSON = SignedInUser(id="member-1", name="Jules", email="jules@wusoolcapital.com")
+
+
+def _client(
+    monkeypatch: pytest.MonkeyPatch, app_env: str, user: SignedInUser | None = None
+) -> AsyncClient:
     monkeypatch.setattr(bootstrap, "get_settings", lambda: SimpleNamespace(app_env=app_env))
     app = FastAPI()
     register_exception_handlers(app)
     app.include_router(calendar_router)
+    app.dependency_overrides[optional_scribe_user] = lambda: user
     return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
 
 
@@ -106,7 +113,9 @@ async def test_development_returns_the_seed(monkeypatch: pytest.MonkeyPatch) -> 
     assert starts == sorted(starts)
 
 
-async def test_production_is_not_connected(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_production_older_scribe_on_the_key_is_not_connected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     async with _client(monkeypatch, "production") as client:
         response = await client.get(
             "/desktop/calendar/upcoming", headers={"Authorization": f"Bearer {_KEY}"}
@@ -115,7 +124,30 @@ async def test_production_is_not_connected(monkeypatch: pytest.MonkeyPatch) -> N
     assert response.json() == {"connected": False, "meetings": []}
 
 
-async def test_requires_the_desktop_key(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_production_signed_in_is_not_connected_yet(monkeypatch: pytest.MonkeyPatch) -> None:
+    async with _client(monkeypatch, "production", _PERSON) as client:
+        response = await client.get(
+            "/desktop/calendar/upcoming", headers={"Authorization": f"Bearer {_KEY}"}
+        )
+    assert response.status_code == 200
+    assert response.json() == {"connected": False, "meetings": []}
+
+
+async def test_signed_in_person_is_whose_calendar_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    async with _client(monkeypatch, "development", _PERSON) as client:
+        response = await client.get(
+            "/desktop/calendar/upcoming", headers={"Authorization": f"Bearer {_KEY}"}
+        )
+    selves = [
+        attendee["email"]
+        for meeting in response.json()["meetings"]
+        for attendee in meeting["attendees"]
+        if attendee["is_self"]
+    ]
+    assert set(selves) == {_PERSON.email}
+
+
+async def test_requires_a_session_or_the_desktop_key(monkeypatch: pytest.MonkeyPatch) -> None:
     async with _client(monkeypatch, "development") as client:
         missing = await client.get("/desktop/calendar/upcoming")
         wrong = await client.get(

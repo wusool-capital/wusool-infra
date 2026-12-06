@@ -111,10 +111,14 @@ The Engine has its own steps, including the first release of the live Engine. Se
 
 1. Bump the version in `tauri.conf.json`, `package.json`, and `Cargo.toml`
    (with `Cargo.lock`) in a pull request. The workflow checks they agree.
-2. Run the `scribe-release` workflow, choosing the `stable` channel. The app
-   only reads stable, so a beta release reaches nobody.
+2. Run the `scribe-release` workflow: `dev` releases the separate
+   **WusoolScribe Dev** app (dev server), `stable` releases **WusoolScribe**
+   (production).
 3. The workflow builds for Apple silicon, signs the update, uploads it and
    `latest.json`, and invalidates CloudFront.
+
+From 0.9.0, Scribe sends the person's session. The server accepts the old
+desktop key until `DESKTOP_API_KEY_ACCEPTED_UNTIL`; release 0.9.0 before then.
 
 **Roll back** by restoring the previous version of `latest.json` in the update
 bucket, which keeps old versions for 90 days, then invalidating CloudFront.

@@ -1,7 +1,6 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { TranscriptModelProps, TranscriptSettings } from "./TranscriptSettings"
 import { RecordingSettings, RecordingPreferences } from "./RecordingSettings"
-import { PushDestinationSettings } from "./PushDestinationSettings"
 import { About } from "./About";
 
 interface SettingTabsProps {
@@ -29,7 +28,6 @@ export function SettingTabs({
   <TabsList>
     <TabsTrigger value="transcriptSettings">Transcript</TabsTrigger>
     <TabsTrigger value="recordingSettings">Preferences</TabsTrigger>
-    <TabsTrigger value="pushSettings">Scribe Push</TabsTrigger>
     <TabsTrigger value="about">About</TabsTrigger>
   </TabsList>
 <TabsContent value="transcriptSettings">
@@ -41,9 +39,6 @@ export function SettingTabs({
   </TabsContent>
   <TabsContent value="recordingSettings">
     <RecordingSettings />
-  </TabsContent>
-  <TabsContent value="pushSettings">
-    <PushDestinationSettings />
   </TabsContent>
   <TabsContent value="about">
     <About />

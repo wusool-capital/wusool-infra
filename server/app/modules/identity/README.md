@@ -35,6 +35,29 @@ Sign-in matches an email to its other team-domain address (`ENGINE_EMAIL_DOMAINS
   `utilities/api/problems.py`. `install_identity_problem_handlers` adds
   `stale_version` (412) and `profile_unavailable` (409).
 
+## Scribe desktop sign-in (`/desktop/auth`)
+
+Scribe opens the browser at `start`, listens on a loopback port, and trades
+the one-time code for a session (RFC 8252 loopback redirect with PKCE).
+`api/desktop_sign_in.py` holds the routes:
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /desktop/auth/google/start?port=&state=&code_challenge=` | Browser only. Sets a signed 10-minute `scribe_signin` cookie and sends the person to Google. |
+| `GET /desktop/auth/google/callback` | Browser only. Checks Google's ID token and membership. Redirects to `http://127.0.0.1:{port}/callback` with a 60-second `code`, or `error=not_member\|google_failed\|expired`, plus the app's `state`. It never redirects to any other host. |
+| `POST /desktop/auth/token` | `{code, code_verifier}` returns `{session, expires_at, user: {name, email}}`. 400 `invalid_code` on a bad code or PKCE mismatch. |
+| `POST /desktop/auth/refresh` | `X-Scribe-Session` returns the same shape, with a new 30-day session once the current one is past half its life. |
+| `GET /desktop/auth/me` | `X-Scribe-Session` returns `{name, email}`. |
+
+The session is an HS256 token with audience `scribe`, signed with
+`ENGINE_SESSION_SECRET` and valid for `SCRIBE_SESSION_DAYS`. Separate
+audiences stop an Engine cookie, a Scribe session or a login code from
+standing in for another. `optional_scribe_user` and `require_scribe_user`
+(exported as `OptionalScribeUser` and `ScribeUser`) re-check membership on
+every request. A missing, bad or revoked session gets 401
+`{"detail": {"code": "sign_in_required"}}`. Outside of production, addresses in
+`ENGINE_SIGN_IN_EXTRA_EMAILS` may sign in to Scribe even without a Wusool member row.
+
 ## Permissions
 
 `require(Permission.X)` checks the caller's permission codes:
@@ -67,7 +90,8 @@ The crm role `POST` routes use this. See the crm README.
 
 ## Settings
 
-`IDENTITY_ENFORCE_PERMISSIONS`, listed in `server/.env.example`.
+`IDENTITY_ENFORCE_PERMISSIONS`, listed in `server/.env.example`. Scribe sign-in reads
+`SCRIBE_SESSION_DAYS`, `SCRIBE_PUBLIC_URL` and `ENGINE_SIGN_IN_EXTRA_EMAILS` through `auth`.
 
 ## Layout
 

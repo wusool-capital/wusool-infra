@@ -226,7 +226,7 @@ async def send_feedback_email(
             )
 
 
-# Whose calendar the dev seed answers for until Google sign-in (AZM-213) names the person.
+# Lets development show the seed to a signed-out Scribe, so it can be tried without an account.
 DEV_CALENDAR_MAILBOX = "you@example.com"
 
 
@@ -239,6 +239,8 @@ def build_upcoming_meetings_source() -> UpcomingMeetingsSourcePort | None:
     return SeedUpcomingMeetings() if _is_development() else None
 
 
-def resolve_calendar_mailbox() -> str | None:
-    """Google sign-in (AZM-213) replaces this with the signed-in person's address."""
+def resolve_calendar_mailbox(signed_in_email: str | None) -> str | None:
+    """The signed-in person's address; signed out, only development has one."""
+    if signed_in_email is not None:
+        return signed_in_email
     return DEV_CALENDAR_MAILBOX if _is_development() else None

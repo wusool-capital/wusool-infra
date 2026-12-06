@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 import { Send } from 'lucide-react';
@@ -11,7 +10,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import {
   Select,
@@ -20,29 +18,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { canSubmitFeedback, FEEDBACK_CATEGORIES, isFeedbackConfigured, MAX_FEEDBACK_CHARS, submitFeedback } from '@/lib/feedback';
-
-interface PushConfig {
-  server_url: string;
-  api_key: string;
-  install_id: string;
-}
+import { canSubmitFeedback, describeError, FEEDBACK_CATEGORIES, MAX_FEEDBACK_CHARS, submitFeedback } from '@/lib/feedback';
 
 interface FeedbackDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-/**
- * Sends feedback through the Scribe server (see `submit_feedback`,
- * `src-tauri/src/feedback/mod.rs`) -- the same destination the Push
- * settings configure, so an unconfigured server_url/api_key blocks
- * feedback the same way it blocks a push.
- */
+/** Sends feedback through this build's Scribe server (`submit_feedback`, src-tauri/src/feedback/mod.rs). */
 export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
-  const router = useRouter();
-  const [checkingConfig, setCheckingConfig] = useState(true);
-  const [configured, setConfigured] = useState(false);
   const [category, setCategory] = useState('');
   const [message, setMessage] = useState('');
   const [contact, setContact] = useState('');
@@ -50,21 +34,8 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
 
   useEffect(() => {
     if (!open) return;
-    // Guards against a rapid close-then-reopen: if this effect's own check
-    // is superseded before it resolves, its result must not overwrite
-    // whatever the newer (or current) check already set.
+    // Guards against a rapid close-then-reopen overwriting a newer value.
     let cancelled = false;
-    setCheckingConfig(true);
-    invoke<PushConfig>('get_push_config')
-      .then((config) => {
-        if (!cancelled) setConfigured(isFeedbackConfigured(config));
-      })
-      .catch(() => {
-        if (!cancelled) setConfigured(false);
-      })
-      .finally(() => {
-        if (!cancelled) setCheckingConfig(false);
-      });
     // Reuse the name given for speaker labels so people needn't type it again.
     invoke<string | null>('get_self_speaker_name')
       .then((name) => {
@@ -91,16 +62,11 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
       onOpenChange(false);
     } catch (error) {
       toast.error('Could not send feedback', {
-        description: error instanceof Error ? error.message : String(error),
+        description: describeError(error),
       });
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const goToSettings = () => {
-    onOpenChange(false);
-    router.push('/settings');
   };
 
   return (
@@ -117,32 +83,6 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
       >
         <DialogTitle>Send feedback</DialogTitle>
 
-        {checkingConfig ? (
-          // Matches the real form's rough footprint (category + message +
-          // contact + footer) so this dialog doesn't visibly grow the
-          // instant the config check resolves -- Radix centers on the
-          // content's own height, so a short "Checking…" line here would
-          // otherwise make the dialog open small and then jump/expand to
-          // its full centered size a moment later.
-          <div className="space-y-4 py-2">
-            <Skeleton className="h-9 w-full" />
-            <Skeleton className="h-[124px] w-full" />
-            <Skeleton className="h-9 w-full" />
-            <div className="flex justify-end pt-2">
-              <Skeleton className="h-8 w-32" />
-            </div>
-          </div>
-        ) : !configured ? (
-          <div className="py-4 space-y-4">
-            <p className="text-sm text-muted-foreground">
-              Feedback is sent through your Scribe server. Add a Push destination in Settings to
-              enable it.
-            </p>
-            <Button onClick={goToSettings} size="sm">
-              Open Settings
-            </Button>
-          </div>
-        ) : (
           <>
             <div className="space-y-4 py-2">
               <div>
@@ -216,7 +156,6 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
               </Button>
             </DialogFooter>
           </>
-        )}
       </DialogContent>
     </Dialog>
   );

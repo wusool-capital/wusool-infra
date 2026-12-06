@@ -47,8 +47,20 @@ if (platform === 'linux' && feature === 'cuda') {
   env.CMAKE_POSITION_INDEPENDENT_CODE = 'ON';
 }
 
+// Local runs default to the dev channel; a prod build must say SCRIBE_CHANNEL=prod.
+env.SCRIBE_CHANNEL = env.SCRIBE_CHANNEL || 'dev';
+if (!['dev', 'prod'].includes(env.SCRIBE_CHANNEL)) {
+  console.error(`SCRIBE_CHANNEL must be dev or prod, not ${env.SCRIBE_CHANNEL}`);
+  process.exit(1);
+}
+console.log(`📦 Channel: ${env.SCRIBE_CHANNEL}`);
+
 // Build the tauri command
 let tauriCmd = `tauri ${command}`;
+if (env.SCRIBE_CHANNEL === 'dev') {
+  // The dev app has its own name, bundle ID, data folder and update feed.
+  tauriCmd += ' --config src-tauri/tauri.dev.conf.json';
+}
 if (feature && feature !== 'none') {
   tauriCmd += ` -- --features ${feature}`;
   console.log(`🚀 Running: tauri ${command} with features: ${feature}`);

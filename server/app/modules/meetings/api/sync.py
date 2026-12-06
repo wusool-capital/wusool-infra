@@ -5,12 +5,12 @@ body). `limit` bounds match Scribe's own `list_meetings_for_install`.
 
 from fastapi import APIRouter, Depends, Query
 
-from app.modules.meetings.api.auth import require_desktop_api_key
+from app.modules.meetings.api.auth import require_desktop_caller
 from app.modules.meetings.api.dependencies import MeetingsServiceDep
 from app.modules.meetings.api.schemas import DesktopMeetingSyncResponse, to_sync_item
 
 router = APIRouter(
-    prefix="/desktop", tags=["desktop"], dependencies=[Depends(require_desktop_api_key)]
+    prefix="/desktop", tags=["desktop"], dependencies=[Depends(require_desktop_caller)]
 )
 
 

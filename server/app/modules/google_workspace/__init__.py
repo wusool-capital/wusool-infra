@@ -23,7 +23,11 @@ from app.modules.google_workspace.application.ports.token_source import TokenSou
 from app.modules.google_workspace.config import GoogleWorkspaceSettings, get_settings
 from app.modules.google_workspace.domain.addresses import normalize_address, parse_address_list
 from app.modules.google_workspace.domain.model import Attendee, CalendarEvent, MailMessage
-from app.modules.google_workspace.domain.scopes import CALENDAR_READONLY, GMAIL_READONLY
+from app.modules.google_workspace.domain.scopes import (
+    CALENDAR_EVENTS,
+    CALENDAR_READONLY,
+    GMAIL_READONLY,
+)
 from app.modules.google_workspace.providers.google.auth import (
     DelegatedTokenSource,
     GoogleAuthError,
@@ -38,6 +42,7 @@ from app.modules.google_workspace.providers.google.user_auth import (
 )
 
 __all__ = [
+    "CALENDAR_EVENTS",
     "CALENDAR_READONLY",
     "GMAIL_READONLY",
     "Attendee",

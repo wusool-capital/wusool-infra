@@ -151,6 +151,7 @@ repository.
 ## Do Not
 
 - Do not widen the scopes beyond the two read-only ones.
+  People who connect their own Google account also grant calendar write (`calendar.events`) for Scribe. That grant is theirs, not this delegation's, so the delegation stays read-only.
 - Do not turn the loop on in development and production at once.
 - Do not store the key anywhere but Secrets Manager.
 - Do not add `tech@` or any non-primary alias to `INTERACTIONS_MAILBOXES`.

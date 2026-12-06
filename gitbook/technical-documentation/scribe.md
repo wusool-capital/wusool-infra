@@ -96,8 +96,10 @@ The summary format and proofread are described in
 
 ## Interfaces
 
-Every `/desktop/*` call needs the shared desktop API key as a bearer token,
-compared in constant time.
+Every `/desktop/*` call sends the Scribe session in `X-Scribe-Session`, checked
+against Wusool members on each request; sign-in routes need none. Older Scribe
+versions send the shared key as a bearer token, accepted until
+`DESKTOP_API_KEY_ACCEPTED_UNTIL`. A refusal is 401 `sign_in_required`.
 
 | Endpoint | Purpose |
 | --- | --- |
@@ -110,7 +112,10 @@ compared in constant time.
 | `PUT /desktop/meetings/{install_id}/{local_recording_id}/user-notes` | Replaces a pushed meeting's notes and rewrites the **Advisor notes** section of its note, Attio first; returns 204. A missing or deleted meeting returns 404. Doesn't rerun the summary. |
 | `POST /desktop/transcripts/corrections` | Sends transcript lines, with speaker names and optional `context` (title, names, the user's vocabulary), to Bedrock for spelling suggestions. Returns each fix with a category, plus `failed_segment_ids` for lines in batches that errored. Nothing is stored. |
 | `POST /desktop/feedback` | Records in-app feedback and emails the team. |
-| `GET /desktop/calendar/upcoming` | The person's meetings that haven't ended, soonest first, with call link, location, attendees and description. Nothing is stored. The dev server returns sample meetings; production returns `connected: false` until Google Calendar is connected. |
+| `GET /desktop/calendar/upcoming` | The signed-in person's meetings still to come, with call details. Nothing is stored. Dev returns sample meetings, even signed out. Production returns `connected: false` until Google Calendar is connected, or for the shared key. |
+| `POST /desktop/auth/token` | Trades the one-time code from Google sign-in, plus the PKCE verifier, for a 30-day Scribe session. |
+| `POST /desktop/auth/refresh` | Renews a Scribe session once it is past half its life. |
+| `GET /desktop/auth/me` | The person a Scribe session belongs to. |
 
 Internal Tauri commands aren't a public integration API.
 

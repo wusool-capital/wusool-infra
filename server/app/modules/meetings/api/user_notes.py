@@ -8,12 +8,12 @@ the registered `AppError` handler.
 
 from fastapi import APIRouter, Depends, Response, status
 
-from app.modules.meetings.api.auth import require_desktop_api_key
+from app.modules.meetings.api.auth import require_desktop_caller
 from app.modules.meetings.api.dependencies import MeetingsServiceDep
 from app.modules.meetings.api.schemas import DesktopMeetingUserNotesRequest
 
 router = APIRouter(
-    prefix="/desktop", tags=["desktop"], dependencies=[Depends(require_desktop_api_key)]
+    prefix="/desktop", tags=["desktop"], dependencies=[Depends(require_desktop_caller)]
 )
 
 

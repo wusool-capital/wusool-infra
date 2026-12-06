@@ -40,5 +40,6 @@ export type CalendarEvent = z.infer<typeof CalendarEventSchema>;
 export const UpcomingMeetingsResultSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('connected'), meetings: z.array(CalendarEventSchema) }),
   z.object({ status: z.literal('not_connected') }),
+  z.object({ status: z.literal('sign_in_required') }),
 ]);
 export type UpcomingMeetingsResult = z.infer<typeof UpcomingMeetingsResultSchema>;

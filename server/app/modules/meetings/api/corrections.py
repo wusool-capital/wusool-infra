@@ -5,7 +5,7 @@ rejects each suggestion client-side.
 
 from fastapi import APIRouter, Depends
 
-from app.modules.meetings.api.auth import require_desktop_api_key
+from app.modules.meetings.api.auth import require_desktop_caller
 from app.modules.meetings.api.dependencies import CorrectionServiceDep
 from app.modules.meetings.api.schemas import (
     CorrectionSuggestionSchema,
@@ -15,7 +15,7 @@ from app.modules.meetings.api.schemas import (
 from app.modules.meetings.domain.corrections import CorrectionContext, TranscriptSegment
 
 router = APIRouter(
-    prefix="/desktop", tags=["desktop"], dependencies=[Depends(require_desktop_api_key)]
+    prefix="/desktop", tags=["desktop"], dependencies=[Depends(require_desktop_caller)]
 )
 
 

@@ -22,6 +22,18 @@ class IdentityService:
     async def sign_in(self, email: str) -> SignedInUser | None:
         return await self._users.member_by_email(email)
 
+    async def desktop_sign_in(
+        self, email: str, dev_allowlist: frozenset[str]
+    ) -> SignedInUser | None:
+        """A member, or in development an allowlisted address with no member row."""
+        member = await self.sign_in(email)
+        if member is not None:
+            return member
+        address = email.lower()
+        if address not in dev_allowlist:
+            return None
+        return SignedInUser(id=f"dev:{address}", name=address.split("@")[0], email=address)
+
     async def access_for(self, user: SignedInUser) -> Access:
         profile = await self._profiles.find(user)
         if profile is None:

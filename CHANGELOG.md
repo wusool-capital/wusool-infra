@@ -12,9 +12,15 @@ for current production evidence and open handover items.
 
 ### Added
 
+- Scribe 0.9.0 comes as two apps. WusoolScribe talks to production and WusoolScribe Dev to dev. Each has its server baked in, and its own bundle ID, data folder, Keychain session and update feed (`scribe/stable/`, `scribe/dev/`). The `scribe-release` workflow's channel choice is now `stable` or `dev`.
+- Scribe sign-in with Google, on the server. Scribe opens the browser and Google checks the account. Scribe then gets a 30-day session that renews while it's used, so people sign in about once a month. Only active Wusool members can sign in, checked on every request. `GET /desktop/calendar/upcoming` now reads the signed-in person's calendar. Production asks Scribe to sign in first. The dev server still returns sample meetings to a signed-out Scribe. Before it works, `SCRIBE_PUBLIC_URL` must be set and its `/desktop/auth/google/callback` registered with Google.
 - `ENGINE_SIGN_IN_EXTRA_EMAILS` admits listed outside addresses at Engine sign-in, for dev testers. Each still needs an active user row. Empty on prod, so prod is unchanged.
 - The Engine ignores `ENGINE_SIGN_IN_EXTRA_EMAILS` in production, so a copied dev secret cannot admit outside addresses. The database URL fix now also covers `postgres://` and sync driver URLs.
 - The prod Toolkit role may now store people's Google refresh tokens in Secrets Manager (`google_tokens_enabled`, AZM-187). Connect stays off on prod until `GOOGLE_CONNECT_ENABLED` is set.
+
+### Changed
+
+- Scribe signs in with Google at first launch and sends the person's session on every desktop call, instead of the shared desktop key. **Settings → Scribe Push** is gone. The server accepts the old key from older Scribe versions for 30 days after the release, then refuses it.
 
 ### Fixed
 
