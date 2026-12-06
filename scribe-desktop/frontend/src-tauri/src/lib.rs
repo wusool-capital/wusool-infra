@@ -52,6 +52,7 @@ pub mod parakeet_engine;
 pub mod push;
 pub mod state;
 pub mod summary;
+pub mod auth;
 pub mod calendar;
 pub mod tray;
 pub mod tray_panel;
@@ -454,6 +455,7 @@ pub fn run() {
             }
 
             autostart::apply_default(_app.handle());
+            auth::spawn_refresh_loop(_app.handle().clone());
 
             // Initialize notification system with proper defaults
             log::info!("Initializing notification system...");
@@ -580,6 +582,10 @@ pub fn run() {
             autostart::prepare_relaunch,
             tray::open_changelog,
             tray::focus_main_window_command,
+            auth::auth_sign_in,
+            auth::auth_status,
+            auth::auth_sign_out,
+            auth::auth_refresh_if_needed,
             calendar::get_upcoming_meetings,
             tray_panel::tray_panel_state,
             tray_panel::tray_panel_action,

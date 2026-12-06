@@ -1,10 +1,13 @@
 'use client';
 
+import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowLeft, CalendarDays, Lock, Video } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft, CalendarDays, Loader2, Lock, Video } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { useAuth, type AuthError } from '@/hooks/useAuth';
 
 const BENEFITS = [
   { icon: CalendarDays, text: "Today's and upcoming meetings on your home screen" },
@@ -12,12 +15,34 @@ const BENEFITS = [
   { icon: Lock, text: 'Recordings and transcripts stay on this Mac' },
 ] as const;
 
-/** Placeholder for Google sign-in; AZM-213 wires the button. */
+const ERROR_MESSAGES: Partial<Record<AuthError['code'], string>> = {
+  not_member: "This Google account isn't a Wusool member.",
+  no_server: 'Set the Scribe server in Settings → Scribe Push first.',
+  timeout: 'Sign-in timed out. Try again.',
+  expired: 'That sign-in link expired. Try again.',
+};
+
+const GENERIC_ERROR = "Sign-in didn't finish. Try again.";
+
 export default function SignInPage() {
-  const handleSignIn = () => {
-    toast.info('Google sign-in is coming soon', {
-      description: 'Your calendar will appear on the home screen once it is ready.',
-    });
+  const router = useRouter();
+  const { signIn } = useAuth();
+  const [waiting, setWaiting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSignIn = async () => {
+    setWaiting(true);
+    setError(null);
+    try {
+      const user = await signIn();
+      toast.success(`Signed in as ${user.name ?? user.email}`);
+      router.push('/');
+    } catch (raw) {
+      const code = (raw as AuthError).code;
+      setError(ERROR_MESSAGES[code] ?? GENERIC_ERROR);
+    } finally {
+      setWaiting(false);
+    }
   };
 
   return (
@@ -37,12 +62,25 @@ export default function SignInPage() {
           Use your Wusool Google account to bring your calendar into Scribe.
         </p>
 
-        <Button onClick={handleSignIn} variant="outline" size="lg" className="mt-8 h-11 w-full gap-3 px-4">
-          <GoogleMark />
-          Continue with Google
+        <Button
+          onClick={handleSignIn}
+          disabled={waiting}
+          variant="outline"
+          size="lg"
+          className="mt-8 h-11 w-full gap-3 px-4"
+        >
+          {waiting ? <Loader2 className="size-[18px] animate-spin motion-reduce:animate-none" aria-hidden /> : <GoogleMark />}
+          {waiting ? 'Waiting for your browser…' : 'Continue with Google'}
         </Button>
+        <p role="status" aria-live="polite" className="mt-3 min-h-5 text-sm">
+          {error ? (
+            <span className="text-destructive">{error}</span>
+          ) : waiting ? (
+            <span className="text-muted-foreground">Finish signing in in your browser, then come back here.</span>
+          ) : null}
+        </p>
 
-        <ul className="mt-8 space-y-3">
+        <ul className="mt-5 space-y-3">
           {BENEFITS.map(({ icon: Icon, text }) => (
             <li key={text} className="flex items-start gap-3 text-sm text-muted-foreground">
               <Icon className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden />

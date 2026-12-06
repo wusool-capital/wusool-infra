@@ -317,6 +317,7 @@ pub async fn search_companies<R: Runtime>(
     if !config.api_key.trim().is_empty() {
         request = request.header("Authorization", format!("Bearer {}", config.api_key));
     }
+    request = crate::auth::with_session(request);
 
     let response = request
         .send()
@@ -501,6 +502,7 @@ pub async fn suggest_transcript_corrections<R: Runtime>(
     if !config.api_key.trim().is_empty() {
         request = request.header("Authorization", format!("Bearer {}", config.api_key));
     }
+    request = crate::auth::with_session(request);
 
     let response = request
         .send()
@@ -668,6 +670,7 @@ pub async fn push_meeting<R: Runtime>(
     if !config.api_key.trim().is_empty() {
         request = request.header("Authorization", format!("Bearer {}", config.api_key));
     }
+    request = crate::auth::with_session(request);
 
     let response = request
         .send()
@@ -752,6 +755,7 @@ pub(crate) async fn sync_meeting_notes<R: Runtime>(
     if !config.api_key.trim().is_empty() {
         request = request.header("Authorization", format!("Bearer {}", config.api_key));
     }
+    request = crate::auth::with_session(request);
 
     let response = request
         .send()
@@ -908,6 +912,7 @@ async fn fetch_meeting_status(
     if !config.api_key.trim().is_empty() {
         request = request.header("Authorization", format!("Bearer {}", config.api_key));
     }
+    request = crate::auth::with_session(request);
 
     let response = request
         .send()
@@ -1073,6 +1078,7 @@ pub async fn delete_remote_meeting<R: Runtime>(
     if !config.api_key.trim().is_empty() {
         request = request.header("Authorization", format!("Bearer {}", config.api_key));
     }
+    request = crate::auth::with_session(request);
 
     let response = request
         .send()
@@ -1257,6 +1263,7 @@ pub async fn sync_pushed_meetings<R: Runtime>(app: AppHandle<R>) -> Result<SyncR
     if !config.api_key.trim().is_empty() {
         list_request = list_request.header("Authorization", format!("Bearer {}", config.api_key));
     }
+    list_request = crate::auth::with_session(list_request);
 
     let response = match list_request.send().await {
         Ok(r) => r,

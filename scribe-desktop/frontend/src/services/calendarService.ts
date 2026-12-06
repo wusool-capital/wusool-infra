@@ -10,6 +10,7 @@ import {
 const RawResultSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('connected'), meetings: z.array(z.unknown()) }),
   z.object({ status: z.literal('not_connected') }),
+  z.object({ status: z.literal('sign_in_required') }),
 ]);
 
 /** All-day events arrive as UTC midnights; they mean calendar dates, so pin them to local midnight. */
@@ -21,7 +22,7 @@ export function toLocalAllDay(event: CalendarEvent): CalendarEvent {
 
 export function parseUpcomingMeetings(raw: unknown): UpcomingMeetingsResult {
   const result = RawResultSchema.parse(raw);
-  if (result.status === 'not_connected') return result;
+  if (result.status !== 'connected') return result;
   const meetings: CalendarEvent[] = [];
   for (const item of result.meetings) {
     const parsed = CalendarEventSchema.safeParse(item);

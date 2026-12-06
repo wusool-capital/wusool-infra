@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 import type { CalendarEvent } from '@/types/calendar';
 import { format } from 'date-fns';
 import { PanelButton } from './PanelButton';
-import { sendTrayAction } from './useTrayPanel';
+import { sendTrayAction, type TrayPanelAction } from './useTrayPanel';
 
 interface MeetingAgendaProps {
   agenda: TodayAgenda;
@@ -251,19 +251,33 @@ function Detail({ icon, label, children }: { icon: React.ReactNode; label: strin
   );
 }
 
-export function CalendarNotConnected() {
+const CALENDAR_PROMPTS = {
+  sign_in: {
+    title: 'Sign in to see your meetings',
+    action: 'Sign in with Google',
+    send: { type: 'connect_calendar' },
+  },
+  not_connected: {
+    title: "Your calendar isn't connected",
+    action: 'Calendar settings',
+    send: { type: 'open_settings' },
+  },
+} as const satisfies Record<string, { title: string; action: string; send: TrayPanelAction }>;
+
+export function CalendarNotConnected({ reason }: { reason: keyof typeof CALENDAR_PROMPTS }) {
+  const prompt = CALENDAR_PROMPTS[reason];
   return (
     <button
       type="button"
-      onClick={() => sendTrayAction({ type: 'connect_calendar' })}
+      onClick={() => sendTrayAction(prompt.send)}
       className="mx-1.5 flex w-[calc(100%-12px)] items-center gap-2.5 rounded-[8px] px-2 py-2 text-left transition-colors hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="flex size-7 shrink-0 items-center justify-center rounded-[7px] bg-muted text-muted-foreground">
         <CalendarDays className="size-3.5" aria-hidden />
       </span>
       <span className="min-w-0">
-        <span className="block text-[13px] font-medium">See today&apos;s meetings here</span>
-        <span className="block text-[12px] text-primary">Connect Google Calendar</span>
+        <span className="block text-[13px] font-medium">{prompt.title}</span>
+        <span className="block text-[12px] text-primary">{prompt.action}</span>
       </span>
     </button>
   );

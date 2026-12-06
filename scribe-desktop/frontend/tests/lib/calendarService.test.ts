@@ -37,8 +37,9 @@ describe('parseUpcomingMeetings', () => {
     expect([start?.getFullYear(), start?.getMonth(), start?.getDate(), start?.getHours()]).toEqual([2026, 11, 4, 0]);
   });
 
-  test('passes not connected through', () => {
+  test('passes not connected and sign-in required through', () => {
     expect(parseUpcomingMeetings({ status: 'not_connected' })).toEqual({ status: 'not_connected' });
+    expect(parseUpcomingMeetings({ status: 'sign_in_required' })).toEqual({ status: 'sign_in_required' });
   });
 
   test('rejects a response that is not the expected envelope', () => {

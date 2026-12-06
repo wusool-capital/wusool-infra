@@ -50,6 +50,7 @@ struct UpcomingMeetingsResponse {
 pub enum UpcomingMeetingsResult {
     Connected { meetings: Vec<UpcomingMeeting> },
     NotConnected,
+    SignInRequired,
 }
 
 fn upcoming_url(server_url: &str) -> String {
@@ -85,6 +86,7 @@ pub async fn get_upcoming_meetings<R: Runtime>(
     if !config.api_key.trim().is_empty() {
         request = request.header("Authorization", format!("Bearer {}", config.api_key));
     }
+    request = crate::auth::with_session(request);
 
     let response = request.send().await.map_err(|e| {
         log::warn!("get_upcoming_meetings: failed to reach {url}: {e}");
@@ -92,6 +94,9 @@ pub async fn get_upcoming_meetings<R: Runtime>(
     })?;
     let status = response.status();
     let body = response.text().await.unwrap_or_default();
+    if crate::auth::handle_sign_in_required(&app, status, &body) {
+        return Ok(UpcomingMeetingsResult::SignInRequired);
+    }
     if !status.is_success() {
         log::warn!("get_upcoming_meetings: {status}: {body}");
         return Err(format!("The Scribe server answered {status}"));
@@ -137,6 +142,12 @@ mod tests {
         let result = parse_response(r#"{"connected": false, "meetings": []}"#).unwrap();
         assert_eq!(result, UpcomingMeetingsResult::NotConnected);
         assert_eq!(serde_json::to_value(&result).unwrap()["status"], "not_connected");
+    }
+
+    #[test]
+    fn sign_in_required_reaches_the_frontend_as_its_own_status() {
+        let json = serde_json::to_value(UpcomingMeetingsResult::SignInRequired).unwrap();
+        assert_eq!(json, serde_json::json!({"status": "sign_in_required"}));
     }
 
     #[test]

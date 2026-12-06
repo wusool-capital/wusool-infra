@@ -108,7 +108,8 @@ export default function TrayPanelPage() {
           Today
         </h2>
         {calendar.status === 'loading' && <AgendaSkeleton />}
-        {calendar.status === 'not_connected' && <CalendarNotConnected />}
+        {calendar.status === 'sign_in_required' && <CalendarNotConnected reason="sign_in" />}
+        {calendar.status === 'not_connected' && <CalendarNotConnected reason="not_connected" />}
         {calendar.status === 'error' && <CalendarError onRetry={() => void refresh()} />}
         {calendar.status === 'connected' && (
           <MeetingAgenda
