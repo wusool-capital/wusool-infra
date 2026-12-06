@@ -191,6 +191,8 @@ jobs:
           releaseName: ${{ steps.meta.outputs.product }} v${{ steps.meta.outputs.version }}
           releaseBody: ${{ steps.notes.outputs.text }}
           releaseDraft: false
+          # Dev builds must never become the repo's "Latest" release, which people download.
+          prerelease: ${{ steps.meta.outputs.scribe_channel == 'dev' }}
           includeUpdaterJson: false # we publish our own manifest to CloudFront, not GitHub asset URLs
 
       - uses: ./.github/actions/aws-oidc
