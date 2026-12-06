@@ -70,3 +70,10 @@ class UpcomingMeeting:
 
     def has_ended(self, now: datetime) -> bool:
         return self.ends_at <= now
+
+    def hidden_from_older_clients(self) -> bool:
+        """Scribe builds without kind filters never asked for declined or special events."""
+        return (
+            self.self_response is AttendeeResponse.DECLINED
+            or self.event_type is not CalendarEventType.DEFAULT
+        )

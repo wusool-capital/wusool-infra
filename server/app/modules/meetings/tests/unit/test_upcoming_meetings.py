@@ -89,6 +89,23 @@ async def test_listing_drops_ended_meetings_and_sorts_by_start() -> None:
     assert [m.id for m in meetings] == ["live", "later"]
 
 
+async def test_declined_and_special_events_reach_only_clients_that_ask() -> None:
+    base = _meeting("meeting", timedelta(hours=1), timedelta(minutes=30))
+    source = _FixedSource(
+        [
+            base,
+            replace(base, id="declined", self_response=AttendeeResponse.DECLINED),
+            replace(base, id="focus", event_type=CalendarEventType.FOCUS_TIME),
+        ]
+    )
+
+    older = await list_upcoming_meetings(source, _MAILBOX, _NOW)
+    newer = await list_upcoming_meetings(source, _MAILBOX, _NOW, include_all=True)
+
+    assert [m.id for m in older] == ["meeting"]
+    assert sorted(m.id for m in newer) == ["declined", "focus", "meeting"]
+
+
 _PERSON = SignedInUser(id="member-1", name="Jules", email="jules@wusoolcapital.com")
 
 

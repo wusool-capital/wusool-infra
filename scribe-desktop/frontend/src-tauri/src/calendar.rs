@@ -64,7 +64,8 @@ pub enum UpcomingMeetingsResult {
 }
 
 fn upcoming_url(server_url: &str) -> String {
-    format!("{}/desktop/calendar/upcoming", server_url.trim_end_matches('/'))
+    // This build filters by kind itself, so it asks for declined and special events too.
+    format!("{}/desktop/calendar/upcoming?include_all=true", server_url.trim_end_matches('/'))
 }
 
 fn parse_response(body: &str) -> Result<UpcomingMeetingsResult, String> {
@@ -342,6 +343,6 @@ mod tests {
 
     #[test]
     fn builds_the_url_without_a_double_slash() {
-        assert_eq!(upcoming_url("https://dev.example.com/"), "https://dev.example.com/desktop/calendar/upcoming");
+        assert_eq!(upcoming_url("https://dev.example.com/"), "https://dev.example.com/desktop/calendar/upcoming?include_all=true");
     }
 }

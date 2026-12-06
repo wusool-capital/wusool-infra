@@ -59,7 +59,7 @@ export function CalendarVisibility() {
       title="Show in Coming up"
       description={
         connected
-          ? `Showing ${shown} of ${total} this week`
+          ? `Showing ${shown} of ${total} in the next 7 days`
           : 'Connect Google Calendar to choose what shows'
       }
     >
@@ -86,7 +86,7 @@ export function CalendarVisibility() {
                     {row.hint && <span className="block truncate text-xs text-muted-foreground">{row.hint}</span>}
                   </span>
                   {connected && (
-                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label={`${counts[row.kind]} this week`}>
+                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label={`${counts[row.kind]} in the next 7 days`}>
                       {counts[row.kind]}
                     </span>
                   )}

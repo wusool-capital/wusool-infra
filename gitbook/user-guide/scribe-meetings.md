@@ -62,7 +62,7 @@ Scribe uses your calendar to show and join meetings.
 
 **Settings → Calendar → Show in Coming up** picks which events appear on the
 home screen and in the menu-bar panel. Changes apply at once. Each choice
-shows how many of your events this week it covers.
+shows how many of your events in the next 7 days it covers.
 
 | Choice | Shown at first | What it covers |
 | --- | --- | --- |
