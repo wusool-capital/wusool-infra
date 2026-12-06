@@ -8,6 +8,12 @@ The project has no version tags: merges to `dev` and `prod` deploy their
  respective environments. See [Delivery status](gitbook/operations-and-handover/delivery-status.md)
 for current production evidence and open handover items.
 
+## 2026-12-06
+
+### Fixed
+
+- The live Engine's name in the left nav now opens the Profile page. It was a plain label, so people could not reach the Connect Google button.
+
 ## 2026-12-05
 
 ### Added
