@@ -31,6 +31,7 @@ class GoogleSignInSettings(SecretsManagerSettings):
     google_oauth_client_secret: SecretStr | None = None
     # Only accounts in this Workspace domain are admitted.
     google_hosted_domain: str = "wusoolcapital.com"
+    app_env: str = "development"
     # Outside addresses admitted too, for dev testers. They still need an active `core.users` row.
     engine_sign_in_extra_emails: str = ""
     # Signs the Engine session cookie. Unset leaves Google sign-in off.
@@ -41,6 +42,9 @@ class GoogleSignInSettings(SecretsManagerSettings):
 
     @property
     def extra_sign_in_emails(self) -> frozenset[str]:
+        # Ignored in production so a copied dev secret cannot open the live Engine.
+        if self.app_env == "production":
+            return frozenset()
         return frozenset(self.engine_sign_in_extra_emails.lower().split())
 
     @field_validator("engine_session_secret")
