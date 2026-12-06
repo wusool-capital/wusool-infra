@@ -108,8 +108,8 @@ pub(crate) trait SessionStore {
     fn clear(&self) -> Result<(), String>;
 }
 
-/// The session as a file only this Mac user can read. The system Keychain would ask for a
-/// password after every update, because Scribe has no Apple Developer ID signature yet.
+/// Owner-only file, readable by any program running as you.
+/// The Keychain prompts after each update without Developer ID.
 struct FileStore {
     path: Option<PathBuf>,
 }
@@ -138,16 +138,13 @@ impl SessionStore for FileStore {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
-        // Written beside the target, then renamed, so a crash never leaves half a session.
-        let staged = path.with_extension("json.tmp");
-        let mut options = fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let mut file = options.open(&staged).map_err(|e| e.to_string())?;
-        std::io::Write::write_all(&mut file, value.as_bytes()).map_err(|e| e.to_string())?;
-        file.sync_all().map_err(|e| e.to_string())?;
-        fs::rename(&staged, path).map_err(|e| e.to_string())
+        // Each save stages its own file, so overlapping saves never share a half-written one.
+        let staged = path.with_extension(format!("{:016x}.tmp", rand::thread_rng().gen::<u64>()));
+        let result = write_private(&staged, value).and_then(|()| fs::rename(&staged, path).map_err(|e| e.to_string()));
+        if result.is_err() {
+            let _ = fs::remove_file(&staged);
+        }
+        result
     }
 
     fn clear(&self) -> Result<(), String> {
@@ -157,6 +154,16 @@ impl SessionStore for FileStore {
             Err(e) => Err(e.to_string()),
         }
     }
+}
+
+fn write_private(path: &Path, value: &str) -> Result<(), String> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path).map_err(|e| e.to_string())?;
+    std::io::Write::write_all(&mut file, value.as_bytes()).map_err(|e| e.to_string())?;
+    file.sync_all().map_err(|e| e.to_string())
 }
 
 fn load_session(store: &dyn SessionStore) -> Option<StoredSession> {
@@ -170,6 +177,10 @@ fn save_session(store: &dyn SessionStore, session: &StoredSession) -> Result<(),
 }
 
 /// The live session token, if any; an expired one is never sent.
+fn is_same_session(current: Option<&StoredSession>, token: &str) -> bool {
+    current.is_some_and(|c| c.session == token)
+}
+
 fn current_token(store: &dyn SessionStore, now: DateTime<Utc>) -> Option<String> {
     load_session(store).filter(|s| !s.is_expired(now)).map(|s| s.session)
 }
@@ -410,6 +421,11 @@ pub async fn auth_refresh_if_needed<R: Runtime>(app: AppHandle<R>) -> Option<Aut
     if renewed.session == session.session {
         return Some(session.user);
     }
+    // A sign-out or new sign-in while this request was in flight must not be overwritten.
+    let current = load_session(&store);
+    if !is_same_session(current.as_ref(), &session.session) {
+        return current.map(|c| c.user);
+    }
     let stored = renewed.into_stored(now);
     if let Err(e) = save_session(&store, &stored) {
         log::warn!("auth: failed to save the renewed session: {e:?}");
@@ -589,7 +605,53 @@ mod tests {
 
         let path = store.path().unwrap().to_path_buf();
         assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
-        assert!(!path.with_extension("json.tmp").exists());
+        assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn overlapping_saves_never_leave_a_mixed_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nested").join(SESSION_FILE);
+        let values: Vec<String> = (0..8).map(|i| format!("{{\"session\":\"{i}\"}}").repeat(500)).collect();
+        let handles: Vec<_> = values
+            .iter()
+            .cloned()
+            .map(|value| {
+                let store = FileStore { path: Some(path.clone()) };
+                std::thread::spawn(move || store.save(&value))
+            })
+            .collect();
+        for handle in handles {
+            handle.join().unwrap().unwrap();
+        }
+
+        let saved = fs::read_to_string(&path).unwrap();
+        assert!(values.contains(&saved));
+        assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_renewal_is_dropped_when_the_stored_session_changed_meanwhile() {
+        let stored = |token: &str| StoredSession {
+            session: token.into(),
+            expires_at: Utc::now(),
+            issued_at: Utc::now(),
+            user: AuthUser { name: None, email: "a@example.com".into() },
+        };
+        assert!(is_same_session(Some(&stored("one")), "one"));
+        assert!(!is_same_session(Some(&stored("two")), "one"));
+        assert!(!is_same_session(None, "one"));
+    }
+
+    #[test]
+    fn dev_and_prod_apps_use_different_bundle_ids_and_so_different_session_files() {
+        let identifier = |config: &str| {
+            serde_json::from_str::<serde_json::Value>(config).unwrap()["identifier"].as_str().unwrap().to_string()
+        };
+        let prod = identifier(include_str!("../tauri.conf.json"));
+        let dev = identifier(include_str!("../tauri.dev.conf.json"));
+        assert_ne!(prod, dev);
+        assert!(dev.ends_with(".dev"));
     }
 
     #[test]

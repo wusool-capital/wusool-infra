@@ -6,7 +6,7 @@ What changed in each version of the WusoolScribe desktop app, newest first. Entr
 
 ### Changed
 
-* Scribe keeps your sign-in in its own private file, so macOS no longer asks for your keychain password after an update. You sign in once more after installing this version.
+* Scribe keeps your sign-in in its own private file, so macOS no longer asks for your keychain password after an update. You sign in once more after installing this version. You can delete the old WusoolScribe Dev entry in Keychain Access.
 
 ## 0.9.0
 
