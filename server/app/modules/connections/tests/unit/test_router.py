@@ -79,6 +79,19 @@ def test_start_sends_the_browser_to_google_with_offline_access(parts) -> None:
     assert "httponly" in response.headers["set-cookie"].lower()
 
 
+def test_start_asks_for_calendar_write_as_well_as_reading(parts) -> None:
+    client, *_ = parts
+
+    response = client.get("/api/v1/connections/google/start")
+
+    scopes = parse_qs(urlsplit(response.headers["location"]).query)["scope"][0].split()
+    assert {
+        "https://www.googleapis.com/auth/gmail.readonly",
+        "https://www.googleapis.com/auth/calendar.readonly",
+        "https://www.googleapis.com/auth/calendar.events",
+    } <= set(scopes)
+
+
 def test_start_without_a_core_row_returns_to_settings_with_a_reason(parts) -> None:
     client, _, profiles, _ = parts
     profiles.current = None
