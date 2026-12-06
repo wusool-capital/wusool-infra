@@ -2,6 +2,12 @@
 
 What changed in each version of the WusoolScribe desktop app, newest first. Entries for versions before 0.4.10 are summaries.
 
+## 0.9.1
+
+### Changed
+
+* Scribe keeps your sign-in in its own private file, so macOS no longer asks for your keychain password after an update. You sign in once more after installing this version.
+
 ## 0.9.0
 
 ### What's new
