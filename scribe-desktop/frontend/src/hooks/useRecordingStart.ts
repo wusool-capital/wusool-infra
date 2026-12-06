@@ -8,7 +8,7 @@ import { recordingService } from '@/services/recordingService';
 import Analytics from '@/lib/analytics';
 import { showRecordingNotification } from '@/lib/recordingNotification';
 import { toast } from 'sonner';
-import { consumePendingMeetingTitle, defaultMeetingTitle } from '@/lib/meetingTitle';
+import { consumePendingMeetingTitle, datedMeetingTitle, defaultMeetingTitle } from '@/lib/meetingTitle';
 import { currentCalendarMeetingTitle } from '@/lib/calendarMeetingTitle';
 
 interface UseRecordingStartReturn {
@@ -41,9 +41,8 @@ export function useRecordingStart(
 
   // A clicked meeting wins, then the meeting on the calendar right now, then the date.
   const generateMeetingTitle = useCallback(async (): Promise<string> => {
-    const pending = consumePendingMeetingTitle();
-    if (pending) return pending;
-    return (await currentCalendarMeetingTitle()) ?? defaultMeetingTitle();
+    const meeting = consumePendingMeetingTitle() ?? (await currentCalendarMeetingTitle());
+    return meeting ? datedMeetingTitle(meeting) : defaultMeetingTitle();
   }, []);
 
   // Check if Parakeet transcription model is ready

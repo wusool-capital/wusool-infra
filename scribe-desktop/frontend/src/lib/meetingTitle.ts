@@ -6,6 +6,12 @@ export function defaultMeetingTitle(at: Date = new Date()): string {
   return `Meeting · ${at.getDate()} ${MONTHS[at.getMonth()]}, ${pad(at.getHours())}:${pad(at.getMinutes())}`;
 }
 
+/** A calendar meeting's title with the day, e.g. "Weekly Engineering Catchup · 6 Dec". */
+export function datedMeetingTitle(title: string, at: Date = new Date()): string {
+  // Recurring meetings share a title; the day tells this week's note from last week's.
+  return `${title} · ${at.getDate()} ${MONTHS[at.getMonth()]}`;
+}
+
 // Held in memory: the join flow and the recorder share one page, so nothing needs to survive a reload.
 let pending: { title: string; setAt: number } | null = null;
 

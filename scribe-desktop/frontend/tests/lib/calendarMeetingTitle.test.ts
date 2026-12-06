@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 
 let serverMeetings: unknown[] = [];
+let notConnected = false;
 mock.module('@tauri-apps/api/core', () => ({
-  invoke: async () => ({ status: 'connected', meetings: serverMeetings }),
+  invoke: async () => (notConnected ? { status: 'not_connected' } : { status: 'connected', meetings: serverMeetings }),
 }));
 
 const { calendarTitleFor, currentCalendarMeetingTitle, forgetUpcomingMeetings, rememberUpcomingMeetings } =
@@ -91,5 +92,17 @@ describe('currentCalendarMeetingTitle', () => {
       },
     ];
     expect(await currentCalendarMeetingTitle(now)).toBe('Fetched meeting');
+  });
+});
+
+describe('when the calendar is no longer connected', () => {
+  test('drops an older cached list instead of reusing it', async () => {
+    forgetUpcomingMeetings();
+    rememberUpcomingMeetings([event('Someone else\'s meeting', -5, 60)], now.getTime() - 10 * 60_000);
+    notConnected = true;
+    expect(await currentCalendarMeetingTitle(now)).toBeNull();
+    notConnected = false;
+    serverMeetings = [];
+    expect(await currentCalendarMeetingTitle(now)).toBeNull();
   });
 });

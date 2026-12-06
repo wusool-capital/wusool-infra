@@ -61,7 +61,8 @@ Scribe uses your calendar to show and join meetings.
 ## Meeting names
 
 When you start recording during a calendar meeting, or up to 10 minutes
-before it, Scribe names the note after that meeting. It skips declined
+before it, Scribe names the note after that meeting and the day, such as
+"Weekly Engineering Catchup · 6 Dec". It skips declined
 meetings, all-day events and blocks with no one else and no call link. With no
 such meeting, the note keeps a name with the date and time.
 

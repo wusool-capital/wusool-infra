@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { getUpcomingMeetings } from '@/services/calendarService';
-import { rememberUpcomingMeetings } from '@/lib/calendarMeetingTitle';
+import { forgetUpcomingMeetings, rememberUpcomingMeetings } from '@/lib/calendarMeetingTitle';
 import { AUTH_CHANGED_EVENT } from '@/hooks/useAuth';
 import { CONNECTION_CHANGED_EVENT } from '@/lib/calendarConnection';
 import type { UpcomingMeetingsResult } from '@/types/calendar';
@@ -36,6 +36,7 @@ export function useUpcomingMeetings(): {
     }
     if (request !== latestRequest.current) return;
     if (next.status === 'connected') rememberUpcomingMeetings(next.meetings);
+    else if (next.status !== 'error') forgetUpcomingMeetings();
     setState(next);
     setNow(new Date());
   }, []);

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { forgetUpcomingMeetings } from '@/lib/calendarMeetingTitle';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { z } from 'zod';
@@ -50,7 +51,11 @@ export function useAuth(): {
     invoke('auth_status')
       .then(apply)
       .catch(() => setState({ status: 'signed_out' }));
-    const unlisten = listen(AUTH_CHANGED_EVENT, ({ payload }) => apply(payload));
+    const unlisten = listen(AUTH_CHANGED_EVENT, ({ payload }) => {
+      // Another person's meetings must never name this person's recordings.
+      forgetUpcomingMeetings();
+      apply(payload);
+    });
     return () => {
       unlisten.then((fn) => fn());
     };

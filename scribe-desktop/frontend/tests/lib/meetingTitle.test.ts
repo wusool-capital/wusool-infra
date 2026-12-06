@@ -19,3 +19,10 @@ test('a stale pending title is dropped', async () => {
   setPendingMeetingTitle('Board review', 0);
   expect(consumePendingMeetingTitle(61_000)).toBeNull();
 });
+
+test('a calendar title carries the day, in the default title style', async () => {
+  const { datedMeetingTitle } = await import('../../src/lib/meetingTitle');
+  expect(datedMeetingTitle('Weekly Engineering Catchup', new Date(2026, 11, 6, 16, 30))).toBe(
+    'Weekly Engineering Catchup · 6 Dec'
+  );
+});
