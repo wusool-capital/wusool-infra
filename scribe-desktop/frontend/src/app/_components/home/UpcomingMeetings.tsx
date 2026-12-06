@@ -5,6 +5,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { groupByDay } from '@/lib/calendar';
 import type { CalendarEvent } from '@/types/calendar';
 import type { useUpcomingMeetings } from '@/hooks/useUpcomingMeetings';
+import { useCalendarConnection } from '@/hooks/useCalendarConnection';
+import { CONNECT_ERROR_MESSAGES } from '@/lib/calendarConnection';
 import { MeetingRow } from './MeetingRow';
 
 interface UpcomingMeetingsProps {
@@ -52,13 +54,9 @@ export function UpcomingMeetings({ state, meetings, now, onRetry, onOpen, onJoin
     return (
       <EmptyPanel
         icon={<CalendarDays className="size-5" aria-hidden />}
-        title="Your calendar isn't connected"
-        body="Scribe can't read a calendar for you yet. Check your account under Calendar settings."
-        action={
-          <Button asChild size="sm" variant="outline">
-            <Link href="/settings?tab=calendar">Calendar settings</Link>
-          </Button>
-        }
+        title="Connect your Google Calendar"
+        body="See today's and upcoming meetings here, and join them from Scribe."
+        action={<ConnectCalendarAction />}
       />
     );
   }
@@ -117,6 +115,18 @@ function EmptyPanel({ icon, title, body, action }: { icon: React.ReactNode; titl
         <p className="mt-1 max-w-md text-sm text-muted-foreground">{body}</p>
       </div>
       {action}
+    </div>
+  );
+}
+
+function ConnectCalendarAction() {
+  const { waiting, error, connect } = useCalendarConnection();
+  return (
+    <div className="space-y-2">
+      <Button size="sm" disabled={waiting} onClick={() => void connect()}>
+        {waiting ? 'Finish in your browser…' : 'Connect Google Calendar'}
+      </Button>
+      {error && <p className="text-sm text-destructive">{CONNECT_ERROR_MESSAGES[error.code]}</p>}
     </div>
   );
 }

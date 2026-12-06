@@ -64,6 +64,7 @@ pub enum TrayPanelAction {
     OpenNotepad,
     OpenWindow,
     OpenSettings,
+    SignIn,
     ConnectCalendar,
     CheckUpdates,
     Quit,
@@ -91,7 +92,17 @@ pub fn tray_panel_action<R: Runtime>(app: AppHandle<R>, action: TrayPanelAction)
         TrayPanelAction::OpenNotepad => crate::tray::handle_menu_event(&app, "open_notepad"),
         TrayPanelAction::OpenWindow => crate::tray::handle_menu_event(&app, "open_window"),
         TrayPanelAction::OpenSettings => crate::tray::handle_menu_event(&app, "settings"),
-        TrayPanelAction::ConnectCalendar => open_main_at(&app, "/sign-in"),
+        TrayPanelAction::SignIn => open_main_at(&app, "/sign-in"),
+        TrayPanelAction::ConnectCalendar => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = crate::calendar::start_connect(&app).await {
+                    log::warn!("[TrayPanel] calendar connect failed: {e:?}");
+                    // The main window explains what went wrong.
+                    open_main_at(&app, "/settings?tab=calendar");
+                }
+            });
+        }
         TrayPanelAction::CheckUpdates => crate::tray::handle_menu_event(&app, "check_updates"),
         TrayPanelAction::Quit => crate::tray::handle_menu_event(&app, "quit"),
         TrayPanelAction::StartNotes { title } => start_notes(&app, title),

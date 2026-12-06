@@ -7,6 +7,8 @@ import { Switch } from '@/components/ui/switch';
 import { SettingsRow, SettingsSection } from '@/components/settings/SettingsSection';
 import { useCalendarPreferences } from '@/hooks/useCalendarPreferences';
 import { useAuth } from '@/hooks/useAuth';
+import { useCalendarConnection } from '@/hooks/useCalendarConnection';
+import { CONNECT_ERROR_MESSAGES, needsRenewal } from '@/lib/calendarConnection';
 
 export function CalendarSettings() {
   const { preferences, updatePreferences } = useCalendarPreferences();
@@ -14,7 +16,7 @@ export function CalendarSettings() {
 
   return (
     <div className="space-y-8">
-      <SettingsSection title="Google account" description="Scribe reads your calendar to show upcoming meetings. It never changes it.">
+      <SettingsSection title="Google account" description="Scribe uses your Google Calendar to show and join upcoming meetings.">
         {auth.status === 'signed_in' ? (
           <SettingsRow
             title={auth.user.name ?? auth.user.email}
@@ -25,7 +27,9 @@ export function CalendarSettings() {
               </Button>
             }
           />
-        ) : (
+        ) : null}
+        {auth.status === 'signed_in' && <GoogleCalendarRow />}
+        {auth.status !== 'signed_in' ? (
           <SettingsRow
             title={
               <span className="inline-flex items-center gap-2">
@@ -40,7 +44,7 @@ export function CalendarSettings() {
               </Button>
             }
           />
-        )}
+        ) : null}
       </SettingsSection>
 
       <SettingsSection title="Meetings">
@@ -70,5 +74,62 @@ export function CalendarSettings() {
         />
       </SettingsSection>
     </div>
+  );
+}
+
+function GoogleCalendarRow() {
+  const { state, waiting, error, connect, disconnect, refresh } = useCalendarConnection();
+  if (state.status === 'loading') {
+    return <SettingsRow title="Google Calendar" description="Checking…" />;
+  }
+  if (state.status === 'error') {
+    return (
+      <SettingsRow
+        title="Google Calendar"
+        description={CONNECT_ERROR_MESSAGES[state.error.code]}
+        control={
+          <Button size="sm" variant="outline" onClick={() => void refresh()}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  }
+  const { connection } = state;
+  // Off on this server: there is nothing to connect yet.
+  if (!connection.enabled) return null;
+
+  const errorLine = error ? <span className="text-destructive">{CONNECT_ERROR_MESSAGES[error.code]}</span> : null;
+  if (connection.connected && !needsRenewal(connection)) {
+    return (
+      <SettingsRow
+        title="Google Calendar"
+        description={errorLine ?? `Connected as ${connection.email ?? 'your Google account'}`}
+        control={
+          <Button size="sm" variant="outline" onClick={() => void disconnect()}>
+            Disconnect
+          </Button>
+        }
+      />
+    );
+  }
+  const renewing = needsRenewal(connection);
+  return (
+    <SettingsRow
+      title="Google Calendar"
+      description={
+        errorLine ??
+        (waiting
+          ? 'Finish connecting in your browser, then come back here.'
+          : renewing
+            ? 'Google access needs renewing.'
+            : 'Connect Google Calendar to see and join your real meetings.')
+      }
+      control={
+        <Button size="sm" disabled={waiting} onClick={() => void connect()}>
+          {waiting ? 'Waiting…' : renewing ? 'Reconnect' : 'Connect'}
+        </Button>
+      }
+    />
   );
 }

@@ -13,13 +13,17 @@ consumed by its `api/dependencies.py` rather than by its own `create_app()`.
 import asyncio
 import logging
 from functools import lru_cache
+from typing import Literal
 from uuid import UUID
 
+import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.activities import SqlAlchemyActivityRecorder
 from app.modules.attio import attio_is_test
 from app.modules.attio.providers.attio.notes import AttioNoteWriter
+from app.modules.connections import connect_enabled, user_token_source
+from app.modules.google_workspace import CalendarClient
 from app.modules.meetings.application.corrections import CorrectionService
 from app.modules.meetings.application.ports.note_writer import NoteWriterPort
 from app.modules.meetings.application.ports.upcoming_meetings import UpcomingMeetingsSourcePort
@@ -33,6 +37,7 @@ from app.modules.meetings.persistence.notes_repository import NotesRepository
 from app.modules.meetings.persistence.organization_lookup import OrganizationLookup
 from app.modules.meetings.persistence.role_lookup import RoleLookup
 from app.modules.meetings.providers.bedrock.client import BedrockConverseClient
+from app.modules.meetings.providers.google.upcoming_meetings import GoogleUpcomingMeetings
 from app.modules.meetings.providers.seed.upcoming_meetings import SeedUpcomingMeetings
 from app.modules.notifications import EmailSenderPort, SesMailer, get_ses_client
 
@@ -234,8 +239,26 @@ def _is_development() -> bool:
     return get_settings().app_env == "development"
 
 
-def build_upcoming_meetings_source() -> UpcomingMeetingsSourcePort | None:
-    """No source in production until Google Calendar exists, so sample meetings never reach it."""
+@lru_cache
+def _google_http() -> httpx.AsyncClient:
+    return httpx.AsyncClient(timeout=httpx.Timeout(20.0))
+
+
+def build_google_upcoming_meetings() -> UpcomingMeetingsSourcePort | None:
+    if not connect_enabled():
+        return None
+    tokens = user_token_source(_google_http())
+    if tokens is None:
+        return None
+    return GoogleUpcomingMeetings(CalendarClient(_google_http(), tokens))
+
+
+def build_upcoming_meetings_source(
+    via: Literal["session", "key"],
+) -> UpcomingMeetingsSourcePort | None:
+    """A signed-in person reads Google; sample meetings reach only signed-out dev callers."""
+    if via == "session":
+        return build_google_upcoming_meetings()
     return SeedUpcomingMeetings() if _is_development() else None
 
 

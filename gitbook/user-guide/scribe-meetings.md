@@ -9,8 +9,8 @@ The home screen shows **Coming up**, your next meetings grouped by day, and
 **Recent notes**, the meetings you recorded most recently. Click a note to open
 it.
 
-Coming up shows your own meetings, read with the Google account you signed in
-with when Scribe first opened.
+Coming up shows your own meetings once you sign in and connect your Google
+Calendar.
 
 ## Sign in with Google
 
@@ -26,8 +26,25 @@ you normally sign in only once. To sign out, click **Sign out** under
 **Settings → Calendar**.
 
 Only Wusool members can sign in. Another Google account gets "This Google
-account isn't a Wusool member." The WusoolScribe Dev app reads the test
-server, which returns sample meetings.
+account isn't a Wusool member."
+
+## Connect your Google Calendar
+
+1. Go to **Settings → Calendar** and click **Connect** next to **Google
+   Calendar**. You can also click **Connect Google Calendar** on the home
+   screen or in the menu-bar panel.
+2. Your browser opens. Choose the same Google account and allow access to
+   Gmail and Calendar.
+3. When the browser says the calendar is connected, go back to Scribe.
+
+**Expected result:** **Settings → Calendar** shows "Connected as" your email,
+and Coming up lists your real meetings. If you already connected Google in the
+Engine, Scribe uses that connection and needs no second approval.
+
+To stop, click **Disconnect**. If Google stops honouring the connection, the
+row says "Google access needs renewing"; click **Reconnect**. "Your account
+isn't set up for calendar access yet" means the tech team must add your
+account first.
 
 Once you're signed in and your calendar is connected:
 
@@ -41,7 +58,7 @@ Once you're signed in and your calendar is connected:
 - **Show all-day events** under **Settings → Calendar** hides events such as
   holidays from the list when turned off.
 
-Scribe only reads your calendar. It never changes it.
+Scribe uses your calendar to show and join meetings.
 
 ## From the menu bar
 
@@ -61,3 +78,15 @@ its details instead.
 
 Left or right click opens the same panel. Press **Esc** or click anywhere
 else to close it.
+
+## Bring in meetings from another Scribe
+
+WusoolScribe Dev starts with no meetings of its own. To copy your meetings in
+from WusoolScribe, or from the older Meetily app, open **Settings → Beta** and
+choose **Find older Scribe data**. Pick the app to copy from, then choose
+**Copy into this app**.
+
+Scribe copies the meetings, transcripts, notes and speaker settings, then
+restarts. Audio stays where it is, and the other app keeps its own meetings.
+The button only works while this app has no meetings, so nothing is ever
+merged or overwritten.

@@ -78,13 +78,12 @@ the `CorrectorLLM` port) per batch, and drops any suggestion with an unknown
 `GET /desktop/calendar/upcoming` lists the person's meetings that haven't
 ended, soonest first, for Scribe's home screen and menu-bar panel. Nothing
 is stored. The source sits behind the `UpcomingMeetingsSourcePort` port and
-is picked in `bootstrap.py` from `APP_ENV`: development serves
-`providers/seed/` sample meetings, and production answers
-`{"connected": false}` until a Google Calendar source is added. The person
-is the Scribe user signed in through `X-Scribe-Session` (identity's
-`OptionalScribeUser`). Signed out, development falls back to a demo mailbox,
-so the seed works without an account. Production answers 401
-`{"detail": {"code": "sign_in_required"}}`.
+is picked per caller in `bootstrap.py`. A Scribe session reads that person's
+own Google Calendar (`providers/google/`, through `connections`' stored grant),
+from 12 hours ago to 7 days ahead, without cancelled or self-declined events.
+Without a grant it answers `{"connected": false}`, so Scribe offers Connect.
+An older Scribe on the shared key gets the `providers/seed/` sample meetings
+in development and `{"connected": false}` in production.
 
 ## Structure
 

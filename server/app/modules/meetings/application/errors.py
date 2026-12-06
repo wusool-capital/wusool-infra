@@ -43,3 +43,7 @@ class UnknownCompanyReferenceError(AppError):
     """
 
     status_code = 422
+
+
+class CalendarNotConnectedError(Exception):
+    """The person hasn't connected Google, or Google withdrew access; Scribe offers to connect."""
