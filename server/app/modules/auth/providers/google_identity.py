@@ -15,7 +15,7 @@ import httpx
 import jwt
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from app.modules.auth.config import get_google_sign_in_settings
+from app.modules.auth.config import GoogleSignInSettings, get_google_sign_in_settings
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +71,11 @@ def google_sign_in_configured() -> bool:
     return bool(settings.google_oauth_client_id and settings.google_oauth_client_secret)
 
 
+def _domain_hint(settings: GoogleSignInSettings) -> dict[str, str]:
+    # A hint only: the token's own `hd` claim is what is checked. It would hide outside testers.
+    return {} if settings.extra_sign_in_emails else {"hd": settings.google_hosted_domain}
+
+
 def google_authorize_url(*, state: str, nonce: str, redirect_uri: str) -> str:
     settings = get_google_sign_in_settings()
     params = {
@@ -80,9 +85,8 @@ def google_authorize_url(*, state: str, nonce: str, redirect_uri: str) -> str:
         "redirect_uri": redirect_uri,
         "state": state,
         "nonce": nonce,
-        # A hint only: the token's own `hd` claim is what is checked.
-        "hd": settings.google_hosted_domain,
         "prompt": "select_account",
+        **_domain_hint(settings),
     }
     return f"{_AUTHORIZE_URL}?{urlencode(params)}"
 
@@ -103,7 +107,7 @@ def google_connect_url(
         "redirect_uri": redirect_uri,
         "state": state,
         "nonce": nonce,
-        "hd": settings.google_hosted_domain,
+        **_domain_hint(settings),
         # Google returns a refresh token only on a first grant, unless consent is asked again.
         "access_type": "offline",
         "prompt": "consent",
@@ -152,7 +156,8 @@ def _verify(id_token: str, nonce: str) -> GoogleIdentity:
     domain = settings.google_hosted_domain.lower()
     email = claims.email.lower()
     # `hd` is absent for personal Gmail accounts, so a missing one is refused too.
-    if (claims.hd or "").lower() != domain or not email.endswith(f"@{domain}"):
+    in_domain = (claims.hd or "").lower() == domain and email.endswith(f"@{domain}")
+    if not in_domain and email not in settings.extra_sign_in_emails:
         raise GoogleSignInError("the account is not in the allowed domain")
     return GoogleIdentity(email=email, sub=claims.sub, name=claims.name)
 

@@ -31,11 +31,17 @@ class GoogleSignInSettings(SecretsManagerSettings):
     google_oauth_client_secret: SecretStr | None = None
     # Only accounts in this Workspace domain are admitted.
     google_hosted_domain: str = "wusoolcapital.com"
+    # Outside addresses admitted too, for dev testers. They still need an active `core.users` row.
+    engine_sign_in_extra_emails: str = ""
     # Signs the Engine session cookie. Unset leaves Google sign-in off.
     engine_session_secret: SecretStr | None = None
     engine_session_hours: int = Field(default=8, ge=1)
     # The Engine's own address: Google sends people back here, through the Worker.
     engine_public_url: str | None = None
+
+    @property
+    def extra_sign_in_emails(self) -> frozenset[str]:
+        return frozenset(self.engine_sign_in_extra_emails.lower().split())
 
     @field_validator("engine_session_secret")
     @classmethod
