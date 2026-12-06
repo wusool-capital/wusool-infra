@@ -9,6 +9,7 @@ import {
 } from "@/types/betaFeatures"
 import { SettingsRow, SettingsSection } from "./settings/SettingsSection"
 import { SkipAttioSetting } from "./SkipAttioSetting"
+import { ImportOlderData } from "./settings/ImportOlderData"
 import { useAppChannel } from "@/hooks/useAppChannel"
 
 export function BetaSettings() {
@@ -37,6 +38,7 @@ export function BetaSettings() {
           }
         />
       ))}
+      <ImportOlderData />
       {appChannel?.channel === 'dev' && <SkipAttioSetting />}
     </SettingsSection>
   );

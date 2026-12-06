@@ -78,3 +78,15 @@ its details instead.
 
 Left or right click opens the same panel. Press **Esc** or click anywhere
 else to close it.
+
+## Bring in meetings from another Scribe
+
+WusoolScribe Dev starts with no meetings of its own. To copy your meetings in
+from WusoolScribe, or from the older Meetily app, open **Settings → Beta** and
+choose **Find older Scribe data**. Pick the app to copy from, then choose
+**Copy into this app**.
+
+Scribe copies the meetings, transcripts, notes and speaker settings, then
+restarts. Audio stays where it is, and the other app keeps its own meetings.
+The button only works while this app has no meetings, so nothing is ever
+merged or overwritten.

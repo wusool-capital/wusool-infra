@@ -50,6 +50,8 @@ impl DatabaseManager {
         if !app_data_dir.exists() {
             fs::create_dir_all(&app_data_dir).map_err(|e| sqlx::Error::Io(e))?;
         }
+        // A copy from another Scribe is swapped in only here, before anything holds the file open.
+        crate::legacy_import::apply_pending_import(&app_data_dir);
 
         // Define database paths
         let tauri_db_path = app_data_dir

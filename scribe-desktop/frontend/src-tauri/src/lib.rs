@@ -44,6 +44,7 @@ pub mod console_utils;
 pub mod database;
 pub mod diarization;
 pub mod feedback;
+pub mod legacy_import;
 pub mod meeting_title;
 pub mod notes;
 pub mod notifications;
@@ -593,6 +594,8 @@ pub fn run() {
             calendar::calendar_connection_status,
             calendar::calendar_connect,
             calendar::calendar_disconnect,
+            legacy_import::legacy_data_sources,
+            legacy_import::import_legacy_data,
             channel::app_channel,
             tray_panel::tray_panel_state,
             tray_panel::tray_panel_action,
