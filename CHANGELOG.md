@@ -10,6 +10,10 @@ for current production evidence and open handover items.
 
 ## 2026-12-06
 
+### Added
+
+- `ENGINE_SIGN_IN_EXTRA_EMAILS` admits listed outside addresses at Engine sign-in, for dev testers. Each still needs an active user row. Empty on prod, so prod is unchanged.
+
 ### Fixed
 
 - The live Engine's name in the left nav now opens the Profile page. It was a plain label, so people could not reach the Connect Google button.

@@ -12,6 +12,8 @@ The pages themselves are in [Wusool Engine frontend](engine-frontend.md).
   then sets the signed cookie. It needs `ENGINE_SESSION_SECRET` and `GOOGLE_OAUTH_CLIENT_ID`
   on the Toolkit. The secret and the client secret live in Secrets Manager. A request with
   no valid cookie gets a 401, and the Toolkit ignores any Cloudflare Access header.
+  `ENGINE_SIGN_IN_EXTRA_EMAILS` lists outside addresses admitted as well, for dev testers.
+  Leave it empty on prod. Each still needs an active `users` row.
 * The email in the session must match an active row in `users`. The row is
   checked on every request, so a suspended person is locked out at once. The same
   name at `@wusoolcapital.com` and `@dopaminecap.com` is one person (`ENGINE_EMAIL_DOMAINS`). An unknown email gets a
