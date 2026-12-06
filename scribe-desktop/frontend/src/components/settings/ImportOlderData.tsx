@@ -53,11 +53,18 @@ export function ImportOlderData() {
     setPhase({ kind: 'copying' });
     try {
       await invoke('import_legacy_data', { id: source.id });
+    } catch (raw) {
+      setError(IMPORT_ERROR_MESSAGES[toImportError(raw).code]);
+      setPhase({ kind: 'idle' });
+      return;
+    }
+    try {
       // The copy is swapped in at launch, before the database opens.
       await invoke('prepare_relaunch');
       await relaunch();
-    } catch (raw) {
-      setError(IMPORT_ERROR_MESSAGES[toImportError(raw).code]);
+    } catch {
+      // The copy is staged already; only the restart failed.
+      setError('The meetings are copied. Quit and reopen Scribe to see them.');
       setPhase({ kind: 'idle' });
     }
   };

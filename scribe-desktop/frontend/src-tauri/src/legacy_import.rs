@@ -143,30 +143,66 @@ pub fn apply_pending_import(app_data_dir: &Path) -> bool {
     if !staged_db.exists() {
         return false;
     }
-    let result = (|| -> std::io::Result<()> {
-        for suffix in ["-wal", "-shm"] {
-            let sidecar = app_data_dir.join(format!("{DB_FILE}{suffix}"));
-            if sidecar.exists() {
-                fs::remove_file(sidecar)?;
-            }
-        }
-        fs::rename(&staged_db, app_data_dir.join(DB_FILE))?;
-        for name in SETTINGS_FILES {
-            let staged = staging.join(name);
-            if staged.exists() {
-                fs::rename(staged, app_data_dir.join(name))?;
-            }
-        }
-        fs::remove_dir_all(&staging)
-    })();
-    match result {
-        Ok(()) => {
-            log::info!("legacy_import: swapped in the copied meetings");
-            true
-        }
+    // The current database and its WAL are moved aside, not deleted, so a failed swap loses nothing.
+    let current: Vec<PathBuf> = ["", "-wal", "-shm"]
+        .iter()
+        .map(|suffix| app_data_dir.join(format!("{DB_FILE}{suffix}")))
+        .filter(|path| path.exists())
+        .collect();
+    let moved = match move_aside(&current) {
+        Ok(moved) => moved,
         Err(e) => {
-            log::error!("legacy_import: could not swap in the copy, keeping the current data: {e}");
-            false
+            log::error!("legacy_import: could not set the current data aside, keeping it: {e}");
+            return false;
+        }
+    };
+    if let Err(e) = fs::rename(&staged_db, app_data_dir.join(DB_FILE)) {
+        restore(&moved);
+        log::error!("legacy_import: could not swap in the copy, kept the current data: {e}");
+        return false;
+    }
+    for (_, aside) in &moved {
+        let _ = fs::remove_file(aside);
+    }
+    for name in SETTINGS_FILES {
+        let staged = staging.join(name);
+        if staged.exists() {
+            if let Err(e) = fs::rename(&staged, app_data_dir.join(name)) {
+                log::warn!("legacy_import: kept the current {name}: {e}");
+            }
+        }
+    }
+    if let Err(e) = fs::remove_dir_all(&staging) {
+        log::warn!("legacy_import: could not remove the staging folder: {e}");
+    }
+    log::info!("legacy_import: swapped in the copied meetings");
+    true
+}
+
+fn aside_path(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".pre-import");
+    PathBuf::from(name)
+}
+
+/// Moves each file to `<name>.pre-import`; on any failure puts back what already moved.
+fn move_aside(paths: &[PathBuf]) -> std::io::Result<Vec<(PathBuf, PathBuf)>> {
+    let mut moved = Vec::new();
+    for path in paths {
+        let aside = aside_path(path);
+        if let Err(e) = fs::rename(path, &aside) {
+            restore(&moved);
+            return Err(e);
+        }
+        moved.push((path.clone(), aside));
+    }
+    Ok(moved)
+}
+
+fn restore(moved: &[(PathBuf, PathBuf)]) {
+    for (original, aside) in moved {
+        if let Err(e) = fs::rename(aside, original) {
+            log::error!("legacy_import: could not restore {}: {e}", original.display());
         }
     }
 }
@@ -204,6 +240,22 @@ pub async fn import_legacy_data<R: Runtime>(app: AppHandle<R>, id: String) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn setting_aside_and_restoring_keeps_the_current_database_and_its_wal() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join(DB_FILE);
+        let wal = dir.path().join(format!("{DB_FILE}-wal"));
+        fs::write(&db, b"db").unwrap();
+        fs::write(&wal, b"uncheckpointed").unwrap();
+
+        let moved = move_aside(&[db.clone(), wal.clone()]).unwrap();
+        assert!(!db.exists() && !wal.exists());
+        restore(&moved);
+
+        assert_eq!(fs::read(&db).unwrap(), b"db");
+        assert_eq!(fs::read(&wal).unwrap(), b"uncheckpointed");
+    }
     use sqlx::migrate::MigrateDatabase;
     use sqlx::Sqlite;
 

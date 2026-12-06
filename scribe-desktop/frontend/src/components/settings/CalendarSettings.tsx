@@ -78,7 +78,7 @@ export function CalendarSettings() {
 }
 
 function GoogleCalendarRow() {
-  const { state, waiting, error, connect, disconnect } = useCalendarConnection();
+  const { state, waiting, error, connect, disconnect, refresh } = useCalendarConnection();
   if (state.status === 'loading') {
     return <SettingsRow title="Google Calendar" description="Checking…" />;
   }
@@ -87,6 +87,11 @@ function GoogleCalendarRow() {
       <SettingsRow
         title="Google Calendar"
         description={CONNECT_ERROR_MESSAGES[state.error.code]}
+        control={
+          <Button size="sm" variant="outline" onClick={() => void refresh()}>
+            Try again
+          </Button>
+        }
       />
     );
   }
