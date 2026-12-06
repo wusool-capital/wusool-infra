@@ -46,7 +46,7 @@ the one-time code for a session (RFC 8252 loopback redirect with PKCE).
 | `GET /desktop/auth/google/start?port=&state=&code_challenge=` | Browser only. Sets a signed 10-minute `scribe_signin` cookie and sends the person to Google. |
 | `GET /desktop/auth/google/callback` | Browser only. Checks Google's ID token and membership. Redirects to `http://127.0.0.1:{port}/callback` with a 60-second `code`, or `error=not_member\|google_failed\|expired`, plus the app's `state`. It never redirects to any other host. |
 | `POST /desktop/auth/token` | `{code, code_verifier}` returns `{session, expires_at, user: {name, email}}`. 400 `invalid_code` on a bad code or PKCE mismatch. |
-| `POST /desktop/auth/refresh` | `X-Scribe-Session` returns the same shape, with a new 30-day session once the current one is past half its life. |
+| `POST /desktop/auth/refresh` | `X-Scribe-Session` returns the same shape, with a new 7-day session once the current one is past half its life. |
 | `GET /desktop/auth/me` | `X-Scribe-Session` returns `{name, email}`. |
 
 The session is an HS256 token with audience `scribe`, signed with

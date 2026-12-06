@@ -389,7 +389,7 @@ pub fn auth_sign_out<R: Runtime>(app: AppHandle<R>) {
     sign_out(&app, &FileStore::current());
 }
 
-/// Renews the session once it is past half its life, so daily use never hits the 30-day end.
+/// Renews the session once it is past half its life, so daily use never hits the 7-day end.
 #[tauri::command]
 pub async fn auth_refresh_if_needed<R: Runtime>(app: AppHandle<R>) -> Option<AuthUser> {
     let store = FileStore::current();

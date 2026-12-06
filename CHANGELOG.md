@@ -22,6 +22,7 @@ for current production evidence and open handover items.
 
 ### Changed
 
+- Scribe sessions last 7 days instead of 30, and renew while Scribe is used. People sign in again only after a week idle, and their meetings and notes are not touched. Scribe 0.9.1 also keeps the session in a private file instead of the Keychain, which asked for a password after every update.
 - Scribe signs in with Google at first launch and sends the person's session on every desktop call, instead of the shared desktop key. **Settings → Scribe Push** is gone. The server accepts the old key from older Scribe versions for 30 days after the release, then refuses it.
 
 ### Fixed

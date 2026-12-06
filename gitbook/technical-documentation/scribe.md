@@ -115,7 +115,7 @@ versions send the shared key as a bearer token, accepted until
 | `GET /desktop/calendar/upcoming` | Upcoming Google meetings with `event_type` and `self_response`. `include_all=true` adds declined and special events. |
 | `GET`/`DELETE /desktop/connections/google` | The person's Google connection, or disconnect it. |
 | `POST /desktop/connections/google/start` | A single-use link Scribe opens for Google consent. |
-| `POST /desktop/auth/token` | Trades the one-time code from Google sign-in, plus the PKCE verifier, for a 30-day Scribe session. |
+| `POST /desktop/auth/token` | Trades the one-time code from Google sign-in, plus the PKCE verifier, for a 7-day Scribe session. |
 | `POST /desktop/auth/refresh` | Renews a Scribe session once it is past half its life. |
 | `GET /desktop/auth/me` | The person a Scribe session belongs to. |
 
