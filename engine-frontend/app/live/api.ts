@@ -159,7 +159,7 @@ export async function getCurrentUser(): Promise<User> {
   return { id: me.id, name: me.fullName ?? me.name, role: "Advisor", title: me.title ?? "" };
 }
 
-// `/me` sends its version only as a header, so it is kept here for the next save.
+// `/me` sends its version only as a header; kept verbatim because a proxy may make it weak (W/"…").
 let profileEtag: string | undefined;
 
 const roleLabel = (roles: string[] = []) => roles.map((code) => code.charAt(0).toUpperCase() + code.slice(1).replaceAll("_", " ")).join(", ");
@@ -168,7 +168,7 @@ const roleLabel = (roles: string[] = []) => roles.map((code) => code.charAt(0).t
 export async function getProfile(): Promise<ProfileData> {
   const result = await fetchMe();
   const me = result.data;
-  profileEtag = result.headers.get("etag")?.replaceAll('"', "") ?? undefined;
+  profileEtag = result.headers.get("etag") ?? undefined;
   let google: Connection | null = null;
   let connectionsNote = "Connecting accounts is not switched on yet.";
   try {
@@ -191,11 +191,11 @@ export async function getProfile(): Promise<ProfileData> {
 
 export async function updateProfile(patch: Pick<Profile, "fullName" | "title" | "whatsapp">) {
   const result = await patchProfile({
-    headers: { "if-match": profileEtag ? `"${profileEtag}"` : undefined },
+    headers: { "if-match": profileEtag },
     // An empty box clears the field; the name cannot be cleared.
     body: { fullName: patch.fullName, title: patch.title || null, whatsapp: patch.whatsapp || null },
   });
-  profileEtag = result.headers.get("etag")?.replaceAll('"', "") ?? profileEtag;
+  profileEtag = result.headers.get("etag") ?? profileEtag;
 }
 
 /** Ends the session and returns where the browser goes next: the signed-out page. */
