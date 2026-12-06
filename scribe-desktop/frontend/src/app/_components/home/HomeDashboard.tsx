@@ -13,6 +13,7 @@ import { useIsLinux } from '@/hooks/usePlatform';
 import { useUpcomingMeetings } from '@/hooks/useUpcomingMeetings';
 import { useJoinMeeting } from '@/hooks/useJoinMeeting';
 import { useCalendarPreferences } from '@/hooks/useCalendarPreferences';
+import { visibleMeetings } from '@/lib/calendarKinds';
 import { nextMeeting } from '@/lib/calendar';
 import type { CalendarEvent } from '@/types/calendar';
 import { NextMeetingCard } from './NextMeetingCard';
@@ -40,10 +41,8 @@ export function HomeDashboard() {
 
   const meetings = useMemo(
     () =>
-      state.status === 'connected'
-        ? state.meetings.filter((event) => preferences.showAllDayEvents || !event.isAllDay)
-        : [],
-    [state, preferences.showAllDayEvents]
+      state.status === 'connected' ? visibleMeetings(state.meetings, preferences.kinds) : [],
+    [state, preferences.kinds]
   );
   const highlighted = nextMeeting(meetings, now);
   const listed = highlighted ? meetings.filter((event) => event.id !== highlighted.id) : meetings;

@@ -30,6 +30,7 @@ function event(id: string, start: Date, minutes: number, extra: Partial<Calendar
     organizer: null,
     attendees: [],
     description: null,
+    eventType: 'default',
     ...extra,
   };
 }

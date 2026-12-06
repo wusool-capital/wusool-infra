@@ -9,6 +9,7 @@ import { getVersion } from '@tauri-apps/api/app';
 import { Circle, Loader2, Power, Settings } from 'lucide-react';
 import { useUpcomingMeetings } from '@/hooks/useUpcomingMeetings';
 import { useCalendarPreferences } from '@/hooks/useCalendarPreferences';
+import { visibleMeetings } from '@/lib/calendarKinds';
 import { todayAgenda } from '@/lib/calendar';
 import { RecordingCard } from '@/components/tray-panel/RecordingCard';
 import {
@@ -35,8 +36,12 @@ export default function TrayPanelPage() {
   const [version, setVersion] = useState<string | null>(null);
 
   const agenda = useMemo(
-    () => todayAgenda(calendar.status === 'connected' ? calendar.meetings : [], now),
-    [calendar, now]
+    () =>
+      todayAgenda(
+        calendar.status === 'connected' ? visibleMeetings(calendar.meetings, preferences.kinds) : [],
+        now
+      ),
+    [calendar, now, preferences.kinds]
   );
   const openId = expanded === undefined ? agenda.meetings[0]?.id ?? null : expanded;
   const recordingBusy = state.recording !== 'stopped';

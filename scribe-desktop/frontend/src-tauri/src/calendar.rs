@@ -37,6 +37,15 @@ pub struct UpcomingMeeting {
     pub organizer: Option<MeetingPerson>,
     pub attendees: Vec<MeetingAttendee>,
     pub description: Option<String>,
+    // Older servers send neither field, so both default.
+    #[serde(default = "default_event_type", alias = "event_type", rename(serialize = "eventType"))]
+    pub event_type: String,
+    #[serde(default, alias = "self_response", rename(serialize = "selfResponse"))]
+    pub self_response: Option<String>,
+}
+
+fn default_event_type() -> String {
+    "default".to_string()
 }
 
 #[derive(Debug, Deserialize)]
@@ -283,7 +292,9 @@ mod tests {
             "provider": "google_meet",
             "organizer": {"name": "Layla Haddad", "email": "layla@example.com"},
             "attendees": [{"name": null, "email": "you@example.com", "response": "accepted", "is_self": true}],
-            "description": "Daily check-in."
+            "description": "Daily check-in.",
+            "event_type": "focus_time",
+            "self_response": "accepted"
         }]
     }"#;
 
@@ -297,6 +308,18 @@ mod tests {
         assert_eq!(meeting["isAllDay"], false);
         assert_eq!(meeting["attendees"][0]["isSelf"], true);
         assert!(meeting.get("join_url").is_none());
+        assert_eq!(meeting["eventType"], "focus_time");
+        assert_eq!(meeting["selfResponse"], "accepted");
+    }
+
+    #[test]
+    fn a_server_without_event_kinds_reads_as_a_plain_event() {
+        let older = CONNECTED
+            .replace("\n            \"event_type\": \"focus_time\",", "")
+            .replace(",\n            \"self_response\": \"accepted\"", "");
+        let json = serde_json::to_value(parse_response(&older).unwrap()).unwrap();
+        assert_eq!(json["meetings"][0]["eventType"], "default");
+        assert!(json["meetings"][0]["selfResponse"].is_null());
     }
 
     #[test]

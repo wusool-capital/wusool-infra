@@ -1,12 +1,31 @@
 import { z } from 'zod';
+import { DEFAULT_KINDS, KINDS, type Kind } from '@/lib/calendarKinds';
 
 export const CALENDAR_PREFERENCES_KEY = 'wusoolscribe-calendar-preferences';
 export const CALENDAR_PREFERENCES_EVENT = 'calendar-preferences-changed';
 
-export const CalendarPreferencesSchema = z.object({
-  startNotesOnJoin: z.boolean().default(true),
-  showAllDayEvents: z.boolean().default(true),
-});
+const KindChoicesSchema = z.object(
+  Object.fromEntries(KINDS.map((kind) => [kind, z.boolean().default(DEFAULT_KINDS[kind])])) as {
+    [K in Kind]: z.ZodDefault<z.ZodBoolean>;
+  }
+);
+
+// Before kinds existed, all-day events had their own switch; carry its value over.
+function migrateAllDaySwitch(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const { showAllDayEvents, kinds, ...rest } = raw as Record<string, unknown>;
+  if (typeof showAllDayEvents !== 'boolean') return raw;
+  const existing = kinds && typeof kinds === 'object' ? (kinds as Record<string, unknown>) : {};
+  return { ...rest, kinds: { all_day: showAllDayEvents, ...existing } };
+}
+
+export const CalendarPreferencesSchema = z.preprocess(
+  migrateAllDaySwitch,
+  z.object({
+    startNotesOnJoin: z.boolean().default(true),
+    kinds: KindChoicesSchema.default({}),
+  })
+);
 export type CalendarPreferences = z.infer<typeof CalendarPreferencesSchema>;
 
 export const DEFAULT_CALENDAR_PREFERENCES: CalendarPreferences = CalendarPreferencesSchema.parse({});
