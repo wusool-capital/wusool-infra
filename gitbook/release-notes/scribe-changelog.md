@@ -8,7 +8,7 @@ What changed in each version of the WusoolScribe desktop app, newest first. Entr
 
 * Sign in with your Wusool Google account when Scribe opens. Scribe keeps you signed in for 30 days and renews this while you use it.
 * There is no server or key to set up any more. Scribe already knows where to send meetings, so **Settings → Scribe Push** is gone.
-* Testers get a separate **WusoolScribe Dev** app that uses the test server. It installs beside WusoolScribe and keeps its own meetings.
+* Testers get a separate **WusoolScribe Dev** app that uses the test server. It installs beside WusoolScribe, keeps its own meetings, and has a **beta** badge on its icon.
 
 ### Changed
 

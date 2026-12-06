@@ -25,5 +25,12 @@
                 "https://dpxt3buny146q.cloudfront.net/scribe/dev/latest.json"
             ]
         }
+    },
+    "bundle": {
+        "icon": [
+            "icons-dev/icon.png",
+            "icons-dev/icon.icns",
+            "icons-dev/icon.ico"
+        ]
     }
 }
