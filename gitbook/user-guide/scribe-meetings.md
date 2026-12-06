@@ -58,6 +58,13 @@ Once you're signed in and your calendar is connected:
 
 Scribe uses your calendar to show and join meetings.
 
+## Meeting names
+
+When you start recording during a calendar meeting, or up to 10 minutes
+before it, Scribe names the note after that meeting. It skips declined
+meetings, all-day events and blocks with no one else and no call link. With no
+such meeting, the note keeps a name with the date and time.
+
 ## Choose what shows
 
 **Settings → Calendar → Show in Coming up** picks which events appear on the

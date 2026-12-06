@@ -10,6 +10,7 @@ What changed in each version of the WusoolScribe desktop app, newest first. Entr
 * Connect your Google Calendar under **Settings → Calendar** to see and join your real meetings on the home screen and in the menu-bar panel.
 * There is no server or key to set up any more. Scribe already knows where to send meetings, so **Settings → Scribe Push** is gone.
 * Testers get a separate **WusoolScribe Dev** app that uses the test server. It installs beside WusoolScribe, keeps its own meetings, and has a **BETA** badge on its icon.
+* A recording started during a calendar meeting, or up to 10 minutes before it, is named after that meeting.
 * **Settings → Beta → Find older Scribe data** copies your meetings from WusoolScribe or the older Meetily app into a Scribe that has none yet.
 
 ### Changed

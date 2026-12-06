@@ -9,6 +9,7 @@ import Analytics from '@/lib/analytics';
 import { showRecordingNotification } from '@/lib/recordingNotification';
 import { toast } from 'sonner';
 import { consumePendingMeetingTitle, defaultMeetingTitle } from '@/lib/meetingTitle';
+import { currentCalendarMeetingTitle } from '@/lib/calendarMeetingTitle';
 
 interface UseRecordingStartReturn {
   handleRecordingStart: () => Promise<void>;
@@ -38,7 +39,12 @@ export function useRecordingStart(
   const { selectedDevices } = useConfig();
   const { setStatus } = useRecordingState();
 
-  const generateMeetingTitle = useCallback(() => consumePendingMeetingTitle() ?? defaultMeetingTitle(), []);
+  // A clicked meeting wins, then the meeting on the calendar right now, then the date.
+  const generateMeetingTitle = useCallback(async (): Promise<string> => {
+    const pending = consumePendingMeetingTitle();
+    if (pending) return pending;
+    return (await currentCalendarMeetingTitle()) ?? defaultMeetingTitle();
+  }, []);
 
   // Check if Parakeet transcription model is ready
   const checkParakeetReady = useCallback(async (): Promise<boolean> => {
@@ -102,7 +108,7 @@ export function useRecordingStart(
 
       console.log('Parakeet ready - setting up meeting title and state');
 
-      const randomTitle = generateMeetingTitle();
+      const randomTitle = await generateMeetingTitle();
       setMeetingTitle(randomTitle);
 
 
@@ -172,7 +178,7 @@ export function useRecordingStart(
           // Start the actual backend recording
           try {
             // Generate meeting title
-            const generatedMeetingTitle = generateMeetingTitle();
+            const generatedMeetingTitle = await generateMeetingTitle();
 
 
             console.log('Auto-starting backend recording with meeting:', generatedMeetingTitle);
@@ -258,7 +264,7 @@ export function useRecordingStart(
 
       try {
         // Generate meeting title
-        const generatedMeetingTitle = generateMeetingTitle();
+        const generatedMeetingTitle = await generateMeetingTitle();
 
 
         console.log('Starting backend recording with meeting:', generatedMeetingTitle);
