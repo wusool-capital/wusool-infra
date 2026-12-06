@@ -76,20 +76,20 @@ def test_the_cookie_is_secure_only_for_an_https_address(monkeypatch: pytest.Monk
     assert not session.cookie_secure()
 
 
-def _use_scribe(monkeypatch: pytest.MonkeyPatch, *, days: int = 30) -> None:
+def _use_scribe(monkeypatch: pytest.MonkeyPatch, *, days: int = 7) -> None:
     settings = GoogleSignInSettings(
         engine_session_secret=SecretStr(_SECRET), scribe_session_days=days
     )
     monkeypatch.setattr(session, "get_google_sign_in_settings", lambda: settings)
 
 
-def test_a_scribe_session_lasts_thirty_days(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_scribe_session_lasts_seven_days(monkeypatch: pytest.MonkeyPatch) -> None:
     _use_scribe(monkeypatch)
     now = datetime(2026, 12, 6, 9, 0, tzinfo=UTC)
 
     issued = session.issue_scribe_session("Jules@WusoolCapital.com", now=now)
 
-    assert issued.expires_at == now + timedelta(days=30)
+    assert issued.expires_at == now + timedelta(days=7)
     assert issued.email == "jules@wusoolcapital.com"
 
 

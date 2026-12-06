@@ -161,7 +161,7 @@ def test_a_member_signs_in_and_gets_a_thirty_day_session(parts, monkeypatch) -> 
     body = response.json()
     assert body["user"] == {"name": JULES.name, "email": JULES.email}
     expires = datetime.fromisoformat(body["expires_at"])
-    assert timedelta(days=29) < expires - datetime.now(UTC) <= timedelta(days=30)
+    assert timedelta(days=6) < expires - datetime.now(UTC) <= timedelta(days=7)
     me = client.get("/desktop/auth/me", headers={"X-Scribe-Session": body["session"]})
     assert me.json() == {"name": JULES.name, "email": JULES.email}
 
@@ -231,16 +231,29 @@ def test_an_allowlisted_developer_signs_in_only_in_development(parts, monkeypatc
 def test_a_fresh_session_is_kept_and_an_old_one_is_renewed(parts, monkeypatch) -> None:
     client, _ = parts
     fresh = _sign_in(client, monkeypatch)
-    old = session.issue_scribe_session(
-        JULES.email, now=datetime.now(UTC) - timedelta(days=20)
-    ).token
+    old = session.issue_scribe_session(JULES.email, now=datetime.now(UTC) - timedelta(days=5)).token
 
     kept = client.post("/desktop/auth/refresh", headers={"X-Scribe-Session": fresh}).json()
     renewed = client.post("/desktop/auth/refresh", headers={"X-Scribe-Session": old}).json()
 
     assert kept["session"] == fresh
     assert renewed["session"] != old
-    assert datetime.fromisoformat(renewed["expires_at"]) - datetime.now(UTC) > timedelta(days=29)
+    assert datetime.fromisoformat(renewed["expires_at"]) - datetime.now(UTC) > timedelta(days=6)
+
+
+def test_a_session_idle_for_more_than_seven_days_asks_for_sign_in(parts, monkeypatch) -> None:
+    client, _ = parts
+    _sign_in(client, monkeypatch)
+    idle = session.issue_scribe_session(
+        JULES.email, now=datetime.now(UTC) - timedelta(days=8)
+    ).token
+
+    for response in (
+        client.post("/desktop/auth/refresh", headers={"X-Scribe-Session": idle}),
+        client.get("/desktop/auth/me", headers={"X-Scribe-Session": idle}),
+    ):
+        assert response.status_code == 401
+        assert response.json() == {"detail": {"code": "sign_in_required"}}
 
 
 def test_a_deactivated_member_or_bad_session_must_sign_in_again(parts, monkeypatch) -> None:

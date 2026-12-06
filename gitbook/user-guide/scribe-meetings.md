@@ -21,8 +21,9 @@ Calendar.
    Scribe.
 
 **Expected result:** **Settings → Calendar** shows your name and email.
-Scribe keeps you signed in for 30 days and renews this while you use it, so
-you normally sign in only once. To sign out, click **Sign out** under
+Scribe keeps you signed in for 7 days and renews this while you use it. You
+only sign in again after a week without opening Scribe. Your meetings and notes
+stay on your Mac when that happens. To sign out, click **Sign out** under
 **Settings → Calendar**.
 
 Only Wusool members can sign in. Another Google account gets "This Google

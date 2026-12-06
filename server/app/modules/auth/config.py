@@ -40,8 +40,8 @@ class GoogleSignInSettings(SecretsManagerSettings):
     engine_session_hours: int = Field(default=8, ge=1)
     # The Engine's own address: Google sends people back here, through the Worker.
     engine_public_url: str | None = None
-    # Scribe desktop sessions renew themselves, so people sign in about once a month.
-    scribe_session_days: int = Field(default=30, ge=1)
+    # Sessions renew while Scribe is used, so people sign in again only after this many idle days.
+    scribe_session_days: int = Field(default=7, ge=1)
     # This server's HTTPS address: Google sends Scribe sign-ins back here.
     scribe_public_url: str | None = None
 

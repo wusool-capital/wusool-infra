@@ -28,7 +28,7 @@ There are two channels, each its own app:
 | `dev` | WusoolScribe Dev | `com.wusool.scribe.dev` | `https://63-184-6-136.sslip.io` | `scribe/dev/` |
 
 The dev app comes from the `src-tauri/tauri.dev.conf.json` overlay, so both
-install side by side with separate data folders and Keychain sessions. The
+install side by side with separate data folders and sign-in sessions. The
 server is baked in at build time by `src-tauri/build.rs` from `SCRIBE_CHANNEL`
 (`dev` or `prod`); `SCRIBE_SERVER_URL` overrides it for a local server. A new
 channel needs **zero** Terraform change — the manifest cache behavior and the
