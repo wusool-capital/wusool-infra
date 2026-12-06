@@ -1,5 +1,4 @@
-// Google sign-in for Scribe: the browser does Google's consent, a one-off loopback
-// listener catches the result, and the 30-day session lives in the macOS Keychain.
+// The system browser handles Google; a loopback listener brings the result back without a URL scheme.
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -100,7 +99,6 @@ pub enum AuthError {
     GoogleFailed,
     Expired,
     Timeout,
-    StateMismatch,
     InvalidCode,
     Network { message: String },
     Storage { message: String },
@@ -225,9 +223,9 @@ fn parse_callback(request_line: &str, expected_state: &str) -> Callback {
         return Callback::Other;
     }
     let query = |key: &str| url.query_pairs().find(|(k, _)| k == key).map(|(_, v)| v.into_owned());
-    // A request without our state isn't ours, whatever else it carries.
+    // A stray request (a prefetch, another process) must not end the real sign-in.
     if query("state").as_deref() != Some(expected_state) {
-        return Callback::Failed(AuthError::StateMismatch);
+        return Callback::Other;
     }
     if let Some(error) = query("error") {
         return Callback::Failed(match error.as_str() {
@@ -388,6 +386,10 @@ pub async fn auth_refresh_if_needed<R: Runtime>(app: AppHandle<R>) -> Option<Aut
         return None;
     }
     let Ok(renewed) = serde_json::from_str::<SessionResponse>(&body) else { return Some(session.user) };
+    // The server renews only past half-life; an unchanged token keeps its original issue time.
+    if renewed.session == session.session {
+        return Some(session.user);
+    }
     let stored = renewed.into_stored(now);
     if let Err(e) = save_session(&store, &stored) {
         log::warn!("auth: failed to save the renewed session: {e:?}");
@@ -461,14 +463,14 @@ mod tests {
     }
 
     #[test]
-    fn callback_with_another_state_is_refused() {
+    fn callback_with_another_state_is_ignored_not_accepted() {
         assert_eq!(
             parse_callback("GET /callback?code=abc123&state=evil HTTP/1.1", "s1"),
-            Callback::Failed(AuthError::StateMismatch)
+            Callback::Other
         );
         assert_eq!(
             parse_callback("GET /callback?code=abc123 HTTP/1.1", "s1"),
-            Callback::Failed(AuthError::StateMismatch)
+            Callback::Other
         );
     }
 

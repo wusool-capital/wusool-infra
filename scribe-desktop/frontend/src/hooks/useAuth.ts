@@ -19,7 +19,6 @@ export const AuthErrorSchema = z.object({
     'google_failed',
     'expired',
     'timeout',
-    'state_mismatch',
     'invalid_code',
     'network',
     'storage',

@@ -42,7 +42,8 @@ class GoogleSignInSettings(SecretsManagerSettings):
     scribe_public_url: str | None = None
     # Lets developers without a Wusool account test Scribe sign-in; ignored in production.
     scribe_dev_sign_in_emails: str = ""
-    app_env: str = "development"
+    # Defaults to production so a missing APP_ENV can never switch on the dev allowlist.
+    app_env: str = "production"
 
     @field_validator("engine_session_secret")
     @classmethod

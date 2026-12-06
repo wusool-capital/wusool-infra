@@ -4,6 +4,8 @@ Stateless: a restart or deploy never signs anyone out. It names who signed in an
 until when; whether that person is still allowed is checked on every request.
 """
 
+import secrets
+import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -87,8 +89,28 @@ class LoginCode:
     code_challenge: str
 
 
-class _LoginClaims(_Claims):
+class _AudienceClaims(_Claims):
+    exp: int
+
+
+class _LoginClaims(_AudienceClaims):
     challenge: str = Field(min_length=1)
+    jti: str = Field(min_length=16)
+
+
+# One process serves the Toolkit, so an in-memory record is enough to make each code single-use.
+_redeemed_codes: dict[str, int] = {}
+_redeemed_lock = threading.Lock()
+
+
+def _claim_once(jti: str, expires: int, now: int) -> bool:
+    with _redeemed_lock:
+        for stale in [code for code, exp in _redeemed_codes.items() if exp < now]:
+            del _redeemed_codes[stale]
+        if jti in _redeemed_codes:
+            return False
+        _redeemed_codes[jti] = expires
+        return True
 
 
 def scribe_session_lifetime() -> timedelta:
@@ -107,18 +129,21 @@ def _secret() -> str:
     return secret.get_secret_value()
 
 
-def _decode(token: str, audience: str) -> dict[str, object] | None:
+def _decode[ClaimsT: _AudienceClaims](
+    token: str, audience: str, model: type[ClaimsT]
+) -> ClaimsT | None:
     if not session_configured():
         return None
     try:
-        return jwt.decode(
+        claims = jwt.decode(
             token,
             _secret(),
             algorithms=[_ALGORITHM],
             audience=audience,
             options={"require": ["exp", "sub", "aud"]},
         )
-    except jwt.PyJWTError:
+        return model.model_validate(claims)
+    except (jwt.PyJWTError, ValidationError):
         return None
 
 
@@ -137,17 +162,12 @@ def issue_scribe_session(email: str, *, now: datetime | None = None) -> ScribeSe
 
 def read_scribe_session(token: str) -> ScribeSession | None:
     """The session's email and expiry, or None for anything tampered with, malformed or expired."""
-    claims = _decode(token, SCRIBE_AUDIENCE)
+    claims = _decode(token, SCRIBE_AUDIENCE, _AudienceClaims)
     if claims is None:
         return None
-    try:
-        email = _Claims.model_validate(claims).sub
-    except ValidationError:
-        return None
-    expires = claims.get("exp")
-    if not isinstance(expires, int):
-        return None
-    return ScribeSession(token=token, email=email, expires_at=datetime.fromtimestamp(expires, UTC))
+    return ScribeSession(
+        token=token, email=claims.sub, expires_at=datetime.fromtimestamp(claims.exp, UTC)
+    )
 
 
 def issue_login_code(email: str, code_challenge: str, *, now: datetime | None = None) -> str:
@@ -156,17 +176,17 @@ def issue_login_code(email: str, code_challenge: str, *, now: datetime | None = 
         "sub": email.lower(),
         "aud": _LOGIN_AUDIENCE,
         "challenge": code_challenge,
+        "jti": secrets.token_urlsafe(16),
         "exp": expires,
     }
     return jwt.encode(claims, _secret(), _ALGORITHM)
 
 
-def read_login_code(code: str) -> LoginCode | None:
-    claims = _decode(code, _LOGIN_AUDIENCE)
+def read_login_code(code: str, *, now: datetime | None = None) -> LoginCode | None:
+    """The code's email and challenge, once: a second read of the same code returns None."""
+    claims = _decode(code, _LOGIN_AUDIENCE, _LoginClaims)
     if claims is None:
         return None
-    try:
-        parsed = _LoginClaims.model_validate(claims)
-    except ValidationError:
+    if not _claim_once(claims.jti, claims.exp, int((now or datetime.now(UTC)).timestamp())):
         return None
-    return LoginCode(email=parsed.sub, code_challenge=parsed.challenge)
+    return LoginCode(email=claims.sub, code_challenge=claims.challenge)

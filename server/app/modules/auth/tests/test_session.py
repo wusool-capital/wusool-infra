@@ -142,6 +142,21 @@ def test_a_login_code_carries_the_challenge_and_expires_in_a_minute(
     assert session.read_login_code(stale) is None
 
 
+def test_a_login_code_works_only_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use_scribe(monkeypatch)
+    code = session.issue_login_code("jules@wusoolcapital.com", "c" * 43)
+
+    assert session.read_login_code(code) is not None
+    assert session.read_login_code(code) is None
+
+
+def test_the_dev_allowlist_is_off_when_app_env_is_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("APP_ENV", raising=False)
+    settings = GoogleSignInSettings(_env_file=None, scribe_dev_sign_in_emails="dev@gmail.com")
+
+    assert settings.dev_sign_in_emails == frozenset()
+
+
 def test_dev_sign_in_emails_apply_only_in_development() -> None:
     dev = GoogleSignInSettings(app_env="development", scribe_dev_sign_in_emails="Dev@Gmail.com")
     prod = GoogleSignInSettings(app_env="production", scribe_dev_sign_in_emails="dev@gmail.com")
