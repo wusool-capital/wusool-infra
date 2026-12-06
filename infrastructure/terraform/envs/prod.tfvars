@@ -78,3 +78,6 @@ enable_pg_cron              = true
 
 # The interactions engine writes to Attio every 15 minutes; alarm after 30 minutes of silence.
 interactions_sync_alarm = true
+
+# AZM-187: lets the Toolkit keep people's Google refresh tokens in Secrets Manager.
+google_tokens_enabled = true
