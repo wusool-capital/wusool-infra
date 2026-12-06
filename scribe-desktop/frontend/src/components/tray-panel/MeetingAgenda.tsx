@@ -255,12 +255,12 @@ const CALENDAR_PROMPTS = {
   sign_in: {
     title: 'Sign in to see your meetings',
     action: 'Sign in with Google',
-    send: { type: 'connect_calendar' },
+    send: { type: 'sign_in' },
   },
   not_connected: {
-    title: "Your calendar isn't connected",
-    action: 'Calendar settings',
-    send: { type: 'open_settings' },
+    title: 'See your meetings here',
+    action: 'Connect Google Calendar',
+    send: { type: 'connect_calendar' },
   },
 } as const satisfies Record<string, { title: string; action: string; send: TrayPanelAction }>;
 

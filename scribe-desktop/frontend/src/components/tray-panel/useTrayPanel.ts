@@ -34,6 +34,7 @@ export type TrayPanelAction =
   | { type: 'open_notepad' }
   | { type: 'open_window' }
   | { type: 'open_settings' }
+  | { type: 'sign_in' }
   | { type: 'connect_calendar' }
   | { type: 'check_updates' }
   | { type: 'quit' }

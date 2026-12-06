@@ -1,7 +1,8 @@
 // Reads the signed-in person's meetings from this build's Scribe server.
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Emitter, Runtime};
+use tauri_plugin_shell::ShellExt;
 
 const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 
@@ -98,9 +99,148 @@ pub async fn get_upcoming_meetings<R: Runtime>(
     parse_response(&body)
 }
 
+/// Both windows refresh their meetings when the Google connection changes.
+pub const CONNECTION_CHANGED_EVENT: &str = "calendar-connection-changed";
+
+/// The person's Google connection as the server reports it.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct CalendarConnection {
+    pub enabled: bool,
+    pub connected: bool,
+    pub status: Option<String>,
+    pub email: Option<String>,
+    pub issue: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct StartResponse {
+    url: String,
+}
+
+/// Reaches the frontend as `{ code, message? }`.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(tag = "code", rename_all = "snake_case")]
+pub enum CalendarConnectError {
+    NoAccount,
+    ConnectDisabled,
+    SignInRequired,
+    Network { message: String },
+}
+
+fn connection_url(server_url: &str) -> String {
+    format!("{}/desktop/connections/google", server_url.trim_end_matches('/'))
+}
+
+fn http_client() -> Result<reqwest::Client, CalendarConnectError> {
+    reqwest::Client::builder()
+        .timeout(REQUEST_TIMEOUT)
+        .build()
+        .map_err(|e| CalendarConnectError::Network { message: e.to_string() })
+}
+
+/// Maps a failed answer to the error the frontend shows; signs out on `sign_in_required`.
+fn failure<R: Runtime>(app: &AppHandle<R>, status: reqwest::StatusCode, body: &str) -> CalendarConnectError {
+    if crate::auth::handle_sign_in_required(app, status, body) {
+        return CalendarConnectError::SignInRequired;
+    }
+    match crate::auth::error_code(body).as_deref() {
+        Some("no_account") => CalendarConnectError::NoAccount,
+        Some("connect_disabled") => CalendarConnectError::ConnectDisabled,
+        _ => CalendarConnectError::Network { message: format!("The Scribe server answered {status}") },
+    }
+}
+
+async fn send<R: Runtime>(
+    app: &AppHandle<R>,
+    request: reqwest::RequestBuilder,
+) -> Result<String, CalendarConnectError> {
+    if !crate::auth::has_session() {
+        return Err(CalendarConnectError::SignInRequired);
+    }
+    let response = crate::auth::with_session(request)
+        .send()
+        .await
+        .map_err(|e| CalendarConnectError::Network { message: e.to_string() })?;
+    let status = response.status();
+    let body = response.text().await.unwrap_or_default();
+    if status.is_success() {
+        Ok(body)
+    } else {
+        Err(failure(app, status, &body))
+    }
+}
+
+#[tauri::command]
+pub async fn calendar_connection_status<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<CalendarConnection, CalendarConnectError> {
+    let client = http_client()?;
+    let body = send(&app, client.get(connection_url(crate::channel::server_url()))).await?;
+    serde_json::from_str(&body).map_err(|e| CalendarConnectError::Network { message: e.to_string() })
+}
+
+/// Asks the server for a consent link and opens it; the browser finishes the rest.
+pub async fn start_connect<R: Runtime>(app: &AppHandle<R>) -> Result<(), CalendarConnectError> {
+    let client = http_client()?;
+    let url = format!("{}/start", connection_url(crate::channel::server_url()));
+    let body = send(app, client.post(url)).await?;
+    let start: StartResponse =
+        serde_json::from_str(&body).map_err(|e| CalendarConnectError::Network { message: e.to_string() })?;
+    if !crate::tray_panel::is_joinable_url(&start.url) {
+        return Err(CalendarConnectError::Network { message: "The server sent an unexpected link".into() });
+    }
+    #[allow(deprecated)]
+    app.shell()
+        .open(&start.url, None)
+        .map_err(|e| CalendarConnectError::Network { message: e.to_string() })
+}
+
+#[tauri::command]
+pub async fn calendar_connect<R: Runtime>(app: AppHandle<R>) -> Result<(), CalendarConnectError> {
+    start_connect(&app).await
+}
+
+#[tauri::command]
+pub async fn calendar_disconnect<R: Runtime>(app: AppHandle<R>) -> Result<(), CalendarConnectError> {
+    let client = http_client()?;
+    send(&app, client.delete(connection_url(crate::channel::server_url()))).await?;
+    let _ = app.emit(CONNECTION_CHANGED_EVENT, ());
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_connection_view() {
+        let parsed: CalendarConnection = serde_json::from_str(
+            r#"{"enabled": true, "connected": true, "status": "connected", "email": "jules@wusoolcapital.com", "issue": null}"#,
+        )
+        .unwrap();
+        assert!(parsed.connected);
+        assert_eq!(parsed.email.as_deref(), Some("jules@wusoolcapital.com"));
+    }
+
+    #[test]
+    fn connect_errors_reach_the_frontend_as_codes() {
+        assert_eq!(
+            serde_json::to_value(CalendarConnectError::NoAccount).unwrap(),
+            serde_json::json!({"code": "no_account"})
+        );
+        assert_eq!(
+            serde_json::to_value(CalendarConnectError::Network { message: "offline".into() }).unwrap(),
+            serde_json::json!({"code": "network", "message": "offline"})
+        );
+    }
+
+    #[test]
+    fn builds_the_connection_url_without_a_double_slash() {
+        assert_eq!(
+            connection_url("https://dev.example.com/"),
+            "https://dev.example.com/desktop/connections/google"
+        );
+    }
 
     const CONNECTED: &str = r#"{
         "connected": true,

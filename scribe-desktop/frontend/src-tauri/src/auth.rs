@@ -87,7 +87,7 @@ struct ErrorBody {
     detail: ErrorDetail,
 }
 
-fn error_code(body: &str) -> Option<String> {
+pub(crate) fn error_code(body: &str) -> Option<String> {
     serde_json::from_str::<ErrorBody>(body).ok().map(|b| b.detail.code)
 }
 
