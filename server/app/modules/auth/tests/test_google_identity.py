@@ -224,3 +224,11 @@ def test_the_domain_hint_is_dropped_only_when_outside_addresses_are_listed(
         urlsplit(google_authorize_url(state="s", nonce="n", redirect_uri=_REDIRECT)).query
     )
     assert "hd" not in query
+
+
+def test_the_allowlist_is_ignored_in_production() -> None:
+    settings = GoogleSignInSettings(
+        app_env="production", engine_sign_in_extra_emails="tester@gmail.com"
+    )
+
+    assert settings.extra_sign_in_emails == frozenset()

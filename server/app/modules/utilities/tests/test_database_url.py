@@ -7,6 +7,8 @@ from app.modules.utilities.domain.database_url import asyncpg_url
     ("given", "expected"),
     [
         ("postgresql://u:p@host:5432/db", "postgresql+asyncpg://u:p@host:5432/db"),
+        ("postgres://u:p@host:5432/db", "postgresql+asyncpg://u:p@host:5432/db"),
+        ("postgresql+psycopg2://u:p@host/db", "postgresql+asyncpg://u:p@host/db"),
         ("postgresql+asyncpg://u:p@host/db", "postgresql+asyncpg://u:p@host/db"),
         (
             "postgresql://u:p@host/db?sslmode=require",
